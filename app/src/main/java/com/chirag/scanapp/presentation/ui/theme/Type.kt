@@ -1,4 +1,4 @@
-package com.chirag.scanapp.ui.theme
+package com.chirag.scanapp.presentation.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
