@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ScanAppTheme(dynamicColor = false) {
+            ScanAppTheme(darkTheme = false) {
                 HomeScreen()
             }
         }

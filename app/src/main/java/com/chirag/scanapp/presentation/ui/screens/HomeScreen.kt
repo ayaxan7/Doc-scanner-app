@@ -35,16 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import com.chirag.scanapp.data.DocumentItem
 import com.chirag.scanapp.data.ToolItem
@@ -156,7 +159,8 @@ fun HomeScreen() {
             }
         },
 
-        floatingActionButtonPosition = FabPosition.End
+        floatingActionButtonPosition = FabPosition.End,
+        containerColor = Color.White
     ) { innerPadding ->
 
         LazyColumn(
@@ -165,7 +169,7 @@ fun HomeScreen() {
                 .padding(innerPadding),
 
             contentPadding = PaddingValues(
-                top = 20.dp,
+                top = 10.dp,
                 bottom = 20.dp
             )
         ) {
@@ -177,21 +181,19 @@ fun HomeScreen() {
 
             // Secondary Banner
             item {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 SecondaryBanner()
             }
 
             // Recent Documents Header
             item {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 SectionHeader(
                     title = "Recent Documents",
                     actionText = "See Details",
                     onActionClick = {}
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
             }
 
             // Recent Documents
@@ -234,58 +236,75 @@ fun HomeScreen() {
 
 @Composable
 fun HeaderSection() {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(PrimaryBlue)
             .statusBarsPadding()
-//            .padding(
-//                horizontal = 16.dp,
-//                vertical = 12.dp
-//            )
     ) {
-
-        // Top Bar
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .height(175.dp)
+                .background(
+                    color = PrimaryBlue,
+                    shape = RoundedCornerShape(
+                        bottomStart = 24.dp,
+                        bottomEnd = 24.dp
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp
+                )
         ) {
 
-            // Logo
-            Image(
-                painter = painterResource(
-                    id = R.drawable.ic_drop_file
-                ),
-                contentDescription = "Drop File",
-                modifier = Modifier.size(
-                    width = 110.dp,
-                    height = 40.dp
-                )
-            )
+            // Top Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
 
-            // Notification
+                Image(
+                    painter = painterResource(
+                        id = R.drawable.ic_drop_file
+                    ),
+                    contentDescription = "Logo",
+                    modifier = Modifier.size(
+                        width = 110.dp,
+                        height = 40.dp
+                    )
+                )
+
+                Image(
+                    painter = painterResource(
+                        id = R.drawable.ic_notifications
+                    ),
+                    contentDescription = "Notifications",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            // AI Banner
             Image(
                 painter = painterResource(
-                    id = R.drawable.ic_notifications
+                    id = R.drawable.ai_homescreen_banner
                 ),
-                contentDescription = "Notification",
-                modifier = Modifier.size(24.dp)
+                contentDescription = "AI-Powered Smart Tags",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .padding(top = 8.dp)
             )
         }
-
-        // AI-Powered Smart Tags Banner
-        Image(
-            painter = painterResource(
-                id = R.drawable.ai_homescreen_banner
-            ),
-            contentDescription = "AI-Powered Smart Tags Banner",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp)
-        )
     }
 }
 
@@ -376,102 +395,15 @@ fun SecondaryBanner() {
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color(0xFF4C1D95),
-                        Color(0xFF1E3A8A),
-                        Color(0xFF2563EB)
-                    )
-                )
+                Color.Transparent
             )
-            .padding(18.dp)
     ) {
-
-        Canvas(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(110.dp)
-        ) {
-            val p = Path().apply {
-                moveTo(size.width * 0.3f, 0f)
-                lineTo(size.width, size.height * 0.2f)
-                lineTo(size.width * 0.8f, size.height)
-                lineTo(0f, size.height * 0.75f)
-                close()
-            }
-
-            drawPath(
-                p,
-                color = Color.White.copy(alpha = 0.08f),
-                style = Stroke(width = 16f)
-            )
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    painter = painterResource(
-                        id = R.drawable.ic_ai
-                    ),
-                    contentDescription = null,
-                    tint = AccentTeal,
-                    modifier = Modifier.size(14.dp)
-                )
-
-                Text(
-                    text = "NEW FEATURE",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "Can't Open a File?",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Open supported file formats right here. No need to\nswitch between apps.",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(Color.White)
-                    .clickable { }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Upload & Open File",
-                    color = PrimaryBlue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+        Image(
+            painter = painterResource(R.drawable.can_open_file_home),
+            contentDescription = "Can Open Files",
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

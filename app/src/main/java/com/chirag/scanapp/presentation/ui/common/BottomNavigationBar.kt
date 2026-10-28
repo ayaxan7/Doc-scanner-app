@@ -27,17 +27,15 @@ import com.chirag.scanapp.presentation.ui.theme.PrimaryBlue
 
 @Composable
 fun BottomNavigationBar(
-    selectedIndex: Int,
-    onItemSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    selectedIndex: Int, onItemSelected: (Int) -> Unit, modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
+            .background(Color.Transparent)
             .fillMaxWidth()
             .padding(vertical = 0.dp)
             .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(32.dp)
+                elevation = 8.dp, shape = RoundedCornerShape(32.dp)
             )
             .clip(RoundedCornerShape(32.dp))
             .background(PrimaryBlue)
@@ -107,18 +105,15 @@ private fun BottomNavItem(
     if (isSelected) {
         // Selected state:
         // White pill + icon + label
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(25.dp))
-                .background(Color.White)
-                .clickable {
-                    onClick(index)
-                }
-                .padding(
-                    horizontal = 16.dp,
-                    vertical = 8.dp
-                )
-        ) {
+        Box(modifier = Modifier
+            .clip(RoundedCornerShape(25.dp))
+            .background(Color.White)
+            .clickable {
+                onClick(index)
+            }
+            .padding(
+                horizontal = 16.dp, vertical = 8.dp
+            )) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -147,8 +142,7 @@ private fun BottomNavItem(
         IconButton(
             onClick = {
                 onClick(index)
-            }
-        ) {
+            }) {
             Icon(
                 painter = painterResource(
                     id = unselectedIcon
