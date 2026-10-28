@@ -1,4 +1,4 @@
-package com.chirag.scanapp.presentation.ui.screens
+package com.chirag.scanapp.presentation.ui.screens.homescreen
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -35,26 +35,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import com.chirag.scanapp.data.DocumentItem
 import com.chirag.scanapp.data.ToolItem
 import com.chirag.scanapp.presentation.ui.common.BottomNavigationBar
 import com.chirag.scanapp.presentation.ui.common.FloatingActionButtonItem
+import com.chirag.scanapp.presentation.ui.common.components.AiSmartTagsBanner
 import com.chirag.scanapp.presentation.ui.common.components.SectionHeader
-import com.chirag.scanapp.presentation.ui.theme.AccentTeal
+import com.chirag.scanapp.presentation.ui.screens.homescreen.components.OpenFileBanner
 import com.chirag.scanapp.presentation.ui.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.ui.theme.SecondaryColor
 import com.chirag.scanapp.presentation.ui.theme.TagBlueBg
@@ -90,8 +86,7 @@ fun HomeScreen() {
                 tag = "Bill",
                 tagColor = TagBlueText,
                 tagBg = TagBlueBg
-            ),
-            DocumentItem(
+            ), DocumentItem(
                 id = "2",
                 title = "Passport Scan",
                 date = "May 12, 2024",
@@ -99,8 +94,7 @@ fun HomeScreen() {
                 tag = "Docs",
                 tagColor = TagYellowText,
                 tagBg = TagYellowBg
-            ),
-            DocumentItem(
+            ), DocumentItem(
                 id = "3",
                 title = "Passport Scan",
                 date = "May 12, 2024",
@@ -136,8 +130,7 @@ fun HomeScreen() {
                 selectedIndex = selectedNavIndex,
                 onItemSelected = { selectedNavIndex = it },
                 modifier = Modifier.padding(
-                    horizontal = 16.dp,
-                    vertical = 14.dp
+                    horizontal = 16.dp, vertical = 14.dp
                 )
             )
         },
@@ -148,19 +141,14 @@ fun HomeScreen() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload,
-                    onClick = {}
-                )
+                    iconRes = R.drawable.ic_upload, onClick = {})
 
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan,
-                    onClick = {}
-                )
+                    iconRes = R.drawable.ic_scan, onClick = {})
             }
         },
 
-        floatingActionButtonPosition = FabPosition.End,
-        containerColor = Color.White
+        floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
     ) { innerPadding ->
 
         LazyColumn(
@@ -169,8 +157,7 @@ fun HomeScreen() {
                 .padding(innerPadding),
 
             contentPadding = PaddingValues(
-                top = 10.dp,
-                bottom = 20.dp
+                top = 10.dp, bottom = 20.dp
             )
         ) {
 
@@ -182,7 +169,14 @@ fun HomeScreen() {
             // Secondary Banner
             item {
                 Spacer(modifier = Modifier.height(10.dp))
-                SecondaryBanner()
+                OpenFileBanner(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 16.dp
+                        ), onUploadClick = {
+                        // Your upload/open file action here
+                    })
             }
 
             // Recent Documents Header
@@ -190,19 +184,14 @@ fun HomeScreen() {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 SectionHeader(
-                    title = "Recent Documents",
-                    actionText = "See Details",
-                    onActionClick = {}
-                )
+                    title = "Recent Documents", actionText = "See Details", onActionClick = {})
             }
 
             // Recent Documents
             items(recentDocs) { doc ->
                 DocumentCard(
-                    document = doc,
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp,
-                        vertical = 6.dp
+                    document = doc, modifier = Modifier.padding(
+                        horizontal = 16.dp, vertical = 6.dp
                     )
                 )
             }
@@ -212,9 +201,7 @@ fun HomeScreen() {
                 Spacer(modifier = Modifier.height(24.dp))
 
                 SectionHeader(
-                    title = "Favourite Doc",
-                    actionText = null,
-                    onActionClick = null
+                    title = "Favourite Doc", actionText = null, onActionClick = null
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -223,10 +210,8 @@ fun HomeScreen() {
             // Favourite Documents
             items(favoriteDocs) { doc ->
                 DocumentCard(
-                    document = doc,
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp,
-                        vertical = 6.dp
+                    document = doc, modifier = Modifier.padding(
+                        horizontal = 16.dp, vertical = 6.dp
                     )
                 )
             }
@@ -246,10 +231,8 @@ fun HeaderSection() {
                 .fillMaxWidth()
                 .height(175.dp)
                 .background(
-                    color = PrimaryBlue,
-                    shape = RoundedCornerShape(
-                        bottomStart = 24.dp,
-                        bottomEnd = 24.dp
+                    color = PrimaryBlue, shape = RoundedCornerShape(
+                        bottomStart = 24.dp, bottomEnd = 24.dp
                     )
                 )
         )
@@ -257,9 +240,7 @@ fun HeaderSection() {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp
+                    start = 16.dp, end = 16.dp, top = 12.dp
                 )
         ) {
 
@@ -275,35 +256,23 @@ fun HeaderSection() {
                 Image(
                     painter = painterResource(
                         id = R.drawable.ic_drop_file
-                    ),
-                    contentDescription = "Logo",
-                    modifier = Modifier.size(
-                        width = 110.dp,
-                        height = 40.dp
+                    ), contentDescription = "Logo", modifier = Modifier.size(
+                        width = 110.dp, height = 40.dp
                     )
                 )
 
                 Image(
                     painter = painterResource(
                         id = R.drawable.ic_notifications
-                    ),
-                    contentDescription = "Notifications",
-                    modifier = Modifier.size(24.dp)
+                    ), contentDescription = "Notifications", modifier = Modifier.size(24.dp)
                 )
             }
 
             // AI Banner
-            Image(
-                painter = painterResource(
-                    id = R.drawable.ai_homescreen_banner
-                ),
-                contentDescription = "AI-Powered Smart Tags",
-                contentScale = ContentScale.FillWidth,
+            AiSmartTagsBanner(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
-                    .padding(top = 8.dp)
-            )
+                    .padding(top = 8.dp), onScanNowClick = {})
         }
     }
 }
@@ -317,10 +286,7 @@ fun ToolsSection(tools: List<ToolItem>) {
     ) {
 
         Text(
-            text = "Tools",
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextDark
+            text = "Tools", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = TextDark
         )
 
         val rows = tools.chunked(3)
@@ -359,8 +325,7 @@ fun ToolCard(item: ToolItem) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    vertical = 14.dp,
-                    horizontal = 4.dp
+                    vertical = 14.dp, horizontal = 4.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -410,8 +375,7 @@ fun SecondaryBanner() {
 
 @Composable
 fun DocumentCard(
-    document: DocumentItem,
-    modifier: Modifier = Modifier
+    document: DocumentItem, modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -447,9 +411,7 @@ fun DocumentCard(
                 Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
-                    text = "${document.date} • ${document.size}",
-                    fontSize = 12.sp,
-                    color = TextGray
+                    text = "${document.date} • ${document.size}", fontSize = 12.sp, color = TextGray
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -459,8 +421,7 @@ fun DocumentCard(
                         .clip(RoundedCornerShape(50.dp))
                         .background(document.tagBg)
                         .padding(
-                            horizontal = 10.dp,
-                            vertical = 2.dp
+                            horizontal = 10.dp, vertical = 2.dp
                         )
                 ) {
                     Text(
@@ -473,37 +434,27 @@ fun DocumentCard(
             }
 
             IconButton(
-                onClick = {}
-            ) {
+                onClick = {}) {
                 Canvas(
                     modifier = Modifier.size(16.dp)
                 ) {
                     val r = 2.2f
 
                     drawCircle(
-                        color = TextGray,
-                        radius = r,
-                        center = Offset(
-                            size.width / 2,
-                            size.height * 0.2f
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.2f
                         )
                     )
 
                     drawCircle(
-                        color = TextGray,
-                        radius = r,
-                        center = Offset(
-                            size.width / 2,
-                            size.height * 0.5f
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.5f
                         )
                     )
 
                     drawCircle(
-                        color = TextGray,
-                        radius = r,
-                        center = Offset(
-                            size.width / 2,
-                            size.height * 0.8f
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.8f
                         )
                     )
                 }
@@ -517,8 +468,7 @@ fun ReceiptThumbnail() {
     Box(
         modifier = Modifier
             .size(
-                width = 86.dp,
-                height = 56.dp
+                width = 86.dp, height = 56.dp
             )
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF1E242B)),
@@ -526,8 +476,7 @@ fun ReceiptThumbnail() {
     ) {
         Canvas(
             modifier = Modifier.size(
-                width = 54.dp,
-                height = 36.dp
+                width = 54.dp, height = 36.dp
             )
         ) {
             val w = size.width
@@ -538,31 +487,20 @@ fun ReceiptThumbnail() {
                 lineTo(w * 0.85f, h * 0.15f)
 
                 cubicTo(
-                    w * 0.95f,
-                    h * 0.45f,
-                    w * 0.8f,
-                    h * 0.85f,
-                    w * 0.7f,
-                    h * 0.9f
+                    w * 0.95f, h * 0.45f, w * 0.8f, h * 0.85f, w * 0.7f, h * 0.9f
                 )
 
                 lineTo(w * 0.15f, h * 0.85f)
 
                 cubicTo(
-                    w * 0.05f,
-                    h * 0.5f,
-                    w * 0.05f,
-                    h * 0.35f,
-                    w * 0.1f,
-                    h * 0.2f
+                    w * 0.05f, h * 0.5f, w * 0.05f, h * 0.35f, w * 0.1f, h * 0.2f
                 )
 
                 close()
             }
 
             drawPath(
-                path = paperPath,
-                color = Color(0xFFECEFF1)
+                path = paperPath, color = Color(0xFFECEFF1)
             )
 
             val textColor = Color(0xFF90A4AE)

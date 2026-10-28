@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import com.chirag.scanapp.presentation.ui.screens.HomeScreen
+import com.chirag.scanapp.presentation.ui.screens.homescreen.HomeScreen
 import com.chirag.scanapp.presentation.ui.theme.ScanAppTheme
 
 class MainActivity : ComponentActivity() {
