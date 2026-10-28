@@ -134,7 +134,7 @@ fun AiSmartTagsBanner(
                         shape = RoundedCornerShape(50.dp)
                     )
                     .clickable {
-                        // TODO: Trigger scan
+                        onScanNowClick()
                     }
                     .padding(
                         horizontal = 12.dp,

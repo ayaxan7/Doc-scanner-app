@@ -43,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chirag.scanapp.R
 import com.chirag.scanapp.data.DocumentItem
 import com.chirag.scanapp.data.ToolItem
@@ -62,8 +63,12 @@ import com.chirag.scanapp.presentation.ui.theme.TextGray
 
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(
+    onStartScan: () -> Unit,
+    homeViewModel: HomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+) {
     var selectedNavIndex by remember { mutableIntStateOf(0) }
+    val scannedDocs by homeViewModel.scannedDocs.collectAsStateWithLifecycle()
 
     val tools = remember {
         listOf(
@@ -76,7 +81,7 @@ fun HomeScreen() {
         )
     }
 
-    val recentDocs = remember {
+    val sampleDocs = remember {
         listOf(
             DocumentItem(
                 id = "1",
@@ -106,6 +111,11 @@ fun HomeScreen() {
         )
     }
 
+    // Real scans from RoomDB once any exist; sample cards before the first scan.
+    val recentDocs = remember(scannedDocs) {
+        scannedDocs.ifEmpty { sampleDocs }
+    }
+
     val favoriteDocs = remember {
         listOf(
             DocumentItem(
@@ -122,7 +132,7 @@ fun HomeScreen() {
 
     Scaffold(
         topBar = {
-            HeaderSection()
+            HeaderSection(onScanNowClick = onStartScan)
         },
 
         bottomBar = {
@@ -144,7 +154,7 @@ fun HomeScreen() {
                     iconRes = R.drawable.ic_upload, onClick = {})
 
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan, onClick = {})
+                    iconRes = R.drawable.ic_scan, onClick = onStartScan)
             }
         },
 
@@ -163,7 +173,9 @@ fun HomeScreen() {
 
             // Tools Section
             item {
-                ToolsSection(tools = tools)
+                ToolsSection(tools = tools, onToolClick = { tool ->
+                    if (tool.title == "Scan") onStartScan()
+                })
             }
 
             // Secondary Banner
@@ -220,7 +232,7 @@ fun HomeScreen() {
 }
 
 @Composable
-fun HeaderSection() {
+fun HeaderSection(onScanNowClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -272,13 +284,13 @@ fun HeaderSection() {
             AiSmartTagsBanner(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp), onScanNowClick = {})
+                    .padding(top = 8.dp), onScanNowClick = onScanNowClick)
         }
     }
 }
 
 @Composable
-fun ToolsSection(tools: List<ToolItem>) {
+fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,7 +314,7 @@ fun ToolsSection(tools: List<ToolItem>) {
                     Box(
                         modifier = Modifier.weight(1f)
                     ) {
-                        ToolCard(item = item)
+                        ToolCard(item = item, onClick = { onToolClick(item) })
                     }
                 }
             }
@@ -311,11 +323,11 @@ fun ToolsSection(tools: List<ToolItem>) {
 }
 
 @Composable
-fun ToolCard(item: ToolItem) {
+fun ToolCard(item: ToolItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = SecondaryColor
