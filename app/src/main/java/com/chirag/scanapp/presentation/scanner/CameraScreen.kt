@@ -2,6 +2,7 @@ package com.chirag.scanapp.presentation.scanner
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.presentation.scanner.camera.CameraController
@@ -64,18 +67,39 @@ fun CameraScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
     var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
-        )
+        mutableStateOf(context.hasCameraPermission())
     }
+    var permanentlyDenied by remember { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> hasPermission = granted }
+    ) { granted ->
+        hasPermission = granted
+        permanentlyDenied = !granted && !context.shouldShowCameraRationale()
+    }
 
+    fun requestPermission() {
+        permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    // Ask as soon as the screen opens.
     LaunchedEffect(Unit) {
-        if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!hasPermission) requestPermission()
+    }
+
+    // If the user granted it from Settings and came back, pick it up.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !hasPermission) {
+                hasPermission = context.hasCameraPermission()
+                if (hasPermission) permanentlyDenied = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -88,9 +112,9 @@ fun CameraScreen(
             )
         } else {
             PermissionRationale(
-                onOpenSettings = {
-                    permissionLauncher.launch(Manifest.permission.CAMERA)
-                },
+                permanentlyDenied = permanentlyDenied,
+                onRequest = { requestPermission() },
+                onOpenSettings = { context.openAppSettings() },
                 onClose = onClose
             )
         }
@@ -293,6 +317,8 @@ private fun DoneButton(onClick: () -> Unit) {
 
 @Composable
 private fun PermissionRationale(
+    permanentlyDenied: Boolean,
+    onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -304,19 +330,25 @@ private fun PermissionRationale(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Camera access is needed to scan documents",
+            text = if (permanentlyDenied) {
+                "Camera permission is turned off. Enable it in Settings to scan documents."
+            } else {
+                "Camera access is needed to scan documents"
+            },
             color = Color.White,
             fontSize = 16.sp
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Grant permission",
+            text = if (permanentlyDenied) "Open Settings" else "Grant permission",
             color = Color(0xFF90CAF9),
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .clip(RoundedCornerShape(50.dp))
-                .clickable(onClick = onOpenSettings)
+                .clickable(
+                    onClick = if (permanentlyDenied) onOpenSettings else onRequest
+                )
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -330,4 +362,22 @@ private fun PermissionRationale(
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         )
     }
+}
+
+private fun Context.hasCameraPermission(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+
+private fun Context.shouldShowCameraRationale(): Boolean =
+    (this as? android.app.Activity)
+        ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        ?: true
+
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
 }
