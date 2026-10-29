@@ -1,0 +1,27 @@
+package com.chirag.scanapp.data.di
+
+import android.content.Context
+import androidx.room.Room
+import com.chirag.scanapp.data.local.DocumentDao
+import com.chirag.scanapp.data.local.ScanDatabase
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): ScanDatabase =
+        Room.databaseBuilder(context, ScanDatabase::class.java, DATABASE_NAME).build()
+
+    @Provides
+    fun provideDocumentDao(database: ScanDatabase): DocumentDao = database.documentDao()
+
+    private const val DATABASE_NAME = "scan_app.db"
+}

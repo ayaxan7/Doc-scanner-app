@@ -1,64 +1,173 @@
 package com.chirag.scanapp.presentation.navigation
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.chirag.scanapp.presentation.ui.screens.homescreen.HomeScreen
-import com.chirag.scanapp.presentation.ui.screens.scan.CameraScreen
-import com.chirag.scanapp.presentation.ui.screens.scan.CropScreen
-import com.chirag.scanapp.presentation.ui.screens.scan.ScanViewModel
+import androidx.navigation.navigation
+import com.chirag.scanapp.presentation.folders.FolderDetailScreen
+import com.chirag.scanapp.presentation.folders.FoldersScreen
+import com.chirag.scanapp.presentation.home.HomeScreen
+import com.chirag.scanapp.presentation.profile.ProfileScreen
+import com.chirag.scanapp.presentation.scanner.CameraScreen
+import com.chirag.scanapp.presentation.scanner.CropScreen
+import com.chirag.scanapp.presentation.scanner.ScanViewModel
+import com.chirag.scanapp.presentation.scanner.ScannerEvent
+import com.chirag.scanapp.presentation.search.SearchScreen
 
 @Composable
 fun AppNavGraph() {
     val navController = rememberNavController()
-    val scanViewModel: ScanViewModel = viewModel()
+    val context = LocalContext.current
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val selectedNavIndex = Routes.navIndexFor(currentRoute)
+
+    val onNavItemSelected: (Int) -> Unit = { index ->
+        val target = Routes.tabs[index]
+        if (currentRoute == target) {
+            navController.popBackStack(target, inclusive = false)
+        } else {
+            navController.navigate(target) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
-        startDestination = "home"
+        startDestination = Routes.HOME,
     ) {
-        composable("home") {
+        composable(Routes.HOME) {
             HomeScreen(
-                onStartScan = {
-                    scanViewModel.resetSession()
-                    navController.navigate("camera")
-                }
+                onStartScan = { navController.navigate(Routes.SCAN_GRAPH) },
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
             )
         }
 
-        composable("camera") {
-            CameraScreen(
-                viewModel = scanViewModel,
-                onCaptured = { encodedPath ->
-                    navController.navigate("crop/$encodedPath")
+        composable(Routes.SEARCH) {
+            SearchScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+            )
+        }
+
+        composable(Routes.FOLDERS) {
+            FoldersScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onFolderClick = { folderId ->
+                    navController.navigate(Routes.folderDetail(folderId))
                 },
-                onDone = {
-                    scanViewModel.saveSession {
-                        navController.popBackStack("home", inclusive = false)
-                    }
-                },
-                onClose = {
-                    scanViewModel.resetSession()
-                    navController.popBackStack("home", inclusive = false)
-                }
             )
         }
 
         composable(
-            route = "crop/{imagePath}",
-            arguments = listOf(navArgument("imagePath") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val encodedPath = backStackEntry.arguments?.getString("imagePath").orEmpty()
-            CropScreen(
-                encodedPath = encodedPath,
-                viewModel = scanViewModel,
-                onRetake = { navController.popBackStack() },
-                onContinue = { navController.popBackStack() }
+            route = Routes.FOLDER_DETAIL,
+            arguments = listOf(
+                navArgument(Routes.ARG_FOLDER_ID) { type = NavType.StringType },
+            ),
+        ) {
+            FolderDetailScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onBack = { navController.popBackStack() },
             )
+        }
+
+        composable(Routes.PROFILE) {
+            ProfileScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+            )
+        }
+
+        navigation(
+            startDestination = Routes.CAMERA,
+            route = Routes.SCAN_GRAPH,
+        ) {
+            composable(Routes.CAMERA) { backStackEntry ->
+                val scanViewModel = scanViewModel(navController, backStackEntry)
+                ScanEventEffects(scanViewModel, navController, context)
+                CameraScreen(
+                    viewModel = scanViewModel,
+                    onCaptured = { encodedPath ->
+                        navController.navigate(Routes.crop(encodedPath))
+                    },
+                    onDone = { scanViewModel.saveSession() },
+                    onClose = {
+                        navController.popBackStack(Routes.HOME, inclusive = false)
+                    },
+                )
+            }
+
+            composable(
+                route = Routes.CROP,
+                arguments = listOf(
+                    navArgument(Routes.ARG_IMAGE_PATH) { type = NavType.StringType },
+                ),
+            ) { backStackEntry ->
+                val scanViewModel = scanViewModel(navController, backStackEntry)
+                ScanEventEffects(scanViewModel, navController, context)
+                CropScreen(
+                    encodedPath = backStackEntry.arguments
+                        ?.getString(Routes.ARG_IMAGE_PATH)
+                        .orEmpty(),
+                    viewModel = scanViewModel,
+                    onRetake = { navController.popBackStack() },
+                    onContinue = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}
+
+/** One ScanViewModel shared by every destination inside the scan graph. */
+@Composable
+private fun scanViewModel(
+    navController: NavHostController,
+    currentEntry: NavBackStackEntry,
+): ScanViewModel {
+    val graphEntry = remember(currentEntry) {
+        navController.getBackStackEntry(Routes.SCAN_GRAPH)
+    }
+    return hiltViewModel(viewModelStoreOwner = graphEntry)
+}
+
+@Composable
+private fun ScanEventEffects(
+    scanViewModel: ScanViewModel,
+    navController: NavController,
+    context: Context,
+) {
+    LaunchedEffect(scanViewModel) {
+        scanViewModel.events.collect { event ->
+            when (event) {
+                ScannerEvent.Saved ->
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+
+                is ScannerEvent.Failed -> event.message.literalOrNull()?.let { message ->
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }

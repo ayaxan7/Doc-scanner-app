@@ -1,0 +1,13 @@
+package com.chirag.scanapp.data.mapper
+
+import com.chirag.scanapp.data.local.DocumentEntity
+import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.repository.PageSizeProvider
+
+fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Document(
+    id = id,
+    title = title,
+    createdAt = createdAt,
+    pageCount = pageCount,
+    totalSizeBytes = pagePaths.sumOf { path -> pageSizeProvider.sizeOf(path) },
+)

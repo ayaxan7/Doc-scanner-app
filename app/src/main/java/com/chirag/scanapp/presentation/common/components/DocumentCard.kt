@@ -1,0 +1,195 @@
+package com.chirag.scanapp.presentation.common.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chirag.scanapp.presentation.home.model.DocumentUiModel
+import com.chirag.scanapp.presentation.theme.TextDark
+import com.chirag.scanapp.presentation.theme.TextGray
+
+@Composable
+fun DocumentCard(
+    document: DocumentUiModel, modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 0.5.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            ReceiptThumbnail()
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = document.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextDark
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = "${document.date} • ${document.size}", fontSize = 12.sp, color = TextGray
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(document.tagBg)
+                        .padding(
+                            horizontal = 10.dp, vertical = 2.dp
+                        )
+                ) {
+                    Text(
+                        text = document.tag,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = document.tagColor
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = {}) {
+                Canvas(
+                    modifier = Modifier.size(16.dp)
+                ) {
+                    val r = 2.2f
+
+                    drawCircle(
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.2f
+                        )
+                    )
+
+                    drawCircle(
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.5f
+                        )
+                    )
+
+                    drawCircle(
+                        color = TextGray, radius = r, center = Offset(
+                            size.width / 2, size.height * 0.8f
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReceiptThumbnail() {
+    Box(
+        modifier = Modifier
+            .size(
+                width = 86.dp, height = 56.dp
+            )
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1E242B)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier.size(
+                width = 54.dp, height = 36.dp
+            )
+        ) {
+            val w = size.width
+            val h = size.height
+
+            val paperPath = Path().apply {
+                moveTo(w * 0.1f, h * 0.2f)
+                lineTo(w * 0.85f, h * 0.15f)
+
+                cubicTo(
+                    w * 0.95f, h * 0.45f, w * 0.8f, h * 0.85f, w * 0.7f, h * 0.9f
+                )
+
+                lineTo(w * 0.15f, h * 0.85f)
+
+                cubicTo(
+                    w * 0.05f, h * 0.5f, w * 0.05f, h * 0.35f, w * 0.1f, h * 0.2f
+                )
+
+                close()
+            }
+
+            drawPath(
+                path = paperPath, color = Color(0xFFECEFF1)
+            )
+
+            val textColor = Color(0xFF90A4AE)
+
+            drawLine(
+                textColor,
+                Offset(w * 0.22f, h * 0.32f),
+                Offset(w * 0.65f, h * 0.30f),
+                strokeWidth = 2f
+            )
+
+            drawLine(
+                textColor,
+                Offset(w * 0.22f, h * 0.44f),
+                Offset(w * 0.55f, h * 0.42f),
+                strokeWidth = 2f
+            )
+
+            drawLine(
+                textColor,
+                Offset(w * 0.22f, h * 0.56f),
+                Offset(w * 0.70f, h * 0.54f),
+                strokeWidth = 2f
+            )
+
+            drawLine(
+                textColor,
+                Offset(w * 0.22f, h * 0.68f),
+                Offset(w * 0.48f, h * 0.66f),
+                strokeWidth = 2f
+            )
+        }
+    }
+}

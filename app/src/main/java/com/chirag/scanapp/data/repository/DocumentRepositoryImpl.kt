@@ -1,0 +1,68 @@
+package com.chirag.scanapp.data.repository
+
+import com.chirag.scanapp.core.dispatchers.AppDispatchers
+import com.chirag.scanapp.data.local.DocumentDao
+import com.chirag.scanapp.data.local.DocumentEntity
+import com.chirag.scanapp.data.mapper.toDomain
+import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.DocumentStats
+import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.PageSizeProvider
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+@Singleton
+class DocumentRepositoryImpl @Inject constructor(
+    private val documentDao: DocumentDao,
+    private val pageSizeProvider: PageSizeProvider,
+    private val dispatchers: AppDispatchers,
+) : DocumentRepository {
+
+    override fun observeDocuments(): Flow<List<Document>> =
+        documentDao.observeDocuments().map { entities ->
+            entities.map { it.toDomain(pageSizeProvider) }
+        }
+
+    override suspend fun getAllDocuments(): List<Document> =
+        withContext(dispatchers.io) {
+            documentDao.getAllDocuments().map { it.toDomain(pageSizeProvider) }
+        }
+
+    override suspend fun searchDocuments(query: String): List<Document> =
+        withContext(dispatchers.io) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) {
+                emptyList()
+            } else {
+                documentDao.searchDocuments(trimmed).map { it.toDomain(pageSizeProvider) }
+            }
+        }
+
+    override suspend fun getDocumentStats(): DocumentStats =
+        withContext(dispatchers.io) {
+            val documents = documentDao.getAllDocuments().map { it.toDomain(pageSizeProvider) }
+            DocumentStats(
+                documentCount = documents.size,
+                pageCount = documents.sumOf { it.pageCount },
+                totalSizeBytes = documents.sumOf { it.totalSizeBytes },
+            )
+        }
+
+    override suspend fun saveDocument(
+        title: String,
+        createdAt: Long,
+        pagePaths: List<String>,
+    ): Long = withContext(dispatchers.io) {
+        documentDao.insert(
+            DocumentEntity(
+                title = title,
+                createdAt = createdAt,
+                pageCount = pagePaths.size,
+                pagePaths = pagePaths,
+            ),
+        )
+    }
+}

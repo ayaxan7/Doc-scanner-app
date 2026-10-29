@@ -1,0 +1,132 @@
+package com.chirag.scanapp.data.image
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
+import com.chirag.scanapp.domain.model.AnalysedCapture
+import com.chirag.scanapp.domain.model.ImageSize
+import com.chirag.scanapp.domain.model.Quad
+import com.chirag.scanapp.domain.repository.PageImageProcessor
+import java.io.File
+import java.io.FileOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.max
+import kotlin.math.sqrt
+
+@Singleton
+class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
+
+    override fun imageSize(sourcePath: String): ImageSize? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourcePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        return ImageSize(width = bounds.outWidth, height = bounds.outHeight)
+    }
+
+    override fun detectQuad(sourcePath: String): Quad? {
+        val bitmap = decodeSampledBitmap(sourcePath) ?: return null
+        val points = DocumentCornerDetector.detect(bitmap) ?: return null
+        val width = bitmap.width.toFloat()
+        val height = bitmap.height.toFloat()
+        return Quad.fromList(points.map { Quad.Point(it.x / width, it.y / height) })
+    }
+
+    override fun analyse(sourcePath: String): AnalysedCapture? {
+        val size = imageSize(sourcePath) ?: return null
+        return AnalysedCapture(imageSize = size, quad = detectQuad(sourcePath))
+    }
+
+    override fun warp(sourcePath: String, quad: Quad, outputPath: String) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+        warpQuadToFile(bitmap, quad, outFile)
+    }
+
+    private fun decodeSampledBitmap(path: String, maxDimension: Int = MAX_DIMENSION): Bitmap? {
+        val file = File(path)
+        if (!file.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        val largest = max(bounds.outWidth, bounds.outHeight)
+        while (largest / sampleSize > maxDimension) sampleSize *= 2
+
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        return BitmapFactory.decodeFile(file.absolutePath, options)
+    }
+
+    /**
+     * Perspective-warps the quad (normalized 0..1 coords) into a rectangle and
+     * writes it as a JPEG to [outFile]. Throws when the warp cannot be done.
+     */
+    private fun warpQuadToFile(bitmap: Bitmap, quad: Quad, outFile: File) {
+        val width = bitmap.width.toFloat()
+        val height = bitmap.height.toFloat()
+        val points = quad.asList()
+        val src = FloatArray(8)
+        for (i in 0 until 4) {
+            src[i * 2] = points[i].x.coerceIn(0f, 1f) * width
+            src[i * 2 + 1] = points[i].y.coerceIn(0f, 1f) * height
+        }
+
+        // Output size = average of opposite edge lengths.
+        val top = distance(src[0], src[1], src[2], src[3])
+        val bottom = distance(src[6], src[7], src[4], src[5])
+        val left = distance(src[0], src[1], src[6], src[7])
+        val right = distance(src[2], src[3], src[4], src[5])
+        var outWidth = ((top + bottom) / 2f).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
+        var outHeight = ((left + right) / 2f).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
+
+        // Keep the warped page within a sane resolution.
+        if (outWidth > MAX_DIMENSION || outHeight > MAX_DIMENSION) {
+            val scale = MAX_DIMENSION.toFloat() / max(outWidth, outHeight)
+            outWidth = (outWidth * scale).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
+            outHeight = (outHeight * scale).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
+        }
+
+        val dst = floatArrayOf(
+            0f, 0f,
+            outWidth.toFloat(), 0f,
+            outWidth.toFloat(), outHeight.toFloat(),
+            0f, outHeight.toFloat(),
+        )
+
+        val matrix = Matrix()
+        matrix.setPolyToPoly(src, 0, dst, 0, 4)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isFilterBitmap = true
+            shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        (paint.shader as BitmapShader).setLocalMatrix(matrix)
+
+        val output = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        Canvas(output).drawPaint(paint)
+
+        FileOutputStream(outFile).use { stream ->
+            output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        output.recycle()
+    }
+
+    private fun distance(x1: Float, y1: Float, x2: Float, y2: Float): Float {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    private companion object {
+        const val MAX_DIMENSION = 2400
+        const val MIN_OUTPUT_EDGE = 32
+        const val JPEG_QUALITY = 90
+    }
+}

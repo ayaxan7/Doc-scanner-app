@@ -1,0 +1,25 @@
+package com.chirag.scanapp.domain.repository
+
+import com.chirag.scanapp.domain.model.AnalysedCapture
+import com.chirag.scanapp.domain.model.ImageSize
+import com.chirag.scanapp.domain.model.Quad
+
+/**
+ * Image operations behind the scan flow. Implementations may use Android
+ * graphics types internally; the contract only deals in file paths and
+ * [Quad]s so callers stay free of Bitmap handling.
+ */
+interface PageImageProcessor {
+
+    /** Intrinsic size of the image at [sourcePath], or null when unreadable. */
+    fun imageSize(sourcePath: String): ImageSize?
+
+    /** Best-effort normalized document quad for [sourcePath], or null. */
+    fun detectQuad(sourcePath: String): Quad?
+
+    /** Reads size and quad in one pass. */
+    fun analyse(sourcePath: String): AnalysedCapture?
+
+    /** Writes a perspective-corrected copy of [sourcePath] to [outputPath]. */
+    fun warp(sourcePath: String, quad: Quad, outputPath: String)
+}

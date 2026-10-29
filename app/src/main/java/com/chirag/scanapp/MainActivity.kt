@@ -7,9 +7,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.chirag.scanapp.presentation.navigation.AppNavGraph
-import com.chirag.scanapp.presentation.ui.screens.homescreen.HomeScreen
-import com.chirag.scanapp.presentation.ui.theme.ScanAppTheme
+import com.chirag.scanapp.presentation.home.HomeScreen
+import com.chirag.scanapp.presentation.theme.ScanAppTheme
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

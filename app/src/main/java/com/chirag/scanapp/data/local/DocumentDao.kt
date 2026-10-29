@@ -11,6 +11,12 @@ interface DocumentDao {
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     fun observeDocuments(): Flow<List<DocumentEntity>>
 
+    @Query("SELECT * FROM documents ORDER BY createdAt DESC")
+    suspend fun getAllDocuments(): List<DocumentEntity>
+
+    @Query("SELECT * FROM documents WHERE title LIKE '%' || :query || '%' ORDER BY createdAt DESC")
+    suspend fun searchDocuments(query: String): List<DocumentEntity>
+
     @Insert
     suspend fun insert(document: DocumentEntity): Long
 }
