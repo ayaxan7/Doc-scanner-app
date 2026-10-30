@@ -1,6 +1,8 @@
 package com.chirag.scanapp.domain.repository
 
 import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.DocumentAnalysis
+import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
 import kotlinx.coroutines.flow.Flow
 
@@ -15,4 +17,10 @@ interface DocumentRepository {
     suspend fun getDocumentStats(): DocumentStats
 
     suspend fun saveDocument(title: String, createdAt: Long, pagePaths: List<String>): Long
+
+    /** Pages plus any persisted analysis, or null when [documentId] is unknown. */
+    suspend fun getDocumentDetail(documentId: Long): DocumentDetail?
+
+    /** Stores the AI title/summary/points. A null [analysis] clears them. */
+    suspend fun updateAnalysis(documentId: Long, analysis: DocumentAnalysis?)
 }

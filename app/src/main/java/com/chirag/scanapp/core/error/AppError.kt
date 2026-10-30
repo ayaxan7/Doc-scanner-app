@@ -11,6 +11,11 @@ sealed class AppError(
 
     data object Storage : AppError("A storage error occurred")
 
+    data object Network : AppError("No internet connection")
+
+    /** The AI could not answer. [reason] is safe to show to the user. */
+    data class Ai(val reason: String) : AppError(reason)
+
     data object NotFound : AppError("The requested item was not found")
 
     data object ImageProcessing : AppError("The image could not be processed")

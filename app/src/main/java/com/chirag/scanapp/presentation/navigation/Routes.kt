@@ -13,13 +13,19 @@ object Routes {
     const val CROP = "crop/{imagePath}"
     const val FOLDER_DETAIL = "folder/{folderId}"
 
+    /** Analysis + edit/summary review for one saved document. */
+    const val DOCUMENT = "document/{documentId}"
+
     const val ARG_IMAGE_PATH = "imagePath"
     const val ARG_FOLDER_ID = "folderId"
+    const val ARG_DOCUMENT_ID = "documentId"
 
     /** The capture path is already URL encoded by the camera screen. */
     fun crop(encodedImagePath: String): String = "crop/$encodedImagePath"
 
     fun folderDetail(folderId: String): String = "folder/$folderId"
+
+    fun document(documentId: Long): String = "document/$documentId"
 
     /** Bottom navigation tab routes, in bar order. */
     val tabs: List<String> = listOf(HOME, SEARCH, FOLDERS, PROFILE)

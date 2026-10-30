@@ -63,9 +63,9 @@ class ScanViewModel @Inject constructor(
         if (pages.isEmpty()) return
         viewModelScope.launch {
             saveScanSession(pages).fold(
-                onSuccess = {
+                onSuccess = { documentId ->
                     _uiState.value = ScannerUiState()
-                    _events.send(ScannerEvent.Saved)
+                    _events.send(ScannerEvent.Saved(documentId))
                 },
                 onFailure = { error ->
                     _events.send(

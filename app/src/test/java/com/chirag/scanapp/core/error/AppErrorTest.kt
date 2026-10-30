@@ -12,6 +12,15 @@ class AppErrorTest {
     fun `from keeps existing app errors unchanged`() {
         assertSame(AppError.Database, AppError.from(AppError.Database))
         assertSame(AppError.Storage, AppError.from(AppError.Storage))
+        assertSame(AppError.Network, AppError.from(AppError.Network))
+    }
+
+    @Test
+    fun `ai errors keep their reason`() {
+        val error = AppError.from(AppError.Ai("the deployment is missing"))
+        assertTrue(error is AppError.Ai)
+        assertEquals("the deployment is missing", (error as AppError.Ai).reason)
+        assertEquals("the deployment is missing", error.message)
     }
 
     @Test

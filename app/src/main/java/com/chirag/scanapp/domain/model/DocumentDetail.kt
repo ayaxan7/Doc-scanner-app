@@ -1,0 +1,13 @@
+package com.chirag.scanapp.domain.model
+
+/**
+ * Everything the review screen needs: the stored pages plus whatever analysis
+ * has been persisted for them. [analysis] is null until the AI has run.
+ */
+data class DocumentDetail(
+    val id: Long,
+    val title: String,
+    val createdAt: Long,
+    val pagePaths: List<String>,
+    val analysis: DocumentAnalysis?,
+)

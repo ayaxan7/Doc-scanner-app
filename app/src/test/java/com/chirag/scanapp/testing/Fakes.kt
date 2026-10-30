@@ -4,11 +4,20 @@ import com.chirag.scanapp.core.dispatchers.AppDispatchers
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.time.Clock
 import com.chirag.scanapp.domain.model.AnalysedCapture
+import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.DocumentAnalysis
+import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
+import com.chirag.scanapp.domain.model.ExportedFile
+import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.model.ImageSize
 import com.chirag.scanapp.domain.model.Quad
+import com.chirag.scanapp.domain.repository.DocumentAnalyzer
+import com.chirag.scanapp.domain.repository.DocumentExporter
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.OcrEngine
+import com.chirag.scanapp.domain.repository.PageImageEncoder
 import com.chirag.scanapp.domain.repository.PageImageProcessor
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,6 +58,8 @@ class FakeDocumentRepository : DocumentRepository {
     var savedCreatedAt: Long? = null
     var savedPagePaths: List<String>? = null
     var saveDocumentId: Long = 7L
+    var details: Map<Long, DocumentDetail> = emptyMap()
+    val analysisUpdates = mutableListOf<Pair<Long, DocumentAnalysis?>>()
 
     fun emitDocuments(documents: List<Document>) {
         this.documents.value = documents
@@ -81,6 +92,15 @@ class FakeDocumentRepository : DocumentRepository {
         savedCreatedAt = createdAt
         savedPagePaths = pagePaths
         return saveDocumentId
+    }
+
+    override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? = details[documentId]
+
+    override suspend fun updateAnalysis(
+        documentId: Long,
+        analysis: DocumentAnalysis?,
+    ) {
+        analysisUpdates += documentId to analysis
     }
 }
 
@@ -144,3 +164,73 @@ class FakePageImageProcessor : PageImageProcessor {
 
 /** Throwing an [AppError] keeps failure mapping deterministic in tests. */
 fun storageFailure(): AppError = AppError.Storage
+
+/** Deterministic OCR: returns a canned string and counts calls. */
+class FakeOcrEngine(
+    private val text: String = "",
+    private val failure: Throwable? = null,
+) : OcrEngine {
+
+    var calls = 0
+    val paths = mutableListOf<String>()
+
+    override suspend fun extractText(imagePath: String): String {
+        calls++
+        paths += imagePath
+        failure?.let { throw it }
+        return text
+    }
+}
+
+/** Records the inputs it was given and returns a canned analysis. */
+class FakeDocumentAnalyzer(
+    var result: DocumentAnalysis = DocumentAnalysis.create(
+        title = "Invoice October",
+        summary = "An invoice for October.",
+        keyPoints = listOf("Total is 120"),
+        hashtags = listOf("invoice"),
+    ),
+    var failure: Throwable? = null,
+) : DocumentAnalyzer {
+
+    val inputs = mutableListOf<Any>()
+
+    override suspend fun analyse(input: AnalysisInput): DocumentAnalysis {
+        inputs += input
+        failure?.let { throw it }
+        return result
+    }
+}
+
+class FakeDocumentExporter(
+    var exported: ExportedFile = ExportedFile("doc.pdf", "content://exports/doc.pdf"),
+    var failure: Throwable? = null,
+) : DocumentExporter {
+
+    val calls = mutableListOf<ExportTarget>()
+
+    override suspend fun exportPdf(
+        title: String,
+        createdAt: Long,
+        pagePaths: List<String>,
+        analysis: DocumentAnalysis?,
+        target: ExportTarget,
+    ): ExportedFile {
+        calls += target
+        failure?.let { throw it }
+        return exported
+    }
+}
+
+/** Returns canned JPEG bytes and records the pages it was asked to encode. */
+class FakePageImageEncoder(
+    private val bytes: ByteArray? = byteArrayOf(1, 2, 3),
+) : PageImageEncoder {
+
+    val calls = mutableListOf<Pair<String, Int>>()
+
+    override fun encodeJpeg(imagePath: String, maxDimension: Int): ByteArray? {
+        calls += imagePath to maxDimension
+        return bytes
+    }
+}

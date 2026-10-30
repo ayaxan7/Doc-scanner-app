@@ -110,6 +110,12 @@ class HomeViewModelTest {
                 createdAt: Long,
                 pagePaths: List<String>,
             ) = 0L
+
+            override suspend fun getDocumentDetail(documentId: Long) = null
+            override suspend fun updateAnalysis(
+                documentId: Long,
+                analysis: com.chirag.scanapp.domain.model.DocumentAnalysis?,
+            ) = Unit
         }
 
         val viewModel = HomeViewModel(

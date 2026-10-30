@@ -14,9 +14,27 @@ interface DocumentDao {
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     suspend fun getAllDocuments(): List<DocumentEntity>
 
+    @Query("SELECT * FROM documents WHERE id = :documentId")
+    suspend fun getById(documentId: Long): DocumentEntity?
+
     @Query("SELECT * FROM documents WHERE title LIKE '%' || :query || '%' ORDER BY createdAt DESC")
     suspend fun searchDocuments(query: String): List<DocumentEntity>
 
     @Insert
     suspend fun insert(document: DocumentEntity): Long
+
+    @Query(
+        """
+        UPDATE documents
+        SET title = :title, summary = :summary, keyPoints = :keyPoints, hashtags = :hashtags
+        WHERE id = :documentId
+        """,
+    )
+    suspend fun updateAnalysis(
+        documentId: Long,
+        title: String,
+        summary: String?,
+        keyPoints: List<String>?,
+        hashtags: List<String>?,
+    ): Int
 }

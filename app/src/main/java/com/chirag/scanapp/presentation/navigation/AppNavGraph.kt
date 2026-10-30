@@ -19,6 +19,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
+import com.chirag.scanapp.presentation.document.DocumentScreen
 import com.chirag.scanapp.presentation.folders.FolderDetailScreen
 import com.chirag.scanapp.presentation.folders.FoldersScreen
 import com.chirag.scanapp.presentation.home.HomeScreen
@@ -100,6 +101,17 @@ fun AppNavGraph() {
             )
         }
 
+        composable(
+            route = Routes.DOCUMENT,
+            arguments = listOf(
+                navArgument(Routes.ARG_DOCUMENT_ID) { type = NavType.LongType },
+            ),
+        ) {
+            DocumentScreen(
+                onBack = { navController.popBackStack(Routes.HOME, inclusive = false) },
+            )
+        }
+
         navigation(
             startDestination = Routes.CAMERA,
             route = Routes.SCAN_GRAPH,
@@ -161,8 +173,10 @@ private fun ScanEventEffects(
     LaunchedEffect(scanViewModel) {
         scanViewModel.events.collect { event ->
             when (event) {
-                ScannerEvent.Saved ->
-                    navController.popBackStack(Routes.HOME, inclusive = false)
+                is ScannerEvent.Saved ->
+                    navController.navigate(Routes.document(event.documentId)) {
+                        popUpTo(Routes.SCAN_GRAPH) { inclusive = true }
+                    }
 
                 is ScannerEvent.Failed -> event.message.literalOrNull()?.let { message ->
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

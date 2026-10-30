@@ -10,8 +10,8 @@ data class ScannerUiState(
 
 sealed interface ScannerEvent {
 
-    /** The session was stored as a document; the caller should leave the flow. */
-    data object Saved : ScannerEvent
+    /** The session was stored as document [documentId]; analysis comes next. */
+    data class Saved(val documentId: Long) : ScannerEvent
 
     data class Failed(val message: UiText) : ScannerEvent
 }

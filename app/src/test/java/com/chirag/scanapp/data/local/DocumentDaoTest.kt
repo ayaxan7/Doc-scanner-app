@@ -7,6 +7,7 @@ import java.util.concurrent.Executor
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -123,10 +124,65 @@ class DocumentDaoTest {
     }
 
     @Test
-    fun observeStartsEmptyOnAFreshDatabase() = runTest {
+    fun `observeStartsEmptyOnAFreshDatabase`() = runTest {
         dao.observeDocuments().test {
             assertEquals(emptyList<DocumentEntity>(), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `getByIdReturnsTheRowOrNull`() = runTest {
+        val id = dao.insert(entity("Invoice", 1_000L))
+
+        assertEquals("Invoice", dao.getById(id)?.title)
+        assertNull(dao.getById(999L))
+    }
+
+    @Test
+    fun `updateAnalysisWritesTitleAndAiColumns`() = runTest {
+        val id = dao.insert(entity("Document · date", 1_000L))
+
+        dao.updateAnalysis(
+            documentId = id,
+            title = "October Invoice",
+            summary = "An invoice for October.",
+            keyPoints = listOf("Total 120", "Due 31 Oct"),
+            hashtags = listOf("invoice", "billing"),
+        )
+
+        val stored = dao.getById(id)!!
+        assertEquals("October Invoice", stored.title)
+        assertEquals("An invoice for October.", stored.summary)
+        assertEquals(listOf("Total 120", "Due 31 Oct"), stored.keyPoints)
+        assertEquals(listOf("invoice", "billing"), stored.hashtags)
+    }
+
+    @Test
+    fun `updateAnalysisOnAnUnknownIdChangesNothing`() = runTest {
+        dao.insert(entity("Invoice", 1_000L))
+
+        val updated = dao.updateAnalysis(
+            documentId = 999L,
+            title = "Nope",
+            summary = "s",
+            keyPoints = emptyList(),
+            hashtags = emptyList(),
+        )
+
+        assertEquals(0, updated)
+        assertEquals("Invoice", dao.getAllDocuments().single().title)
+    }
+
+    @Test
+    fun `analysisColumnsRoundTripThroughTheTypeConverter`() = runTest {
+        val id = dao.insert(entity("Invoice", 1_000L))
+        val points = listOf("a", "b", "c")
+
+        dao.updateAnalysis(id, "T", "S", points, listOf("x"))
+
+        val stored = dao.getById(id)!!
+        assertEquals(points, stored.keyPoints)
+        assertEquals(listOf("x"), stored.hashtags)
     }
 }

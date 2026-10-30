@@ -3,8 +3,11 @@ package com.chirag.scanapp.data.repository
 import com.chirag.scanapp.core.dispatchers.AppDispatchers
 import com.chirag.scanapp.data.local.DocumentDao
 import com.chirag.scanapp.data.local.DocumentEntity
+import com.chirag.scanapp.data.mapper.toDetail
 import com.chirag.scanapp.data.mapper.toDomain
 import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.DocumentAnalysis
+import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.PageSizeProvider
@@ -63,6 +66,25 @@ class DocumentRepositoryImpl @Inject constructor(
                 pageCount = pagePaths.size,
                 pagePaths = pagePaths,
             ),
+        )
+    }
+
+    override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? =
+        withContext(dispatchers.io) {
+            documentDao.getById(documentId)?.toDetail()
+        }
+
+    override suspend fun updateAnalysis(
+        documentId: Long,
+        analysis: DocumentAnalysis?,
+    ): Unit = withContext(dispatchers.io) {
+        val existing = documentDao.getById(documentId) ?: return@withContext
+        documentDao.updateAnalysis(
+            documentId = documentId,
+            title = analysis?.title?.takeIf { it.isNotBlank() } ?: existing.title,
+            summary = analysis?.summary,
+            keyPoints = analysis?.keyPoints,
+            hashtags = analysis?.hashtags,
         )
     }
 }

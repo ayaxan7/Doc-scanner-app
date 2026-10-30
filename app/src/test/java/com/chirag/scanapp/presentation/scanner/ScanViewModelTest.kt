@@ -99,7 +99,7 @@ class ScanViewModelTest {
     }
 
     @Test
-    fun `a successful save emits Saved and resets the session`() = runTest(dispatcher) {
+    fun `a successful save emits Saved with the document id and resets the session`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.onPageCropped("/tmp/page-1.jpg")
 
@@ -107,7 +107,7 @@ class ScanViewModelTest {
             viewModel.saveSession()
             advanceUntilIdle()
 
-            assertEquals(ScannerEvent.Saved, awaitItem())
+            assertEquals(ScannerEvent.Saved(7L), awaitItem())
             assertEquals(emptyList<String>(), viewModel.uiState.value.pages)
             assertEquals(1, session.committedCount)
             assertEquals(listOf("/tmp/page-1.jpg"), documents.savedPagePaths)

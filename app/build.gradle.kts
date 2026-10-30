@@ -1,9 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
 }
+
+// Credentials live in local.properties (gitignored). Never commit them.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
+fun propertyOf(name: String): String =
+    (localProperties.getProperty(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.chirag.scanapp"
@@ -19,6 +30,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Azure OpenAI, read from local.properties at build time.
+        buildConfigField("String", "AZURE_OPENAI_API_KEY", "\"${propertyOf("AZURE_OPENAI_API_KEY")}\"")
+        buildConfigField("String", "AZURE_OPENAI_ENDPOINT", "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\"")
+        buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
     }
 
     buildTypes {
@@ -83,6 +99,12 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.vision.common)
+    implementation(libs.play.services.mlkit.text.recognition.common)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.camera.core)
@@ -104,4 +126,6 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    // Real org.json for the AI response parser; android.jar only stubs it.
+    testImplementation("org.json:json:20240303")
 }

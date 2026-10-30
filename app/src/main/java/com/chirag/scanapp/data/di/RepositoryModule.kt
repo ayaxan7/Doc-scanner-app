@@ -1,11 +1,19 @@
 package com.chirag.scanapp.data.di
 
+import com.chirag.scanapp.data.ai.AzureOpenAiDocumentAnalyzer
+import com.chirag.scanapp.data.file.DocumentPdfExporter
 import com.chirag.scanapp.data.file.FilePageSizeProvider
 import com.chirag.scanapp.data.file.FileScanSessionRepository
+import com.chirag.scanapp.data.image.AndroidPageImageEncoder
 import com.chirag.scanapp.data.image.AndroidPageImageProcessor
+import com.chirag.scanapp.data.ocr.MlKitOcrEngine
 import com.chirag.scanapp.data.repository.DocumentRepositoryImpl
+import com.chirag.scanapp.domain.repository.DocumentAnalyzer
+import com.chirag.scanapp.domain.repository.DocumentExporter
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.OcrEngine
 import com.chirag.scanapp.domain.repository.PageSizeProvider
+import com.chirag.scanapp.domain.repository.PageImageEncoder
 import com.chirag.scanapp.domain.repository.PageImageProcessor
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import dagger.Binds
@@ -28,4 +36,16 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindPageImageProcessor(impl: AndroidPageImageProcessor): PageImageProcessor
+
+    @Binds
+    abstract fun bindOcrEngine(impl: MlKitOcrEngine): OcrEngine
+
+    @Binds
+    abstract fun bindDocumentAnalyzer(impl: AzureOpenAiDocumentAnalyzer): DocumentAnalyzer
+
+    @Binds
+    abstract fun bindPageImageEncoder(impl: AndroidPageImageEncoder): PageImageEncoder
+
+    @Binds
+    abstract fun bindDocumentExporter(impl: DocumentPdfExporter): DocumentExporter
 }
