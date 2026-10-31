@@ -149,7 +149,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summaries Doc").performClick()
+        composeRule.onNodeWithText("Summarise Doc").performClick()
 
         composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("An invoice from Acme for October.")
@@ -181,7 +181,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summaries Doc").performClick()
+        composeRule.onNodeWithText("Summarise Doc").performClick()
         composeRule.onNodeWithText("Download").performClick()
         composeRule.onNodeWithText("Share").performClick()
 
@@ -229,7 +229,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summaries Doc").performClick()
+        composeRule.onNodeWithText("Summarise Doc").performClick()
 
         composeRule.onNodeWithText("An invoice from Acme for October.")
             .performScrollTo().assertIsDisplayed()

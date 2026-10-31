@@ -42,7 +42,11 @@ data class AzureOpenAiConfig(
                 "Read the document and reply with JSON only, matching this schema exactly: " +
                 "{\"title\": string, \"summary\": string, " +
                 "\"keyPoints\": string[], \"hashtags\": string[]}. " +
-                "title is a short human name for the document (3-7 words, no extension). " +
+                "title is a specific name for THIS document in 3-7 words: reuse the heading, " +
+                "issuer, subject, amount or date actually written on it " +
+                "(for example \"Acme October Invoice\", \"Lease Agreement - Flat 4B\", " +
+                "\"Blood Test Results\"). Never answer with a generic name such as " +
+                "\"Scanned Document\", \"Document Analysis\" or \"Untitled\". " +
                 "summary is 5-6 sentences describing what the document contains. " +
                 "keyPoints has 5-6 short standalone bullets of the most important facts. " +
                 "hashtags has 3-4 single-word tags without the # prefix. " +

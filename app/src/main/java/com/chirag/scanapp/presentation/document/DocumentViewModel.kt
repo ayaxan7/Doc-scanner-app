@@ -96,11 +96,12 @@ class DocumentViewModel @Inject constructor(
             is AppResult.Success -> {
                 val analysis = result.value
                 saveDocumentAnalysis(documentId, analysis)
-                document = loaded.copy(analysis = analysis)
+                val title = analysis.title.ifBlank { loaded.title }
+                document = loaded.copy(title = title, analysis = analysis)
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        title = analysis.title,
+                        title = title,
                         summary = analysis.summary,
                         keyPoints = analysis.keyPoints,
                         hashtags = analysis.hashtags,

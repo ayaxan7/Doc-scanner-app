@@ -17,10 +17,16 @@ class AndroidPageImageEncoder @Inject constructor() : PageImageEncoder {
         BitmapFactory.decodeFile(imagePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val bitmap = BitmapFactory.decodeFile(
+        val decoded = BitmapFactory.decodeFile(
             imagePath,
             BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds, maxDimension) },
         ) ?: return null
+
+        // Send an upright image; a sideways one confuses the vision model.
+        val bitmap = ExifBitmapDecoder.applyOrientation(
+            decoded,
+            ExifBitmapDecoder.orientationOf(imagePath),
+        )
 
         return ByteArrayOutputStream().use { stream ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)

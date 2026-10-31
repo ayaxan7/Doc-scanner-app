@@ -44,10 +44,19 @@ class AnalysisResponseParserTest {
     }
 
     @Test
-    fun `a blank title falls back to a generic name`() {
+    fun `a blank title stays blank`() {
         val analysis = AnalysisResponseParser.fromContent("""{"title":"","summary":"S"}""")
 
-        assertEquals("Scanned document", analysis.title)
+        assertEquals("", analysis.title)
+    }
+
+    @Test
+    fun `a generic title is dropped`() {
+        val analysis = AnalysisResponseParser.fromContent(
+            """{"title":"Scanned Document Analysis","summary":"S"}""",
+        )
+
+        assertEquals("", analysis.title)
     }
 
     @Test

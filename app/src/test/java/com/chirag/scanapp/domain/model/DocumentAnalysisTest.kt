@@ -63,6 +63,15 @@ class DocumentAnalysisTest {
     }
 
     @Test
+    fun `generic titles are dropped but real titles are kept`() {
+        val generic = DocumentAnalysis.create("  Scanned Document Analysis ", "S", emptyList(), emptyList())
+        val real = DocumentAnalysis.create("Acme October Invoice", "S", emptyList(), emptyList())
+
+        assertEquals("", generic.title)
+        assertEquals("Acme October Invoice", real.title)
+    }
+
+    @Test
     fun `an empty result is allowed`() {
         val analysis = DocumentAnalysis.create("", "", emptyList(), emptyList())
 

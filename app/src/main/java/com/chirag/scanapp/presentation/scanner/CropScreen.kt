@@ -288,13 +288,9 @@ private fun fitCenterRect(
     return Rect(left, top, left + w, top + h)
 }
 
-private fun fullFrameQuad(): List<Offset> {
-    val insetX = 0.05f
-    val insetY = 0.05f
-    return listOf(
-        Offset(insetX, insetY),
-        Offset(1f - insetX, insetY),
-        Offset(1f - insetX, 1f - insetY),
-        Offset(insetX, 1f - insetY)
-    )
-}
+private fun fullFrameQuad(): List<Offset> = listOf(
+    Offset(0f, 0f),
+    Offset(1f, 0f),
+    Offset(1f, 1f),
+    Offset(0f, 1f)
+)

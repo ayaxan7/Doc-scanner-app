@@ -21,12 +21,8 @@ import kotlin.math.sqrt
 @Singleton
 class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
 
-    override fun imageSize(sourcePath: String): ImageSize? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(sourcePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        return ImageSize(width = bounds.outWidth, height = bounds.outHeight)
-    }
+    override fun imageSize(sourcePath: String): ImageSize? =
+        ExifBitmapDecoder.orientedSize(sourcePath)
 
     override fun detectQuad(sourcePath: String): Quad? {
         val bitmap = decodeSampledBitmap(sourcePath) ?: return null
@@ -61,7 +57,11 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         while (largest / sampleSize > maxDimension) sampleSize *= 2
 
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        return BitmapFactory.decodeFile(file.absolutePath, options)
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+        return ExifBitmapDecoder.applyOrientation(
+            decoded,
+            ExifBitmapDecoder.orientationOf(file.absolutePath),
+        )
     }
 
     /**

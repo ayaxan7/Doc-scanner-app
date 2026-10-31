@@ -208,6 +208,7 @@ class FakeDocumentExporter(
 ) : DocumentExporter {
 
     val calls = mutableListOf<ExportTarget>()
+    val titles = mutableListOf<String>()
 
     override suspend fun exportPdf(
         title: String,
@@ -217,6 +218,7 @@ class FakeDocumentExporter(
         target: ExportTarget,
     ): ExportedFile {
         calls += target
+        titles += title
         failure?.let { throw it }
         return exported
     }

@@ -13,7 +13,7 @@ internal object AnalysisResponseParser {
         val summary = object_.optString("summary")
         require(title.isNotBlank() || summary.isNotBlank()) { "The AI returned an empty document" }
         return DocumentAnalysis.create(
-            title = title.ifBlank { "Scanned document" },
+            title = title,
             summary = summary,
             keyPoints = object_.stringList("keyPoints"),
             hashtags = object_.stringList("hashtags"),

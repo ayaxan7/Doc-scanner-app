@@ -117,6 +117,33 @@ class DocumentViewModelTest {
     }
 
     @Test
+    fun `a generic ai title keeps the stored name`() = runTest(dispatcher) {
+        analyzer.result = DocumentAnalysis.create(
+            title = "Scanned Document",
+            summary = "An invoice.",
+            keyPoints = emptyList(),
+            hashtags = emptyList(),
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals("Document · 14 Oct 2026", viewModel.uiState.value.title)
+    }
+
+    @Test
+    fun `an export uses the ai title`() = runTest(dispatcher) {
+        analyzer.result = analysis
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        exporter.exported = ExportedFile("October_Invoice.pdf", "content://downloads/1")
+
+        viewModel.download()
+        advanceUntilIdle()
+
+        assertEquals(listOf("October Invoice"), exporter.titles)
+    }
+
+    @Test
     fun `an analysis failure keeps the pages and surfaces an error`() = runTest(dispatcher) {
         analyzer.failure = AppError.Network
         val viewModel = createViewModel()

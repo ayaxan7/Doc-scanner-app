@@ -100,6 +100,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.mlkit.text.recognition)
