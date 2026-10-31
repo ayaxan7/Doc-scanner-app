@@ -27,9 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,19 +50,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
-import com.chirag.scanapp.presentation.theme.CardBackgroundLight
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.ScanAppTheme
 import com.chirag.scanapp.presentation.theme.TextGray
 import kotlinx.coroutines.launch
 import java.io.File
-
-// Horizontal gradient for Summary Cards
-//private val SummaryGradient = Brush.horizontalGradient(
-//    colors = listOf(Color(0xFF520067), Color(0xFF0052CC))
-//)
-//private val TopBarBlue = Color(0xFF1E50BC)
-//private val TagPillBlue = Color(0xFF2255C8)
 
 @Composable
 fun DocumentScreen(
@@ -188,10 +178,10 @@ private fun DocumentTopBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Default.Save,
+                painter = painterResource(R.drawable.ic_save),
                 contentDescription = "Save",
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
         Spacer(modifier = Modifier.width(4.dp))
@@ -203,10 +193,10 @@ private fun DocumentTopBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Default.Download,
+                painter = painterResource(R.drawable.ic_download),
                 contentDescription = "Download header",
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -301,7 +291,7 @@ private fun SegmentedTabs(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50.dp))
-                .background(Color(0xFF1E50BC))
+                .background(PrimaryBlue)
                 .padding(3.dp),
         ) {
             // Edit Doc pill
@@ -356,6 +346,7 @@ private fun SegmentedTabs(
                         R.drawable.ic_summarise_doc_unselected
                     ),
                     contentDescription = "Summarise Doc",
+                    tint = Color.Unspecified,
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -385,7 +376,7 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
                 .weight(1f)
                 .padding(16.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .border(1.5.dp, Color(0xFF1E50BC), RoundedCornerShape(16.dp))
+                .border(1.5.dp, PrimaryBlue, RoundedCornerShape(16.dp))
                 .background(Color.White),
             contentAlignment = Alignment.Center,
         ) {
@@ -490,7 +481,7 @@ private fun SummaryPage(
                     .fillMaxWidth()
                     .aspectRatio(0.85f)
                     .clip(RoundedCornerShape(14.dp))
-                    .border(2.dp, Color(0xFF1E50BC), RoundedCornerShape(14.dp))
+                    .border(2.dp, PrimaryBlue, RoundedCornerShape(14.dp))
                     .background(Color.White)
                     .padding(10.dp),
                 contentAlignment = Alignment.Center,
@@ -558,8 +549,8 @@ private fun DocumentSummaryGradientCard(summary: String) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = null,
+                painter = painterResource(R.drawable.ic_ai),
+                contentDescription ="Doc Summary",
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
@@ -582,7 +573,7 @@ private fun DocumentSummaryGradientCard(summary: String) {
             text = summary.ifBlank { "No summary was produced for this document." },
             color = Color.White.copy(alpha = 0.95f),
             fontSize = 13.5.sp,
-            lineHeight = 19.sp,
+            lineHeight = 14.sp,
         )
     }
 }
@@ -602,7 +593,7 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Default.AutoAwesome,
+                painter = painterResource(R.drawable.ic_ai),
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
@@ -629,7 +620,7 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
                 text = formatted,
                 color = Color.White.copy(alpha = 0.95f),
                 fontSize = 13.5.sp,
-                lineHeight = 20.sp,
+                lineHeight = 14.sp,
                 modifier = Modifier.padding(bottom = 3.dp),
             )
         }
@@ -687,7 +678,7 @@ private fun SummaryBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Default.Download,
+                painter = painterResource(R.drawable.ic_download),
                 contentDescription = "Download",
                 tint = Color.White,
                 modifier = Modifier.size(26.dp),
