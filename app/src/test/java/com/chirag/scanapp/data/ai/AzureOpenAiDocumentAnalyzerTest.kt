@@ -5,8 +5,8 @@ import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.testing.FakePageImageEncoder
 import com.chirag.scanapp.testing.TestDispatchers
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -17,7 +17,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,7 +45,7 @@ class AzureOpenAiDocumentAnalyzerTest {
 
     @Test
     fun `a successful reply hits the deployment with the key, version and ocr text`() =
-        runTest(StandardTestDispatcher()) {
+        runTest {
             server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
 
             val analysis = analyzer().analyse(AnalysisInput.Text("hello world"))
@@ -56,7 +55,7 @@ class AzureOpenAiDocumentAnalyzerTest {
             assertEquals(listOf("Total 120", "Due 31 Oct"), analysis.keyPoints)
             assertEquals(listOf("invoice", "billing"), analysis.hashtags)
 
-            val request = server.takeRequest()
+            val request = takeRequest()
             assertEquals(
                 "/openai/deployments/gpt-4o-mini/chat/completions?api-version=2024-10-21",
                 request.path,
@@ -66,61 +65,59 @@ class AzureOpenAiDocumentAnalyzerTest {
         }
 
     @Test
-    fun `structured outputs are requested by default`() = runTest(StandardTestDispatcher()) {
+    fun `structured outputs are requested by default`() = runTest {
         server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
 
         analyzer().analyse(AnalysisInput.Text("t"))
 
-        assertTrue(server.takeRequest().body.readUtf8().contains("\"response_format\""))
+        assertTrue(takeRequest().body.readUtf8().contains("\"response_format\""))
     }
 
     @Test
-    fun `a deployment that rejects the schema is retried in plain json mode`() =
-        runTest(StandardTestDispatcher()) {
-            server.enqueue(
-                MockResponse().setResponseCode(400)
-                    .setBody("""{"error":{"code":"invalid","message":"response_format is not supported"}}"""),
-            )
-            server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
+    fun `a deployment that rejects the schema is retried in plain json mode`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"code":"invalid","message":"response_format is not supported"}}"""),
+        )
+        server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
 
-            val analysis = analyzer().analyse(AnalysisInput.Text("t"))
+        val analysis = analyzer().analyse(AnalysisInput.Text("t"))
 
-            assertEquals("October Invoice", analysis.title)
+        assertEquals("October Invoice", analysis.title)
 
-            val first = server.takeRequest().body.readUtf8()
-            val second = server.takeRequest().body.readUtf8()
-            assertTrue(first.contains("\"response_format\""))
-            assertFalse(second.contains("\"response_format\""))
-        }
-
-    @Test
-    fun `an error that is not about the schema is surfaced without a retry`() =
-        runTest(StandardTestDispatcher()) {
-            server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
-
-            val error = assertThrows(AppError.Ai::class.java) {
-                runTest { analyzer().analyse(AnalysisInput.Text("t")) }
-            }
-
-            assertEquals("The AI service returned 500", error.reason)
-            assertEquals(1, server.requestCount)
-        }
+        val first = takeRequest().body.readUtf8()
+        val second = takeRequest().body.readUtf8()
+        assertTrue(first.contains("\"response_format\""))
+        assertFalse(second.contains("\"response_format\""))
+    }
 
     @Test
-    fun `a dropped connection maps to a network error`() = runTest(StandardTestDispatcher()) {
+    fun `an error that is not about the schema is surfaced without a retry`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
+
+        val error = expectThrows(AppError.Ai::class.java) {
+            analyzer().analyse(AnalysisInput.Text("t"))
+        }
+
+        assertEquals("The AI service returned 500", error.reason)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a dropped connection maps to a network error`() = runTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
 
-        val error = assertThrows(AppError.Network::class.java) {
-            runTest { analyzer(clientThatDoesNotRetry()).analyse(AnalysisInput.Text("t")) }
+        val error = expectThrows(AppError.Network::class.java) {
+            analyzer(client = clientThatDoesNotRetry()).analyse(AnalysisInput.Text("t"))
         }
 
         assertEquals(AppError.Network, error)
     }
 
     @Test
-    fun `an empty key fails before any request is sent`() = runTest(StandardTestDispatcher()) {
-        val error = assertThrows(AppError.Ai::class.java) {
-            runTest { analyzer(apiKey = "").analyse(AnalysisInput.Text("t")) }
+    fun `an empty key fails before any request is sent`() = runTest {
+        val error = expectThrows(AppError.Ai::class.java) {
+            analyzer(apiKey = "").analyse(AnalysisInput.Text("t"))
         }
 
         assertTrue(error.reason.contains("not configured"))
@@ -128,33 +125,29 @@ class AzureOpenAiDocumentAnalyzerTest {
     }
 
     @Test
-    fun `an image input is sent as one data url per encoded page`() =
-        runTest(StandardTestDispatcher()) {
-            server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
+    fun `an image input is sent as one data url per encoded page`() = runTest {
+        server.enqueue(MockResponse().setBody(analysisBody(analysisContent())))
 
-            analyzer().analyse(AnalysisInput.Images(listOf("/p/1.jpg", "/p/2.jpg")))
+        analyzer().analyse(AnalysisInput.Images(listOf("/p/1.jpg", "/p/2.jpg")))
 
-            // Base64 of [1, 2, 3] with no line wrapping.
-            val body = server.takeRequest().body.readUtf8()
-            assertTrue(body.contains("data:image/jpeg;base64,AQID"))
-            assertEquals(
-                listOf("/p/1.jpg" to 1600, "/p/2.jpg" to 1600),
-                encoder.calls,
-            )
-        }
+        // Base64 of [1, 2, 3] with no line wrapping.
+        val body = takeRequest().body.readUtf8()
+        assertTrue(body.contains("data:image/jpeg;base64,AQID"))
+        assertEquals(listOf("/p/1.jpg" to 1600, "/p/2.jpg" to 1600), encoder.calls)
+    }
 
     @Test
-    fun `a 200 with no message content is rejected`() = runTest(StandardTestDispatcher()) {
+    fun `a 200 with no message content is rejected`() = runTest {
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":""}}]}"""))
 
-        val error = assertThrows(AppError.Ai::class.java) {
-            runTest { analyzer().analyse(AnalysisInput.Text("t")) }
+        val error = expectThrows(AppError.Ai::class.java) {
+            analyzer().analyse(AnalysisInput.Text("t"))
         }
 
         assertEquals("The AI returned an empty reply", error.reason)
     }
 
-    private fun analyzer(
+    private fun TestScope.analyzer(
         apiKey: String = "test-key",
         client: OkHttpClient = OkHttpClient(),
     ) = AzureOpenAiDocumentAnalyzer(
@@ -165,13 +158,11 @@ class AzureOpenAiDocumentAnalyzerTest {
         ),
         imageEncoder = encoder,
         service = service(client),
-        dispatchers = TestDispatchers(StandardTestDispatcher()),
+        dispatchers = TestDispatchers(UnconfinedTestDispatcher(testScheduler)),
     )
 
     private fun service(client: OkHttpClient): AzureOpenAiService = Retrofit.Builder()
-        .baseUrl(
-            AzureOpenAiConfig("k", server.url("/").toString(), DEPLOYMENT).baseUrl(),
-        )
+        .baseUrl(AzureOpenAiConfig("k", server.url("/").toString(), DEPLOYMENT).baseUrl())
         .client(client)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
@@ -183,6 +174,22 @@ class AzureOpenAiDocumentAnalyzerTest {
         .connectTimeout(2, TimeUnit.SECONDS)
         .readTimeout(2, TimeUnit.SECONDS)
         .build()
+
+    private fun takeRequest() = server.takeRequest(5, TimeUnit.SECONDS)
+        ?: error("The analyzer did not send a request")
+
+    private suspend fun <T : Throwable> expectThrows(
+        type: Class<T>,
+        block: suspend () -> Unit,
+    ): T {
+        try {
+            block()
+        } catch (throwable: Throwable) {
+            if (type.isInstance(throwable)) return type.cast(throwable)
+            throw throwable
+        }
+        throw AssertionError("Expected ${type.simpleName} to be thrown")
+    }
 
     private fun analysisBody(content: String): String = JSONObject()
         .put(

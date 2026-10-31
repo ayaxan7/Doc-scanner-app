@@ -119,6 +119,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.okhttp.mockwebserver)
     // Compose's ui-test pulls Espresso 3.5.0, which crashes under Robolectric on
     // API 37 (InputManager.getInstance()); 3.7.0 is the fixed release.
     testImplementation(libs.androidx.espresso.core)

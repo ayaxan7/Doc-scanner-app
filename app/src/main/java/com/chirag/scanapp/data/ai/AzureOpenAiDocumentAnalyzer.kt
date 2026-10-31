@@ -2,15 +2,13 @@ package com.chirag.scanapp.data.ai
 
 import com.chirag.scanapp.core.dispatchers.AppDispatchers
 import com.chirag.scanapp.core.error.AppError
-import com.chirag.scanapp.core.result.AppResult
-import com.chirag.scanapp.core.result.fold
-import com.chirag.scanapp.core.result.getOrElse
 import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.PageImageEncoder
 import com.google.gson.JsonParseException
 import java.io.IOException
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.withContext
@@ -42,28 +40,32 @@ class AzureOpenAiDocumentAnalyzer @Inject constructor(
                     imageEncoder.encodeJpeg(path, MAX_IMAGE_DIMENSION)?.let(::toBase64)
                 }
             }
-            val raw = chat(input, encodedImages, structuredOutputs = true).fold(
-                onSuccess = { it },
-                onFailure = { error ->
-                    if (error is AppError.Ai && error.reason.contains("response_format")) {
-                        // Deployment predates structured outputs: retry as JSON mode.
-                        chat(input, encodedImages, structuredOutputs = false)
-                            .getOrElse { throw it }
-                    } else {
-                        throw error
-                    }
-                },
-            )
+            val raw = when (val reply = send(input, encodedImages, structuredOutputs = true)) {
+                is Reply.Content -> reply.text
+                Reply.SchemaRejected -> retryInJsonMode(input, encodedImages)
+                is Reply.Failed -> throw reply.error
+            }
             runCatching { AnalysisResponseParser.fromContent(raw) }
                 .getOrElse { throw AppError.Ai("The AI returned an unreadable document") }
         }
 
-    /** Sends one chat-completions request and unwraps the first message's text. */
-    private suspend fun chat(
+    /** Deployment predates structured outputs: resend with plain JSON mode. */
+    private suspend fun retryInJsonMode(
+        input: AnalysisInput,
+        encodedImages: List<String>,
+    ): String = when (val retry = send(input, encodedImages, structuredOutputs = false)) {
+        is Reply.Content -> retry.text
+        Reply.SchemaRejected ->
+            throw AppError.Ai("The AI deployment does not support structured outputs")
+        is Reply.Failed -> throw retry.error
+    }
+
+    /** Sends one chat-completions request and classifies the reply. */
+    private suspend fun send(
         input: AnalysisInput,
         encodedImages: List<String>,
         structuredOutputs: Boolean,
-    ): AppResult<String> {
+    ): Reply {
         val body = ChatRequestFactory.create(
             deployment = config.deployment,
             input = input,
@@ -80,32 +82,34 @@ class AzureOpenAiDocumentAnalyzer @Inject constructor(
             )
             if (response.isSuccessful) {
                 val content = response.body()?.content()
-                if (content == null) {
-                    AppResult.Failure(AppError.Ai("The AI returned an empty reply"))
+                if (content.isNullOrBlank()) {
+                    Reply.Failed(AppError.Ai("The AI returned an empty reply"))
                 } else {
-                    AppResult.Success(content)
+                    Reply.Content(content)
                 }
             } else {
                 val errorBody = response.errorBody()?.string().orEmpty()
-                AppResult.Failure(
-                    AppError.Ai(
-                        if (errorBody.contains("response_format")) {
-                            "The AI deployment does not support structured outputs"
-                        } else {
-                            "The AI service returned ${response.code()}"
-                        },
-                    ),
-                )
+                if (errorBody.contains("response_format")) {
+                    Reply.SchemaRejected
+                } else {
+                    Reply.Failed(AppError.Ai("The AI service returned ${response.code()}"))
+                }
             }
         } catch (@Suppress("SwallowedException") io: IOException) {
-            AppResult.Failure(AppError.Network)
+            Reply.Failed(AppError.Network)
         } catch (@Suppress("SwallowedException") parse: JsonParseException) {
-            AppResult.Failure(AppError.Ai("The AI returned an unreadable reply"))
+            Reply.Failed(AppError.Ai("The AI returned an unreadable reply"))
         }
     }
 
-    private fun toBase64(bytes: ByteArray): String =
-        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    private fun toBase64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+
+    /** A classified chat reply; keeps the schema-rejection signal out of messages. */
+    private sealed interface Reply {
+        data class Content(val text: String) : Reply
+        data object SchemaRejected : Reply
+        data class Failed(val error: AppError) : Reply
+    }
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()

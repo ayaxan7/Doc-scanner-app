@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.chirag.scanapp.core.ui.UiText
@@ -104,7 +105,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Edit document").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit Doc").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Add").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Crop").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Rotate").assertIsDisplayed()
@@ -148,16 +149,19 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summarize document").performClick()
+        composeRule.onNodeWithText("Summaries Doc").performClick()
 
-        composeRule.onNodeWithText("Summary").assertIsDisplayed()
-        composeRule.onNodeWithText("An invoice from Acme for October.").assertIsDisplayed()
-        composeRule.onNodeWithText("Key points").assertIsDisplayed()
-        composeRule.onNodeWithText("Total 120").assertIsDisplayed()
-        composeRule.onNodeWithText("Due 31 Oct").assertIsDisplayed()
-        // Hashtags sit below the fold in the scrollable summary column.
-        composeRule.onNodeWithText("#invoice").assertExists()
-        composeRule.onNodeWithText("#billing").assertExists()
+        composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("An invoice from Acme for October.")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Key Points").performScrollTo().assertIsDisplayed()
+        // Key points are numbered in the summary card.
+        composeRule.onNodeWithText("Total 120", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Due 31 Oct", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("#invoice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("#billing").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -177,7 +181,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summarize document").performClick()
+        composeRule.onNodeWithText("Summaries Doc").performClick()
         composeRule.onNodeWithText("Download").performClick()
         composeRule.onNodeWithText("Share").performClick()
 
@@ -225,9 +229,10 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Summarize document").performClick()
+        composeRule.onNodeWithText("Summaries Doc").performClick()
 
-        composeRule.onNodeWithText("An invoice from Acme for October.").assertIsDisplayed()
+        composeRule.onNodeWithText("An invoice from Acme for October.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -245,9 +250,9 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Edit document").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit Doc").assertIsDisplayed()
         composeRule.onRoot().performTouchInput { swipeLeft() }
 
-        composeRule.onNodeWithText("Summary").assertIsDisplayed()
+        composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
     }
 }
