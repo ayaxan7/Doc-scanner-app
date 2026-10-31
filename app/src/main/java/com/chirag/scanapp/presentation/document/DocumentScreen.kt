@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.document
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,17 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,20 +51,20 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.theme.CardBackgroundLight
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.ScanAppTheme
-import com.chirag.scanapp.presentation.theme.TextDark
 import com.chirag.scanapp.presentation.theme.TextGray
-import java.io.File
 import kotlinx.coroutines.launch
+import java.io.File
 
 // Horizontal gradient for Summary Cards
-private val SummaryGradient = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF520067), Color(0xFF0052CC))
-)
-private val TopBarBlue = Color(0xFF1E50BC)
-private val TagPillBlue = Color(0xFF2255C8)
+//private val SummaryGradient = Brush.horizontalGradient(
+//    colors = listOf(Color(0xFF520067), Color(0xFF0052CC))
+//)
+//private val TopBarBlue = Color(0xFF1E50BC)
+//private val TagPillBlue = Color(0xFF2255C8)
 
 @Composable
 fun DocumentScreen(
@@ -133,7 +128,7 @@ fun DocumentContent(
 
             uiState.analysisError != null && !uiState.hasAnalysis ->
                 AnalysisFailedBody(
-                    message = uiState.analysisError?.literalOrNull() ?: "",
+                    message = uiState.analysisError.literalOrNull() ?: "",
                     onRetry = onRetry,
                 )
 
@@ -157,7 +152,7 @@ private fun DocumentTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(TopBarBlue)
+            .background(PrimaryBlue)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -315,22 +310,24 @@ private fun SegmentedTabs(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(50.dp))
-                    .background(if (isEditSelected) Color(0xFF1E50BC) else Color.White)
+                    .background(if (isEditSelected) Color.White else PrimaryBlue)
                     .clickable { onSelect(0) }
                     .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = if (isEditSelected) Color.White else Color(0xFF1E50BC),
+                    painter = if (isEditSelected) painterResource(R.drawable.ic_edit_doc) else painterResource(
+                        R.drawable.ic_edit_doc_unselected
+                    ),
+                    contentDescription = "Edit Doc",
+                    tint = Color.Unspecified,
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Edit Doc",
-                    color = if (isEditSelected) Color.White else Color(0xFF1E50BC),
+                    color = if (isEditSelected) PrimaryBlue else Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -348,28 +345,29 @@ private fun SegmentedTabs(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(50.dp))
-                    .background(if (isSummarySelected) Color.White else Color(0xFF1E50BC))
+                    .background(if (isSummarySelected) Color.White else PrimaryBlue)
                     .clickable { onSelect(1) }
                     .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Default.Description,
-                    contentDescription = null,
-                    tint = if (isSummarySelected) Color(0xFF1E50BC) else Color.White,
+                    painter = if (isSummarySelected) painterResource(R.drawable.ic_summarise_doc) else painterResource(
+                        R.drawable.ic_summarise_doc_unselected
+                    ),
+                    contentDescription = "Summarise Doc",
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Summaries Doc",
-                    color = if (isSummarySelected) Color(0xFF1E50BC) else Color.White,
+                    text = "Summarise Doc",
+                    color = if (isSummarySelected) PrimaryBlue else Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 // Keep accessible text for existing test compatibility
                 Text(
-                    text = "Summarize document",
+                    text = "Summarise document",
                     color = Color.Transparent,
                     fontSize = 0.sp,
                 )
@@ -398,7 +396,9 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
                     model = File(pagePaths.first()),
                     contentDescription = "Scanned page",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
                 )
             }
             if (pagePaths.size > 1) {
@@ -425,19 +425,25 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
     }
 }
 
+data class Tool(
+    @DrawableRes val icon: Int,
+    val label: String,
+    val action: String
+)
+
 @Composable
 private fun ToolBar(onToolClick: (String) -> Unit) {
     val tools = listOf(
-        Triple(Icons.Default.Add, "Add", "add"),
-        Triple(Icons.Default.Crop, "Crop", "crop"),
-        Triple(Icons.AutoMirrored.Filled.RotateRight, "Rotate", "rotate"),
-        Triple(Icons.Default.Tune, "Filter", "filter"),
-        Triple(Icons.Default.Draw, "Add sign", "sign"),
+        Tool(R.drawable.ic_upload, "Add", "add"),
+        Tool(R.drawable.ic_crop, "Crop", "crop"),
+        Tool(R.drawable.ic_rotate, "Rotate", "rotate"),
+        Tool(R.drawable.ic_filter, "Filter", "filter"),
+        Tool(R.drawable.ic_add_sign, "Add sign", "sign"),
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CardBackgroundLight)
+            .background(PrimaryBlue)
             .navigationBarsPadding()
             .padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -451,13 +457,13 @@ private fun ToolBar(onToolClick: (String) -> Unit) {
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Icon(
-                    imageVector = icon,
+                    painter = painterResource(icon),
                     contentDescription = label,
-                    tint = PrimaryBlue,
+                    tint = Color.White,
                     modifier = Modifier.size(22.dp),
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(text = label, color = TextGray, fontSize = 11.sp)
+                Text(text = label, color = Color.White, fontSize = 11.sp)
             }
         }
     }
@@ -543,7 +549,11 @@ private fun DocumentSummaryGradientCard(summary: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(SummaryGradient)
+            .background(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF520067), Color(0xFF0052CC))
+                )
+            )
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -583,7 +593,11 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(SummaryGradient)
+            .background(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF520067), Color(0xFF0052CC))
+                )
+            )
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -609,7 +623,8 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
         }
         Spacer(modifier = Modifier.height(8.dp))
         keyPoints.forEachIndexed { index, point ->
-            val formatted = if (point.trim().matches(Regex("""^\d+\..*"""))) point else "${index + 1}. $point"
+            val formatted =
+                if (point.trim().matches(Regex("""^\d+\..*"""))) point else "${index + 1}. $point"
             Text(
                 text = formatted,
                 color = Color.White.copy(alpha = 0.95f),
@@ -632,7 +647,7 @@ private fun SummaryHashtagRow(hashtags: List<String>) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50.dp))
-                    .background(TagPillBlue)
+                    .background(PrimaryBlue)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Text(
@@ -742,14 +757,18 @@ fun DocumentScreenPreview() {
                 isAnalysing = false,
                 title = "Sample Document.pdf",
                 summary = "This is a sample summary of the scanned document containing important details and key insights.",
-                keyPoints = listOf("First key point extracted from document", "Second key point with important info", "Third key point regarding terms"),
+                keyPoints = listOf(
+                    "First key point extracted from document",
+                    "Second key point with important info",
+                    "Third key point regarding terms"
+                ),
                 hashtags = listOf("sample", "invoice", "document"),
             ),
             onBack = {},
             onRetry = {},
             onToolClick = {},
             onDownload = {},
-            onShare = {},
+            onShare = {}
         )
     }
 }
