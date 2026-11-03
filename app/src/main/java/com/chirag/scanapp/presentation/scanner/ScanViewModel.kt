@@ -24,6 +24,7 @@ class ScanViewModel @Inject constructor(
     private val scanSession: ScanSessionUseCase,
     private val analyseCaptureUseCase: AnalyseCaptureUseCase,
     private val processCaptureUseCase: ProcessCaptureUseCase,
+    private val pendingScanPages: PendingScanPagesHolder? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScannerUiState())
@@ -57,11 +58,12 @@ class ScanViewModel @Inject constructor(
     fun saveSession() {
         val pages = _uiState.value.pages
         if (pages.isEmpty()) return
+        val targetDocumentId = pendingScanPages?.appendToDocumentId?.value
+        pendingScanPages?.appendToDocumentId?.value = null // consume
         viewModelScope.launch {
-            // Cache the pages for the document screen; the Room record is created only
-            // when the user taps Save on the document screen.
+            pendingScanPages?.paths?.value = pages.toList()
             _uiState.value = ScannerUiState()
-            _events.send(ScannerEvent.Saved)
+            _events.send(ScannerEvent.Saved(targetDocumentId, pages.toList()))
         }
     }
 

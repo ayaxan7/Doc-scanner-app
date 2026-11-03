@@ -17,9 +17,10 @@ import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
 import com.chirag.scanapp.domain.model.Quad
-import java.io.File
 import com.chirag.scanapp.presentation.navigation.Routes
+import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,7 @@ class DocumentViewModel @Inject constructor(
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
+    private val pendingScanPages: PendingScanPagesHolder? = null,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
@@ -117,8 +119,9 @@ class DocumentViewModel @Inject constructor(
                     }
                 }
                 else -> {
-                    // Unsaved document cached from the scan session; no Room record yet.
-                    val pages = scanSessionRepository?.pages() ?: emptyList()
+                    // Unsaved document built from the pages carried by the scan session.
+                    val pages = pendingScanPages?.paths?.value ?: emptyList()
+                    pendingScanPages?.clear()
                     DocumentDetail(
                         id = 0L,
                         title = "Scanned document",
@@ -172,21 +175,45 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
-    fun cropPage(quad: List<androidx.compose.ui.geometry.Offset>, onDone: (String) -> Unit = {}) {
+    fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, onDone: (String) -> Unit = {}) {
         val loaded = document ?: return
-        val path = loaded.pagePaths.firstOrNull() ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+        val path = paths[pageIndex]
         viewModelScope.launch {
             val output = File(path).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return@launch
             val q = Quad.fromList(quad.map { Quad.Point(it.x, it.y) })
             when (val result = processCapture?.invoke(path, q, output.absolutePath)) {
                 is AppResult.Success -> {
-                    document = loaded.copy(pagePaths = listOf(result.value))
-                    _uiState.update { it.copy(pagePaths = listOf(result.value)) }
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated) }
                     onDone(result.value)
                 }
                 else -> {}
             }
         }
+    }
+
+    /** Appends scanned pages to the current document (cached; persisted on Save). */
+    fun appendPages(pagePaths: List<String>) {
+        if (pagePaths.isEmpty()) return
+        val loaded = document ?: return
+        val updated = loaded.pagePaths + pagePaths
+        document = loaded.copy(pagePaths = updated)
+        _uiState.update { it.copy(pagePaths = updated) }
+    }
+
+    /** Removes the page at [index] (cached; persisted on Save). */
+    fun deletePage(index: Int) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (index < 0 || index >= paths.size) return
+        val updated = paths.toMutableList()
+        updated.removeAt(index)
+        document = loaded.copy(pagePaths = updated)
+        _uiState.update { it.copy(pagePaths = updated) }
     }
 
     private fun export(target: ExportTarget) {

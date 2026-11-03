@@ -24,6 +24,7 @@ import com.chirag.scanapp.presentation.folders.FolderDetailScreen
 import com.chirag.scanapp.presentation.folders.FoldersScreen
 import com.chirag.scanapp.presentation.home.HomeScreen
 import com.chirag.scanapp.presentation.profile.ProfileScreen
+import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.CameraScreen
 import com.chirag.scanapp.presentation.scanner.CropScreen
 import com.chirag.scanapp.presentation.scanner.ScanViewModel
@@ -31,7 +32,7 @@ import com.chirag.scanapp.presentation.scanner.ScannerEvent
 import com.chirag.scanapp.presentation.search.SearchScreen
 
 @Composable
-fun AppNavGraph() {
+fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
     val navController = rememberNavController()
     val context = LocalContext.current
 
@@ -109,9 +110,15 @@ fun AppNavGraph() {
                     defaultValue = 0L
                 },
             ),
-        ) {
+        ) { backStackEntry ->
+            val docId = backStackEntry.arguments?.getLong(Routes.ARG_DOCUMENT_ID) ?: 0L
             DocumentScreen(
                 onBack = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onAddPage = {
+                    pendingScanPages.appendToDocumentId.value = docId
+                    navController.navigate(Routes.SCAN_GRAPH)
+                },
+                pendingScanPages = pendingScanPages,
             )
         }
 
@@ -176,10 +183,19 @@ private fun ScanEventEffects(
     LaunchedEffect(scanViewModel) {
         scanViewModel.events.collect { event ->
             when (event) {
-                is ScannerEvent.Saved ->
-                    navController.navigate(Routes.document(0L)) {
-                        popUpTo(Routes.SCAN_GRAPH) { inclusive = true }
+                is ScannerEvent.Saved -> {
+                    val id = event.existingDocumentId
+                    if (id == null) {
+                        // Fresh document: open the (unsaved) document screen with the cached pages.
+                        navController.navigate(Routes.document(0L)) {
+                            popUpTo(Routes.SCAN_GRAPH) { inclusive = true }
+                        }
+                    } else {
+                        // Append to an existing document: pop the scan graph back to it so the
+                        // document screen can apply the newly scanned pages.
+                        navController.popBackStack("document/$id", inclusive = false)
                     }
+                }
 
                 is ScannerEvent.Failed -> event.message.literalOrNull()?.let { message ->
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

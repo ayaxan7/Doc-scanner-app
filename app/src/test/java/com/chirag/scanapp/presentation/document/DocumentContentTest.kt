@@ -251,7 +251,7 @@ class DocumentContentTest {
         }
 
         composeRule.onNodeWithText("Edit Doc").assertIsDisplayed()
-        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.onNodeWithText("Summarise Doc").performClick()
 
         composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
     }

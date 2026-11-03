@@ -10,8 +10,13 @@ data class ScannerUiState(
 
 sealed interface ScannerEvent {
 
-    /** The scan session was committed (cached); the document is written to Room on Save. */
-    object Saved : ScannerEvent
+    /** The scan session was committed and produced [pagePaths]. When [existingDocumentId] is
+     * non-null the pages should be appended to that existing document; otherwise a new
+     * unsaved document is opened with them. */
+    data class Saved(
+        val existingDocumentId: Long?,
+        val pagePaths: List<String>,
+    ) : ScannerEvent
 
     data class Failed(val message: UiText) : ScannerEvent
 }

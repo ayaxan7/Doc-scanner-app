@@ -103,7 +103,10 @@ class ScanViewModelTest {
             viewModel.saveSession()
             advanceUntilIdle()
 
-            assertEquals(ScannerEvent.Saved, awaitItem())
+            assertEquals(
+                ScannerEvent.Saved(existingDocumentId = null, pagePaths = listOf("/tmp/page-1.jpg")),
+                awaitItem(),
+            )
             assertEquals(emptyList<String>(), viewModel.uiState.value.pages)
             assertEquals(0, session.committedCount)
             cancelAndIgnoreRemainingEvents()

@@ -27,4 +27,7 @@ class ScanSessionUseCase @Inject constructor(
 
     /** Deletes every file of the session. */
     suspend fun discard() = scanSessionRepository.discardSession()
+
+    /** Commits the session: cleans up raw capture files and ends the session. */
+    suspend fun commitSession() = scanSessionRepository.commitSession()
 }

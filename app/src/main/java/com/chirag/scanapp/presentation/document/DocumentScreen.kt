@@ -20,24 +20,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +60,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +73,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
+import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import kotlin.math.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,23 +89,34 @@ import java.io.File
 fun DocumentScreen(
     viewModel: DocumentViewModel = hiltViewModel(),
     onBack: () -> Unit,
+    onAddPage: () -> Unit,
+    pendingScanPages: PendingScanPagesHolder,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    // Apply pages appended from another scan session to this document.
+    val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
+    LaunchedEffect(pendingPaths) {
+        if (pendingPaths.isNotEmpty()) {
+            viewModel.appendPages(pendingPaths)
+            pendingScanPages.clear()
+        }
+    }
 
     LaunchedEffect(Unit) {
         coroutineScope.launch {
             viewModel.events.collect { event ->
                 when (event) {
                     is DocumentEvent.Saved -> {
-                        snackbarHostState.showSnackbar("Saved file: ${event.fileName}")
+                        snackbarHostState.showSnackbar("Saved to app storage: ${event.fileName}")
                     }
                     is DocumentEvent.Downloaded -> {
-                        snackbarHostState.showSnackbar("Downloaded file: ${event.fileName}")
+                        snackbarHostState.showSnackbar("Downloaded to phone storage: ${event.fileName}")
                     }
                     is DocumentEvent.Failed -> {
-                        snackbarHostState.showSnackbar("Something went wrong")
+                        snackbarHostState.showSnackbar(event.message.literalOrNull() ?: "Something went wrong")
                         Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
                     }
                     is DocumentEvent.ShareReady -> {}
@@ -101,12 +125,13 @@ fun DocumentScreen(
         }
     }
 
-    DocumentScreen(
+    DocumentContent(
         uiState = uiState,
         onBack = onBack,
         onRetry = viewModel::retry,
         onToolClick = viewModel::onToolClick,
-        onSaveCrop = { viewModel.cropPage(it) },
+        onSaveCrop = viewModel::cropPage,
+        onAddPage = onAddPage,
         onSave = viewModel::savePdf,
         onDownload = viewModel::download,
         onShare = viewModel::share,
@@ -121,7 +146,8 @@ fun DocumentScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (List<Offset>) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onAddPage: () -> Unit = {},
     onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
@@ -134,6 +160,7 @@ fun DocumentScreen(
         onRetry = onRetry,
         onToolClick = onToolClick,
         onSaveCrop = onSaveCrop,
+        onAddPage = onAddPage,
         onSave = onSave,
         onDownload = onDownload,
         onShare = onShare,
@@ -148,7 +175,8 @@ fun DocumentContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (List<Offset>) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onAddPage: () -> Unit = {},
     onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
@@ -184,6 +212,8 @@ fun DocumentContent(
                     uiState = uiState,
                     onToolClick = onToolClick,
                     onSaveCrop = onSaveCrop,
+                    onAddPage = onAddPage,
+                    onSave = onSave,
                     onDownload = onDownload,
                     onShare = onShare,
                 )
@@ -327,35 +357,174 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
 private fun ReviewPager(
     uiState: DocumentUiState,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (List<Offset>) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onAddPage: () -> Unit = {},
+    onDeletePage: (Int) -> Unit = {},
+    onSave: () -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { uiState.pageCount })
+    val pagePaths = uiState.pagePaths
+    val totalPages = pagePaths.size
+    var selectedTab by remember { mutableStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { totalPages })
+    var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
+    var pageInput by remember { mutableStateOf((pagerState.currentPage + 1).coerceAtLeast(1).toString()) }
+    var isCropping by remember { mutableStateOf(false) }
+    var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
+    var cropQuad by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var deletingPage by remember { mutableStateOf<Int?>(null) }
+    val initialQuad = remember {
+        listOf(
+            Offset(0.04f, 0.05f),
+            Offset(0.96f, 0.08f),
+            Offset(0.95f, 0.95f),
+            Offset(0.05f, 0.94f)
+        )
+    }
+
+    LaunchedEffect(pagerState.currentPage) {
+        currentPage = pagerState.currentPage
+        pageInput = (pagerState.currentPage + 1).toString()
+        cropQuad = initialQuad
+    }
+
+    fun jumpToPage() {
+        val n = pageInput.toIntOrNull() ?: return
+        val target = n.coerceIn(1, totalPages) - 1
+        coroutineScope.launch { pagerState.animateScrollToPage(target) }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Spacer(modifier = Modifier.height(12.dp))
         SegmentedTabs(
-            selectedIndex = pagerState.currentPage,
-            onSelect = { page -> coroutineScope.launch { pagerState.animateScrollToPage(page) } },
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f),
-        ) { page ->
-            if (page == 0) {
+        when (selectedTab) {
+            0 -> HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f),
+            ) { index ->
                 EditPage(
-                    pagePaths = uiState.pagePaths,
-                    onToolClick = onToolClick,
-                    onSaveCrop = onSaveCrop,
+                    pagePath = pagePaths[index],
+                    pageIndex = index,
+                    isCropping = isCropping,
+                    cropQuad = cropQuad,
+                    onNodesChanged = { cropQuad = it },
+                    onSaveCrop = { onSaveCrop(currentPage, it); isCropping = false },
+                    onDeletePage = { onDeletePage(it) },
                 )
-            } else {
-                SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
+            }
+            1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
+        }
+
+        if (selectedTab == 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = pageInput,
+                    onValueChange = { pageInput = it },
+                    keyboardActions = KeyboardActions(onDone = { jumpToPage() }),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(64.dp),
+                    label = { Text("Page") },
+                )
+                Text(text = "/ $totalPages", fontSize = 14.sp, color = TextGray)
+            }
+
+            if (totalPages == 0) {
+                Text(
+                    text = "No pages yet. Tap Add to scan your first page.",
+                    color = TextGray,
+                    fontSize = 14.sp,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
+
+        if (isCropping) {
+            CropAspectRatioBar(
+                selectedRatio = selectedRatio,
+                onRatioSelected = { ratio ->
+                    selectedRatio = ratio
+                    cropQuad = when (ratio) {
+                        CropAspectRatio.AUTO_DETECT -> initialQuad
+                        CropAspectRatio.FREE -> listOf(
+                            Offset(0.02f, 0.02f),
+                            Offset(0.98f, 0.02f),
+                            Offset(0.98f, 0.98f),
+                            Offset(0.02f, 0.98f)
+                        )
+                        CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
+                        CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
+                        CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
+                        CropAspectRatio.RATIO_4_3 -> makeAspectQuad(4f / 3f)
+                    }
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(PrimaryBlue)
+                        .clickable(onClick = {
+                            onSaveCrop(currentPage, cropQuad)
+                            isCropping = false
+                        })
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Save Crop",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (deletingPage != null) {
+            AlertDialog(
+                onDismissRequest = { deletingPage = null },
+                title = { Text("Delete page?") },
+                text = { Text("This page will be removed from the document.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            deletingPage?.let { onDeletePage(it) }
+                            deletingPage = null
+                        }
+                    ) { Text(text = "Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingPage = null }) { Text(text = "Cancel") }
+                },
+            )
+        }
+
+        ToolBar(
+            onToolClick = onToolClick,
+            isCropping = isCropping,
+            onCropToggled = { isCropping = true },
+            onAddPage = onAddPage,
+            cropQuad = cropQuad,
+        )
     }
 }
 
@@ -461,25 +630,15 @@ enum class CropAspectRatio(val label: String, val ratio: Float?) {
 
 @Composable
 private fun EditPage(
-    pagePaths: List<String>,
-    onToolClick: (String) -> Unit,
+    pagePath: String,
+    pageIndex: Int,
+    isCropping: Boolean,
+    cropQuad: List<Offset>,
+    onNodesChanged: (List<Offset>) -> Unit,
     onSaveCrop: (List<Offset>) -> Unit = {},
+    onDeletePage: (Int) -> Unit = {},
 ) {
-    var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
-    var isCropping by remember { mutableStateOf(false) }
-
-    // Initial normalized crop quad (top-left, top-right, bottom-right, bottom-left)
-    var cropQuad by remember {
-        mutableStateOf(
-            listOf(
-                Offset(0.04f, 0.05f),
-                Offset(0.96f, 0.08f),
-                Offset(0.95f, 0.95f),
-                Offset(0.05f, 0.94f)
-            )
-        )
-    }
 
     val imageRect = remember(measuredContainerSize) {
         val w = measuredContainerSize.width.toFloat()
@@ -488,132 +647,48 @@ private fun EditPage(
             Rect.Zero
         } else {
             val pad = 12.dp.value
-            Rect(
-                left = pad,
-                top = pad,
-                right = w - pad,
-                bottom = h - pad
-            )
+            Rect(left = pad, top = pad, right = w - pad, bottom = h - pad)
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.5.dp, PrimaryBlue, RoundedCornerShape(16.dp))
-                .background(Color.White)
+                .fillMaxSize()
                 .onSizeChanged { measuredContainerSize = it },
             contentAlignment = Alignment.Center,
         ) {
-            if (pagePaths.isEmpty()) {
-                Text(text = "No page selected", color = TextGray, fontSize = 14.sp)
-            } else {
-                AsyncImage(
-                    model = File(pagePaths.first()),
-                    contentDescription = "Scanned page",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                )
-            }
+            AsyncImage(
+                model = File(pagePath),
+                contentDescription = "Scanned page $pageIndex",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+            )
 
-            // Interactive Crop Quadrilateral Overlay (only in crop mode)
             if (isCropping && imageRect != Rect.Zero) {
                 CropOverlay(
                     imageRect = imageRect,
                     initialNormalizedNodes = cropQuad,
-                    onNodesChanged = { cropQuad = it }
+                    onNodesChanged = onNodesChanged,
                 )
             }
 
-            if (pagePaths.size > 1) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(PrimaryBlue),
-                    contentAlignment = Alignment.Center,
-                ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                TextButton(onClick = { onDeletePage(pageIndex) }) {
                     Text(
-                        text = pagePaths.size.toString(),
+                        text = "✕",
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
-
-        // Aspect ratio options row (only in crop mode)
-        if (isCropping) {
-            CropAspectRatioBar(
-                selectedRatio = selectedRatio,
-                onRatioSelected = { ratio ->
-                    selectedRatio = ratio
-                    cropQuad = when (ratio) {
-                        CropAspectRatio.AUTO_DETECT -> listOf(
-                            Offset(0.04f, 0.05f),
-                            Offset(0.96f, 0.08f),
-                            Offset(0.95f, 0.95f),
-                            Offset(0.05f, 0.94f)
-                        )
-                        CropAspectRatio.FREE -> listOf(
-                            Offset(0.02f, 0.02f),
-                            Offset(0.98f, 0.02f),
-                            Offset(0.98f, 0.98f),
-                            Offset(0.02f, 0.98f)
-                        )
-                        CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
-                        CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
-                        CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
-                        CropAspectRatio.RATIO_4_3 -> makeAspectQuad(4f / 3f)
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Save Crop button: applies the perspective warp to the current page.
-//            Row(
-//                modifier = Modifier.fillMaxWidth(),
-//                horizontalArrangement = Arrangement.Center,
-//            ) {
-//                Box(
-//                    modifier = Modifier
-//                        .clip(RoundedCornerShape(50.dp))
-//                        .background(PrimaryBlue)
-//                        .clickable(onClick = {
-//                            onSaveCrop(cropQuad)
-//                            isCropping = false
-//                        })
-//                        .padding(horizontal = 24.dp, vertical = 12.dp),
-//                    contentAlignment = Alignment.Center,
-//                ) {
-//                    Text(
-//                        text = "Save Crop",
-//                        color = Color.White,
-//                        fontSize = 14.sp,
-//                        fontWeight = FontWeight.SemiBold,
-//                    )
-//                }
-//            }
-//
-//            Spacer(modifier = Modifier.height(10.dp))
-        }
-
-        ToolBar(
-            onToolClick = onToolClick,
-            isCropping = isCropping,
-            onCropToggled = { isCropping = true },
-            cropQuad = cropQuad,
-        )
     }
 }
 
@@ -727,6 +802,7 @@ private fun ToolBar(
     onToolClick: (String) -> Unit,
     isCropping: Boolean = false,
     onCropToggled: () -> Unit = {},
+    onAddPage: () -> Unit = {},
     cropQuad: List<Offset> = emptyList(),
 ) {
     val tools = listOf(
@@ -746,6 +822,7 @@ private fun ToolBar(
     ) {
         tools.forEach { (icon, label, id) ->
             val isCrop = id == "crop"
+            val isAdd = id == "add"
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -754,6 +831,8 @@ private fun ToolBar(
                         if (isCrop) {
                             onToolClick(id)
                             onCropToggled()
+                        } else if (isAdd) {
+                            onAddPage()
                         } else {
                             onToolClick(id)
                         }
