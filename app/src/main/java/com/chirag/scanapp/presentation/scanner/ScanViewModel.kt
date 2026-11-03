@@ -48,6 +48,14 @@ class ScanViewModel @Inject constructor(
         _uiState.update { it.copy(pages = pages) }
     }
 
+    /** Clears the current scan state and session files so new scans start clean. */
+    fun clearSession() {
+        _uiState.value = ScannerUiState()
+        viewModelScope.launch {
+            scanSession.commitSession()
+        }
+    }
+
     fun resetSession() {
         viewModelScope.launch {
             scanSession.discard()
@@ -63,6 +71,7 @@ class ScanViewModel @Inject constructor(
         viewModelScope.launch {
             pendingScanPages?.paths?.value = pages.toList()
             _uiState.value = ScannerUiState()
+            scanSession.commitSession()
             _events.send(ScannerEvent.Saved(targetDocumentId, pages.toList()))
         }
     }

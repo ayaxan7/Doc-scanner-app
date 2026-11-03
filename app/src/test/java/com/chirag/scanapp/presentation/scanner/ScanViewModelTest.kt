@@ -108,7 +108,7 @@ class ScanViewModelTest {
                 awaitItem(),
             )
             assertEquals(emptyList<String>(), viewModel.uiState.value.pages)
-            assertEquals(0, session.committedCount)
+            assertEquals(1, session.committedCount)
             cancelAndIgnoreRemainingEvents()
         }
     }

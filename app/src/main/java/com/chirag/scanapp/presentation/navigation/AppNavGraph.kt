@@ -136,6 +136,7 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
                     },
                     onDone = { scanViewModel.saveSession() },
                     onClose = {
+                        scanViewModel.clearSession()
                         navController.popBackStack(Routes.HOME, inclusive = false)
                     },
                 )
@@ -155,7 +156,16 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
                         .orEmpty(),
                     viewModel = scanViewModel,
                     onRetake = { navController.popBackStack() },
-                    onContinue = { navController.popBackStack() },
+                    onContinue = {
+                        val isAppending = pendingScanPages.appendToDocumentId.value != null
+                        if (isAppending) {
+                            // When appending pages from DocumentScreen's Add button, return to camera so user can scan more or finish
+                            navController.popBackStack()
+                        } else {
+                            // First-time scan: automatically commit & open document screen
+                            scanViewModel.saveSession()
+                        }
+                    },
                 )
             }
         }

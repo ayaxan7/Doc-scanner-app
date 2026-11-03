@@ -25,8 +25,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -370,7 +373,6 @@ private fun ReviewPager(
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { totalPages })
     var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
-    var pageInput by remember { mutableStateOf((pagerState.currentPage + 1).coerceAtLeast(1).toString()) }
     var isCropping by remember { mutableStateOf(false) }
     var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
     var cropQuad by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -386,14 +388,7 @@ private fun ReviewPager(
 
     LaunchedEffect(pagerState.currentPage) {
         currentPage = pagerState.currentPage
-        pageInput = (pagerState.currentPage + 1).toString()
         cropQuad = initialQuad
-    }
-
-    fun jumpToPage() {
-        val n = pageInput.toIntOrNull() ?: return
-        val target = n.coerceIn(1, totalPages) - 1
-        coroutineScope.launch { pagerState.animateScrollToPage(target) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -422,7 +417,7 @@ private fun ReviewPager(
             1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
         }
 
-        if (selectedTab == 0) {
+        if (selectedTab == 0 && !isCropping) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -430,25 +425,20 @@ private fun ReviewPager(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
-                    value = pageInput,
-                    onValueChange = { pageInput = it },
-                    keyboardActions = KeyboardActions(onDone = { jumpToPage() }),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(64.dp),
-                    label = { Text("Page") },
-                )
-                Text(text = "/ $totalPages", fontSize = 14.sp, color = TextGray)
-            }
-
-            if (totalPages == 0) {
-                Text(
-                    text = "No pages yet. Tap Add to scan your first page.",
-                    color = TextGray,
-                    fontSize = 14.sp,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                if (totalPages > 0) {
+                    Text(
+                        text = "${currentPage + 1}/$totalPages",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextGray,
+                    )
+                } else {
+                    Text(
+                        text = "No pages yet. Tap Add to scan your first page.",
+                        color = TextGray,
+                        fontSize = 14.sp,
+                    )
+                }
             }
         }
 
@@ -472,30 +462,6 @@ private fun ReviewPager(
                     }
                 }
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(PrimaryBlue)
-                        .clickable(onClick = {
-                            onSaveCrop(currentPage, cropQuad)
-                            isCropping = false
-                        })
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Save Crop",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
             Spacer(modifier = Modifier.height(10.dp))
         }
 
@@ -519,10 +485,36 @@ private fun ReviewPager(
         }
 
         ToolBar(
-            onToolClick = onToolClick,
+            onToolClick = { tool ->
+                if (isCropping && tool == "crop") {
+                    // Clicked crop again -> toggle off
+                    onSaveCrop(currentPage, cropQuad)
+                    isCropping = false
+                } else if (isCropping) {
+                    // Clicked any other mode -> save crop & exit crop mode, then trigger tool
+                    onSaveCrop(currentPage, cropQuad)
+                    isCropping = false
+                    onToolClick(tool)
+                } else {
+                    onToolClick(tool)
+                }
+            },
             isCropping = isCropping,
-            onCropToggled = { isCropping = true },
-            onAddPage = onAddPage,
+            onCropToggled = {
+                if (isCropping) {
+                    onSaveCrop(currentPage, cropQuad)
+                    isCropping = false
+                } else {
+                    isCropping = true
+                }
+            },
+            onAddPage = {
+                if (isCropping) {
+                    onSaveCrop(currentPage, cropQuad)
+                    isCropping = false
+                }
+                onAddPage()
+            },
             cropQuad = cropQuad,
         )
     }
@@ -676,17 +668,19 @@ private fun EditPage(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { onDeletePage(pageIndex) },
                 contentAlignment = Alignment.Center,
             ) {
-                TextButton(onClick = { onDeletePage(pageIndex) }) {
-                    Text(
-                        text = "✕",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete_page),
+                    contentDescription = "Delete page",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -828,13 +822,11 @@ private fun ToolBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
+                        onToolClick(id)
                         if (isCrop) {
-                            onToolClick(id)
                             onCropToggled()
                         } else if (isAdd) {
                             onAddPage()
-                        } else {
-                            onToolClick(id)
                         }
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
