@@ -12,10 +12,8 @@ import com.chirag.scanapp.core.dispatchers.AppDispatchers
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.result.resultOf
-import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportedFile
-import com.chirag.scanapp.domain.repository.DocumentRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -24,13 +22,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * Renders the current document (its pages, optionally cropped) to a PDF stored in the app's
- * internal file directory, then persists the PDF path to Room so it survives in app storage.
+ * internal file directory. Does not touch Room — the caller persists the path.
  */
 @Singleton
 class SaveDocumentPdfUseCase @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dispatchers: AppDispatchers,
-    private val documentRepository: DocumentRepository,
 ) {
 
     suspend operator fun invoke(document: DocumentDetail): AppResult<ExportedFile> = withContext(dispatchers.io) {
@@ -66,8 +63,6 @@ class SaveDocumentPdfUseCase @Inject constructor(
             } finally {
                 pdf.close()
             }
-
-            documentRepository.updateDocumentPdf(document.id, target.absolutePath)
 
             ExportedFile(fileName, Uri.fromFile(target).toString())
         }

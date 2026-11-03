@@ -1,12 +1,9 @@
 package com.chirag.scanapp.presentation.scanner
 
 import app.cash.turbine.test
-import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.domain.usecase.AnalyseCaptureUseCase
 import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
-import com.chirag.scanapp.domain.usecase.SaveScanSessionUseCase
 import com.chirag.scanapp.domain.usecase.ScanSessionUseCase
-import com.chirag.scanapp.testing.FakeClock
 import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.FakePageImageProcessor
 import com.chirag.scanapp.testing.FakeScanSessionRepository
@@ -46,7 +43,6 @@ class ScanViewModelTest {
 
     private fun createViewModel(): ScanViewModel = ScanViewModel(
         scanSession = ScanSessionUseCase(session),
-        saveScanSession = SaveScanSessionUseCase(documents, session, FakeClock()),
         analyseCaptureUseCase = AnalyseCaptureUseCase(processor, testDispatchers()),
         processCaptureUseCase = ProcessCaptureUseCase(processor, testDispatchers()),
     )
@@ -107,31 +103,8 @@ class ScanViewModelTest {
             viewModel.saveSession()
             advanceUntilIdle()
 
-            assertEquals(ScannerEvent.Saved(7L), awaitItem())
+            assertEquals(ScannerEvent.Saved, awaitItem())
             assertEquals(emptyList<String>(), viewModel.uiState.value.pages)
-            assertEquals(1, session.committedCount)
-            assertEquals(listOf("/tmp/page-1.jpg"), documents.savedPagePaths)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `a failed save reports the error and keeps the pages`() = runTest(dispatcher) {
-        documents.failSave = AppError.Storage
-        val viewModel = createViewModel()
-        viewModel.onPageCropped("/tmp/page-1.jpg")
-
-        viewModel.events.test {
-            viewModel.saveSession()
-            advanceUntilIdle()
-
-            val event = awaitItem()
-            assertTrue(event is ScannerEvent.Failed)
-            assertEquals(
-                "A storage error occurred",
-                (event as ScannerEvent.Failed).message.literalOrNull(),
-            )
-            assertEquals(listOf("/tmp/page-1.jpg"), viewModel.uiState.value.pages)
             assertEquals(0, session.committedCount)
             cancelAndIgnoreRemainingEvents()
         }

@@ -311,28 +311,8 @@ fun ToolCard(item: ToolItem, onClick: () -> Unit) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = PrimaryBlue,
-                maxLines = 1
+                maxLines = 1, lineHeight = 12.sp
             )
         }
-    }
-}
-
-@Composable
-fun SecondaryBanner() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                Color.Transparent
-            )
-    ) {
-        Image(
-            painter = painterResource(R.drawable.can_open_file_home),
-            contentDescription = "Can Open Files",
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }

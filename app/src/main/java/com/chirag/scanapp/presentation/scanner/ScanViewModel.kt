@@ -3,13 +3,10 @@ package com.chirag.scanapp.presentation.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chirag.scanapp.core.result.AppResult
-import com.chirag.scanapp.core.result.fold
-import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.AnalysedCapture
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.domain.usecase.AnalyseCaptureUseCase
 import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
-import com.chirag.scanapp.domain.usecase.SaveScanSessionUseCase
 import com.chirag.scanapp.domain.usecase.ScanSessionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -25,7 +22,6 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ScanViewModel @Inject constructor(
     private val scanSession: ScanSessionUseCase,
-    private val saveScanSession: SaveScanSessionUseCase,
     private val analyseCaptureUseCase: AnalyseCaptureUseCase,
     private val processCaptureUseCase: ProcessCaptureUseCase,
 ) : ViewModel() {
@@ -62,19 +58,10 @@ class ScanViewModel @Inject constructor(
         val pages = _uiState.value.pages
         if (pages.isEmpty()) return
         viewModelScope.launch {
-            saveScanSession(pages).fold(
-                onSuccess = { documentId ->
-                    _uiState.value = ScannerUiState()
-                    _events.send(ScannerEvent.Saved(documentId))
-                },
-                onFailure = { error ->
-                    _events.send(
-                        ScannerEvent.Failed(
-                            UiText.Literal(error.message ?: "Could not save the scan"),
-                        ),
-                    )
-                },
-            )
+            // Cache the pages for the document screen; the Room record is created only
+            // when the user taps Save on the document screen.
+            _uiState.value = ScannerUiState()
+            _events.send(ScannerEvent.Saved)
         }
     }
 

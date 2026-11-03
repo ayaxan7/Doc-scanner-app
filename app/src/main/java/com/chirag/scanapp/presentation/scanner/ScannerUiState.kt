@@ -10,8 +10,8 @@ data class ScannerUiState(
 
 sealed interface ScannerEvent {
 
-    /** The session was stored as document [documentId]; analysis comes next. */
-    data class Saved(val documentId: Long) : ScannerEvent
+    /** The scan session was committed (cached); the document is written to Room on Save. */
+    object Saved : ScannerEvent
 
     data class Failed(val message: UiText) : ScannerEvent
 }

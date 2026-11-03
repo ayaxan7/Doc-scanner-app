@@ -1008,7 +1008,7 @@ private fun SummaryBottomBar(
                 .weight(1f)
                 .height(60.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF1E50BC))
+                .background(PrimaryBlue)
                 .clickable(enabled = !isExporting, onClick = onDownload)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1045,7 +1045,7 @@ private fun SummaryBottomBar(
                 .background(Color.White)
                 .border(
                     width = 1.5.dp,
-                    color = Color(0xFF1E50BC),
+                    color = PrimaryBlue,
                     shape = RoundedCornerShape(14.dp),
                 )
                 .clickable(enabled = !isExporting, onClick = onShare)
@@ -1055,20 +1055,20 @@ private fun SummaryBottomBar(
             Icon(
                 imageVector = Icons.Default.IosShare,
                 contentDescription = "Share",
-                tint = Color(0xFF1E50BC),
+                tint = PrimaryBlue,
                 modifier = Modifier.size(26.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(verticalArrangement = Arrangement.Center) {
                 Text(
                     text = "Share",
-                    color = Color(0xFF1E50BC),
+                    color = PrimaryBlue,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "Send to others",
-                    color = Color(0xFF1E50BC).copy(alpha = 0.85f),
+                    color = PrimaryBlue.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
                 )
             }

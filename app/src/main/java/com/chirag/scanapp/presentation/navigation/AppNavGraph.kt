@@ -104,7 +104,10 @@ fun AppNavGraph() {
         composable(
             route = Routes.DOCUMENT,
             arguments = listOf(
-                navArgument(Routes.ARG_DOCUMENT_ID) { type = NavType.LongType },
+                navArgument(Routes.ARG_DOCUMENT_ID) {
+                    type = NavType.LongType
+                    defaultValue = 0L
+                },
             ),
         ) {
             DocumentScreen(
@@ -174,7 +177,7 @@ private fun ScanEventEffects(
         scanViewModel.events.collect { event ->
             when (event) {
                 is ScannerEvent.Saved ->
-                    navController.navigate(Routes.document(event.documentId)) {
+                    navController.navigate(Routes.document(0L)) {
                         popUpTo(Routes.SCAN_GRAPH) { inclusive = true }
                     }
 

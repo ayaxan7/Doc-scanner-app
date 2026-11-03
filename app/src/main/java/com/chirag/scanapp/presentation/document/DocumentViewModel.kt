@@ -8,6 +8,8 @@ import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportTarget
+import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
@@ -37,11 +39,16 @@ class DocumentViewModel @Inject constructor(
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
     private val processCapture: ProcessCaptureUseCase? = null,
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
+    private val documentRepository: DocumentRepository? = null,
+    private val scanSessionRepository: ScanSessionRepository? = null,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
         ?: savedStateHandle.get<String>(Routes.ARG_DOCUMENT_ID)?.toLongOrNull()
         ?: 0L
+
+    /** True once a Room record exists for this document (i.e. the user tapped Save). */
+    private var isSaved = documentId > 0
 
     private val _uiState = MutableStateFlow(DocumentUiState(documentId = documentId))
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
@@ -61,19 +68,32 @@ class DocumentViewModel @Inject constructor(
 
     fun share() = export(ExportTarget.Share)
 
-    /** Renders the current document (possibly cropped) to a PDF and stores it in app storage / Room. */
+    /** Persists the current document (possibly cropped) to Room and renders it as a PDF. */
     fun savePdf() {
         val loaded = document ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
-            when (val result = saveDocumentPdf?.invoke(loaded)) {
-                is AppResult.Success -> {
-                    _events.send(DocumentEvent.Saved(result.value.fileName))
+            try {
+                val targetId = when {
+                    isSaved -> documentId
+                    else -> {
+                        scanSessionRepository?.commitSession()
+                        documentRepository?.saveDocument(loaded.title, loaded.createdAt, loaded.pagePaths) ?: return@launch
+                    }
                 }
-                is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
-                null -> {}
+                if (!isSaved) isSaved = true
+                when (val result = saveDocumentPdf?.invoke(loaded.copy(id = targetId))) {
+                    is AppResult.Success -> {
+                        documentRepository?.updateDocumentPdf(targetId, result.value.uri.removePrefix("file://"))
+                        _events.send(DocumentEvent.Saved(result.value.fileName))
+                        _uiState.update { it.copy(pagePaths = loaded.pagePaths) }
+                    }
+                    is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
+                    null -> {}
+                }
+            } finally {
+                _uiState.update { it.copy(isExporting = false) }
             }
-            _uiState.update { it.copy(isExporting = false) }
         }
     }
 
@@ -84,27 +104,41 @@ class DocumentViewModel @Inject constructor(
     private fun loadAndAnalyse() {
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalysing = true, analysisError = null) }
-            when (val result = getDocumentDetail(documentId)) {
-                is AppResult.Failure -> {
-                    val message = errorText(result.error)
-                    _uiState.update { it.copy(isAnalysing = false, analysisError = message) }
-                    _events.send(DocumentEvent.Failed(message))
-                }
-
-                is AppResult.Success -> {
-                    document = result.value
-                    _uiState.update {
-                        it.copy(
-                            title = result.value.title,
-                            pagePaths = result.value.pagePaths,
-                            summary = result.value.analysis?.summary.orEmpty(),
-                            keyPoints = result.value.analysis?.keyPoints.orEmpty(),
-                            hashtags = result.value.analysis?.hashtags.orEmpty(),
-                        )
+            val loaded = when {
+                documentId > 0 -> {
+                    when (val result = getDocumentDetail(documentId)) {
+                        is AppResult.Failure -> {
+                            val message = errorText(result.error)
+                            _uiState.update { it.copy(isAnalysing = false, analysisError = message) }
+                            _events.send(DocumentEvent.Failed(message))
+                            return@launch
+                        }
+                        is AppResult.Success -> result.value
                     }
-                    analysePages(result.value)
+                }
+                else -> {
+                    // Unsaved document cached from the scan session; no Room record yet.
+                    val pages = scanSessionRepository?.pages() ?: emptyList()
+                    DocumentDetail(
+                        id = 0L,
+                        title = "Scanned document",
+                        createdAt = System.currentTimeMillis(),
+                        pagePaths = pages,
+                        analysis = null,
+                    )
                 }
             }
+            document = loaded
+            _uiState.update {
+                it.copy(
+                    title = loaded.title,
+                    pagePaths = loaded.pagePaths,
+                    summary = loaded.analysis?.summary.orEmpty(),
+                    keyPoints = loaded.analysis?.keyPoints.orEmpty(),
+                    hashtags = loaded.analysis?.hashtags.orEmpty(),
+                )
+            }
+            analysePages(loaded)
         }
     }
 
