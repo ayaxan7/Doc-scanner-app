@@ -135,6 +135,7 @@ fun DocumentScreen(
         onToolClick = viewModel::onToolClick,
         onSaveCrop = viewModel::cropPage,
         onAddPage = onAddPage,
+        onDeletePage = viewModel::deletePage,
         onSave = viewModel::savePdf,
         onDownload = viewModel::download,
         onShare = viewModel::share,
@@ -151,6 +152,7 @@ fun DocumentScreen(
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
     onAddPage: () -> Unit = {},
+    onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
@@ -164,6 +166,7 @@ fun DocumentScreen(
         onToolClick = onToolClick,
         onSaveCrop = onSaveCrop,
         onAddPage = onAddPage,
+        onDeletePage = onDeletePage,
         onSave = onSave,
         onDownload = onDownload,
         onShare = onShare,
@@ -180,6 +183,7 @@ fun DocumentContent(
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
     onAddPage: () -> Unit = {},
+    onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
@@ -216,6 +220,7 @@ fun DocumentContent(
                     onToolClick = onToolClick,
                     onSaveCrop = onSaveCrop,
                     onAddPage = onAddPage,
+                    onDeletePage = onDeletePage,
                     onSave = onSave,
                     onDownload = onDownload,
                     onShare = onShare,
@@ -411,7 +416,7 @@ private fun ReviewPager(
                     cropQuad = cropQuad,
                     onNodesChanged = { cropQuad = it },
                     onSaveCrop = { onSaveCrop(currentPage, it); isCropping = false },
-                    onDeletePage = { onDeletePage(it) },
+                    onDeletePage = { deletingPage = it },
                 )
             }
             1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
