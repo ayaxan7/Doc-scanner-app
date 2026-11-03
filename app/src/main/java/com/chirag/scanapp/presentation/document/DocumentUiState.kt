@@ -22,6 +22,8 @@ data class DocumentUiState(
 
 sealed interface DocumentEvent {
 
+    data class Saved(val fileName: String) : DocumentEvent
+
     data class Downloaded(val fileName: String) : DocumentEvent
 
     data class ShareReady(val uri: String, val fileName: String) : DocumentEvent

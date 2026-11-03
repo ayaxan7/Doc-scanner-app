@@ -89,6 +89,15 @@ class ObserveDocumentsUseCaseTest {
                 documentId: Long,
                 analysis: com.chirag.scanapp.domain.model.DocumentAnalysis?,
             ) = Unit
+
+            override suspend fun updateDocument(
+                documentId: Long,
+                title: String,
+                pageCount: Int,
+                pagePaths: List<String>,
+            ) = 1
+
+            override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
         }
 
         ObserveDocumentsUseCase(failing, TestDispatchers(dispatcher))().test {

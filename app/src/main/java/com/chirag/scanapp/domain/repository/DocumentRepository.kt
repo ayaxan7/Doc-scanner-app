@@ -23,4 +23,15 @@ interface DocumentRepository {
 
     /** Stores the AI title/summary/points. A null [analysis] clears them. */
     suspend fun updateAnalysis(documentId: Long, analysis: DocumentAnalysis?)
+
+    /** Persists the current page list (e.g. after a crop) to Room / app storage. */
+    suspend fun updateDocument(
+        documentId: Long,
+        title: String,
+        pageCount: Int,
+        pagePaths: List<String>,
+    ): Int
+
+    /** Stores the path of a saved PDF rendition for a document. */
+    suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
 }

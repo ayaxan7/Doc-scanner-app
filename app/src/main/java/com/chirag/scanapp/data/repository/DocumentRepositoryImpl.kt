@@ -87,4 +87,18 @@ class DocumentRepositoryImpl @Inject constructor(
             hashtags = analysis?.hashtags,
         )
     }
+
+    override suspend fun updateDocument(
+        documentId: Long,
+        title: String,
+        pageCount: Int,
+        pagePaths: List<String>,
+    ): Int = withContext(dispatchers.io) {
+        documentDao.updateDocument(documentId, title, pageCount, pagePaths)
+    }
+
+    override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
+        withContext(dispatchers.io) {
+            documentDao.updateDocumentPdf(documentId, pdfPath)
+        }
 }

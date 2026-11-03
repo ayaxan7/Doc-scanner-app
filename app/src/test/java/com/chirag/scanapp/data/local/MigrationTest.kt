@@ -34,7 +34,7 @@ class MigrationTest {
             ScanDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .allowMainThreadQueries()
             .setQueryExecutor(directExecutor)
             .setTransactionExecutor(directExecutor)
@@ -72,6 +72,7 @@ class MigrationTest {
         assertNull(entity.summary)
         assertNull(entity.keyPoints)
         assertNull(entity.hashtags)
+        assertNull(entity.pdfPath)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.common.components
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,11 +26,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.theme.TextDark
 import com.chirag.scanapp.presentation.theme.TextGray
+import java.io.File
 
 @Composable
 fun DocumentCard(
@@ -52,7 +58,21 @@ fun DocumentCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            ReceiptThumbnail()
+            val thumbPath = document.thumbnailPath
+            if (thumbPath != null && thumbPath.isNotEmpty()) {
+                AsyncImage(
+                    model = File(thumbPath),
+                    contentDescription = document.title,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .size(width = 86.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1E242B)),
+                )
+                Log.d("DocumentCard", "thumbPath: $thumbPath")
+            } else {
+                ReceiptThumbnail()
+            }
 
             Spacer(modifier = Modifier.width(14.dp))
 
@@ -63,7 +83,9 @@ fun DocumentCard(
                     text = document.title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextDark
+                    color = TextDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Spacer(modifier = Modifier.height(3.dp))
@@ -86,7 +108,8 @@ fun DocumentCard(
                         text = document.tag,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        color = document.tagColor
+                        color = document.tagColor,
+                        lineHeight = 10.sp
                     )
                 }
             }

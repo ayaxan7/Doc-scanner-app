@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.document
 
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,17 +29,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +57,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.chirag.scanapp.presentation.scanner.components.CropOverlay
+import kotlin.math.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -62,14 +78,40 @@ fun DocumentScreen(
     onBack: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        coroutineScope.launch {
+            viewModel.events.collect { event ->
+                when (event) {
+                    is DocumentEvent.Saved -> {
+                        snackbarHostState.showSnackbar("Saved file: ${event.fileName}")
+                    }
+                    is DocumentEvent.Downloaded -> {
+                        snackbarHostState.showSnackbar("Downloaded file: ${event.fileName}")
+                    }
+                    is DocumentEvent.Failed -> {
+                        snackbarHostState.showSnackbar("Something went wrong")
+                        Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
+                    }
+                    is DocumentEvent.ShareReady -> {}
+                }
+            }
+        }
+    }
 
     DocumentScreen(
         uiState = uiState,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onToolClick = { /* edit tools are wired up in a later pass */ },
+        onToolClick = viewModel::onToolClick,
+        onSaveCrop = { viewModel.cropPage(it) },
+        onSave = viewModel::savePdf,
         onDownload = viewModel::download,
         onShare = viewModel::share,
+        snackbarHostState = snackbarHostState,
+        isExporting = uiState.isExporting,
     )
 }
 
@@ -79,16 +121,24 @@ fun DocumentScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
+    onSaveCrop: (List<Offset>) -> Unit = {},
+    onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    isExporting: Boolean = false,
 ) {
     DocumentContent(
         uiState = uiState,
         onBack = onBack,
         onRetry = onRetry,
         onToolClick = onToolClick,
+        onSaveCrop = onSaveCrop,
+        onSave = onSave,
         onDownload = onDownload,
         onShare = onShare,
+        snackbarHostState = snackbarHostState,
+        isExporting = isExporting,
     )
 }
 
@@ -98,37 +148,49 @@ fun DocumentContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
+    onSaveCrop: (List<Offset>) -> Unit = {},
+    onSave: () -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    isExporting: Boolean = false,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White),
+    Box(
+        modifier = Modifier.fillMaxSize()
     ) {
-        DocumentTopBar(
-            title = uiState.title,
-            onBack = onBack,
-            onSave = onDownload,
-            onDownload = onDownload,
-        )
-
-        when {
-            uiState.isAnalysing -> AnalysingBody()
-
-            uiState.analysisError != null && !uiState.hasAnalysis ->
-                AnalysisFailedBody(
-                    message = uiState.analysisError.literalOrNull() ?: "",
-                    onRetry = onRetry,
-                )
-
-            else -> ReviewPager(
-                uiState = uiState,
-                onToolClick = onToolClick,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White),
+        ) {
+            DocumentTopBar(
+                title = uiState.title,
+                onBack = onBack,
+                onSave = onSave,
                 onDownload = onDownload,
-                onShare = onShare,
+                isExporting = isExporting,
             )
+
+            when {
+                uiState.isAnalysing -> AnalysingBody()
+
+                uiState.analysisError != null && !uiState.hasAnalysis ->
+                    AnalysisFailedBody(
+                        message = uiState.analysisError.literalOrNull() ?: "",
+                        onRetry = onRetry,
+                    )
+
+                else -> ReviewPager(
+                    uiState = uiState,
+                    onToolClick = onToolClick,
+                    onSaveCrop = onSaveCrop,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                )
+            }
         }
+
+        SnackbarHost(hostState = snackbarHostState)
     }
 }
 
@@ -138,6 +200,7 @@ private fun DocumentTopBar(
     onBack: () -> Unit,
     onSave: () -> Unit,
     onDownload: () -> Unit,
+    isExporting: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -158,7 +221,7 @@ private fun DocumentTopBar(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
                 tint = Color.White,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
@@ -170,31 +233,46 @@ private fun DocumentTopBar(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onSave),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_save),
-                contentDescription = "Save",
-                tint = Color.White,
+        TopBarAction(
+            painter = painterResource(R.drawable.ic_save),
+            contentDescription = "Save",
+            onClick = onSave,
+            isLoading = isExporting,
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        TopBarAction(
+            painter = painterResource(R.drawable.ic_download),
+            contentDescription = "Download",
+            onClick = onDownload,
+            isLoading = isExporting,
+        )
+    }
+}
+
+@Composable
+private fun TopBarAction(
+    painter: Painter,
+    contentDescription: String,
+    onClick: () -> Unit,
+    isLoading: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.dp,
                 modifier = Modifier.size(16.dp),
             )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onDownload),
-            contentAlignment = Alignment.Center,
-        ) {
+        } else {
             Icon(
-                painter = painterResource(R.drawable.ic_download),
-                contentDescription = "Download header",
+                painter = painter,
+                contentDescription = contentDescription,
                 tint = Color.White,
                 modifier = Modifier.size(16.dp),
             )
@@ -249,6 +327,7 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
 private fun ReviewPager(
     uiState: DocumentUiState,
     onToolClick: (String) -> Unit,
+    onSaveCrop: (List<Offset>) -> Unit = {},
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
@@ -268,7 +347,11 @@ private fun ReviewPager(
             modifier = Modifier.weight(1f),
         ) { page ->
             if (page == 0) {
-                EditPage(pagePaths = uiState.pagePaths, onToolClick = onToolClick)
+                EditPage(
+                    pagePaths = uiState.pagePaths,
+                    onToolClick = onToolClick,
+                    onSaveCrop = onSaveCrop,
+                )
             } else {
                 SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
             }
@@ -367,8 +450,53 @@ private fun SegmentedTabs(
     }
 }
 
+enum class CropAspectRatio(val label: String, val ratio: Float?) {
+    AUTO_DETECT("Auto Detect", null),
+    FREE("Free", null),
+    RATIO_1_1("1 : 1", 1f / 1f),
+    RATIO_4_5("4 : 5", 4f / 5f),
+    RATIO_9_16("9 : 16", 9f / 16f),
+    RATIO_4_3("4 : 3", 4f / 3f);
+}
+
 @Composable
-private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
+private fun EditPage(
+    pagePaths: List<String>,
+    onToolClick: (String) -> Unit,
+    onSaveCrop: (List<Offset>) -> Unit = {},
+) {
+    var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
+    var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
+    var isCropping by remember { mutableStateOf(false) }
+
+    // Initial normalized crop quad (top-left, top-right, bottom-right, bottom-left)
+    var cropQuad by remember {
+        mutableStateOf(
+            listOf(
+                Offset(0.04f, 0.05f),
+                Offset(0.96f, 0.08f),
+                Offset(0.95f, 0.95f),
+                Offset(0.05f, 0.94f)
+            )
+        )
+    }
+
+    val imageRect = remember(measuredContainerSize) {
+        val w = measuredContainerSize.width.toFloat()
+        val h = measuredContainerSize.height.toFloat()
+        if (w <= 0f || h <= 0f) {
+            Rect.Zero
+        } else {
+            val pad = 12.dp.value
+            Rect(
+                left = pad,
+                top = pad,
+                right = w - pad,
+                bottom = h - pad
+            )
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -377,7 +505,8 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
                 .padding(16.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.5.dp, PrimaryBlue, RoundedCornerShape(16.dp))
-                .background(Color.White),
+                .background(Color.White)
+                .onSizeChanged { measuredContainerSize = it },
             contentAlignment = Alignment.Center,
         ) {
             if (pagePaths.isEmpty()) {
@@ -392,6 +521,16 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
                         .padding(12.dp),
                 )
             }
+
+            // Interactive Crop Quadrilateral Overlay (only in crop mode)
+            if (isCropping && imageRect != Rect.Zero) {
+                CropOverlay(
+                    imageRect = imageRect,
+                    initialNormalizedNodes = cropQuad,
+                    onNodesChanged = { cropQuad = it }
+                )
+            }
+
             if (pagePaths.size > 1) {
                 Box(
                     modifier = Modifier
@@ -412,7 +551,168 @@ private fun EditPage(pagePaths: List<String>, onToolClick: (String) -> Unit) {
             }
         }
 
-        ToolBar(onToolClick = onToolClick)
+        // Aspect ratio options row (only in crop mode)
+        if (isCropping) {
+            CropAspectRatioBar(
+                selectedRatio = selectedRatio,
+                onRatioSelected = { ratio ->
+                    selectedRatio = ratio
+                    cropQuad = when (ratio) {
+                        CropAspectRatio.AUTO_DETECT -> listOf(
+                            Offset(0.04f, 0.05f),
+                            Offset(0.96f, 0.08f),
+                            Offset(0.95f, 0.95f),
+                            Offset(0.05f, 0.94f)
+                        )
+                        CropAspectRatio.FREE -> listOf(
+                            Offset(0.02f, 0.02f),
+                            Offset(0.98f, 0.02f),
+                            Offset(0.98f, 0.98f),
+                            Offset(0.02f, 0.98f)
+                        )
+                        CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
+                        CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
+                        CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
+                        CropAspectRatio.RATIO_4_3 -> makeAspectQuad(4f / 3f)
+                    }
+                }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Save Crop button: applies the perspective warp to the current page.
+//            Row(
+//                modifier = Modifier.fillMaxWidth(),
+//                horizontalArrangement = Arrangement.Center,
+//            ) {
+//                Box(
+//                    modifier = Modifier
+//                        .clip(RoundedCornerShape(50.dp))
+//                        .background(PrimaryBlue)
+//                        .clickable(onClick = {
+//                            onSaveCrop(cropQuad)
+//                            isCropping = false
+//                        })
+//                        .padding(horizontal = 24.dp, vertical = 12.dp),
+//                    contentAlignment = Alignment.Center,
+//                ) {
+//                    Text(
+//                        text = "Save Crop",
+//                        color = Color.White,
+//                        fontSize = 14.sp,
+//                        fontWeight = FontWeight.SemiBold,
+//                    )
+//                }
+//            }
+//
+//            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        ToolBar(
+            onToolClick = onToolClick,
+            isCropping = isCropping,
+            onCropToggled = { isCropping = true },
+            cropQuad = cropQuad,
+        )
+    }
+}
+
+private fun makeAspectQuad(aspect: Float): List<Offset> {
+    // Computes centered normalized rect given width / height aspect
+    val w: Float
+    val h: Float
+    if (aspect <= 1f) {
+        h = 0.92f
+        w = (h * aspect).coerceAtMost(0.92f)
+    } else {
+        w = 0.92f
+        h = (w / aspect).coerceAtMost(0.92f)
+    }
+    val left = (1f - w) / 2f
+    val right = left + w
+    val top = (1f - h) / 2f
+    val bottom = top + h
+    return listOf(
+        Offset(left, top),
+        Offset(right, top),
+        Offset(right, bottom),
+        Offset(left, bottom)
+    )
+}
+
+@Composable
+private fun CropAspectRatioBar(
+    selectedRatio: CropAspectRatio,
+    onRatioSelected: (CropAspectRatio) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CropAspectRatio.entries.forEach { option ->
+            val isSelected = option == selectedRatio
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onRatioSelected(option) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) PrimaryBlue else Color(0xFFCFD8DC)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when (option) {
+                        CropAspectRatio.AUTO_DETECT -> {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_crop_auto_detect),
+                                contentDescription = option.label,
+                                tint = if (isSelected) Color.White else Color.Transparent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        CropAspectRatio.FREE -> {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_crop),
+                                contentDescription = option.label,
+                                tint = if (isSelected) Color.White else Color.Unspecified,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        else -> {
+                            // Aspect ratio preview box icon
+                            val (boxW, boxH) = when (option) {
+                                CropAspectRatio.RATIO_1_1 -> Pair(18.dp, 18.dp)
+                                CropAspectRatio.RATIO_4_5 -> Pair(16.dp, 20.dp)
+                                CropAspectRatio.RATIO_9_16 -> Pair(12.dp, 22.dp)
+                                CropAspectRatio.RATIO_4_3 -> Pair(22.dp, 16.dp)
+                                else -> Pair(18.dp, 18.dp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(width = boxW, height = boxH)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (isSelected) Color.White else Color(0xFFB0BEC5))
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = option.label,
+                    color = Color(0xFF1E293B),
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
     }
 }
 
@@ -423,7 +723,12 @@ data class Tool(
 )
 
 @Composable
-private fun ToolBar(onToolClick: (String) -> Unit) {
+private fun ToolBar(
+    onToolClick: (String) -> Unit,
+    isCropping: Boolean = false,
+    onCropToggled: () -> Unit = {},
+    cropQuad: List<Offset> = emptyList(),
+) {
     val tools = listOf(
         Tool(R.drawable.ic_upload, "Add", "add"),
         Tool(R.drawable.ic_crop, "Crop", "crop"),
@@ -440,21 +745,52 @@ private fun ToolBar(onToolClick: (String) -> Unit) {
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         tools.forEach { (icon, label, id) ->
+            val isCrop = id == "crop"
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { onToolClick(id) }
+                    .clickable {
+                        if (isCrop) {
+                            onToolClick(id)
+                            onCropToggled()
+                        } else {
+                            onToolClick(id)
+                        }
+                    }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                if (isCrop) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(PrimaryBlue)
+                            .padding(2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(icon),
+                            contentDescription = label,
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = label,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(text = label, color = Color.White, fontSize = 11.sp)
+                Text(
+                    text = label,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = if (isCrop && isCropping) FontWeight.Bold else FontWeight.Normal,
+                )
             }
         }
     }
@@ -690,6 +1026,7 @@ private fun SummaryBottomBar(
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
+                    lineHeight = 15.sp
                 )
                 Text(
                     text = "Save as PDF",

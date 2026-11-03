@@ -1,5 +1,7 @@
 package com.chirag.scanapp.data.di
 
+import android.content.Context
+import com.chirag.scanapp.BuildConfig
 import com.chirag.scanapp.data.ai.AzureOpenAiDocumentAnalyzer
 import com.chirag.scanapp.data.file.DocumentPdfExporter
 import com.chirag.scanapp.data.file.FilePageSizeProvider
@@ -20,6 +22,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)

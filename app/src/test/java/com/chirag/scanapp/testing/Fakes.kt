@@ -60,6 +60,10 @@ class FakeDocumentRepository : DocumentRepository {
     var saveDocumentId: Long = 7L
     var details: Map<Long, DocumentDetail> = emptyMap()
     val analysisUpdates = mutableListOf<Pair<Long, DocumentAnalysis?>>()
+    var updatedDocumentId: Long? = null
+    var updatedTitle: String? = null
+    var updatedPageCount: Int? = null
+    var updatedPagePaths: List<String>? = null
 
     fun emitDocuments(documents: List<Document>) {
         this.documents.value = documents
@@ -101,6 +105,25 @@ class FakeDocumentRepository : DocumentRepository {
         analysis: DocumentAnalysis?,
     ) {
         analysisUpdates += documentId to analysis
+    }
+
+    override suspend fun updateDocument(
+        documentId: Long,
+        title: String,
+        pageCount: Int,
+        pagePaths: List<String>,
+    ): Int {
+        updatedDocumentId = documentId
+        updatedTitle = title
+        updatedPageCount = pageCount
+        updatedPagePaths = pagePaths
+        return 1
+    }
+
+    override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int {
+        updatedDocumentId = documentId
+        updatedPagePaths = listOf(pdfPath)
+        return 1
     }
 }
 

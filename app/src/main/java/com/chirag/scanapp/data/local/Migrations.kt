@@ -11,3 +11,10 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("ALTER TABLE documents ADD COLUMN hashtags TEXT")
     }
 }
+
+/** Adds the stored PDF path column for app-storage PDF renditions. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN pdf_path TEXT")
+    }
+}

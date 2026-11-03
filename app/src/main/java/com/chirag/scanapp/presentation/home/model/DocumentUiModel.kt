@@ -10,4 +10,5 @@ data class DocumentUiModel(
     val tag: String,
     val tagColor: Color,
     val tagBg: Color,
+    val thumbnailPath: String? = null,
 )

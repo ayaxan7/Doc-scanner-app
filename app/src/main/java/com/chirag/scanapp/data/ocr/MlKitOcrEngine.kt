@@ -2,6 +2,7 @@ package com.chirag.scanapp.data.ocr
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.chirag.scanapp.domain.repository.OcrEngine
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -31,7 +32,9 @@ class MlKitOcrEngine @Inject constructor(
         val image = InputImage.fromFilePath(context, Uri.fromFile(file))
         return suspendCancellableCoroutine { continuation ->
             recognizer.process(image)
-                .addOnSuccessListener { continuation.resume(it.text) }
+                .addOnSuccessListener { continuation.resume(it.text)
+                Log.d("TAG", "extractText: ${it.text}")
+                }
                 .addOnFailureListener { continuation.resumeWithException(it) }
         }
     }

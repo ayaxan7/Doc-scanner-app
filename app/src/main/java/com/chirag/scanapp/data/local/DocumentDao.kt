@@ -37,4 +37,27 @@ interface DocumentDao {
         keyPoints: List<String>?,
         hashtags: List<String>?,
     ): Int
+
+    @Query(
+        """
+        UPDATE documents
+        SET title = :title, pageCount = :pageCount, pagePaths = :pagePaths
+        WHERE id = :documentId
+        """,
+    )
+    suspend fun updateDocument(
+        documentId: Long,
+        title: String,
+        pageCount: Int,
+        pagePaths: List<String>,
+    ): Int
+
+    @Query(
+        """
+        UPDATE documents
+        SET pdf_path = :pdfPath
+        WHERE id = :documentId
+        """,
+    )
+    suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
 }

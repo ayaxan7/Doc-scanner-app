@@ -12,6 +12,10 @@ import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
+import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
+import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
+import com.chirag.scanapp.domain.model.Quad
+import java.io.File
 import com.chirag.scanapp.presentation.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,6 +35,8 @@ class DocumentViewModel @Inject constructor(
     private val analyseDocument: AnalyseDocumentUseCase,
     private val saveDocumentAnalysis: SaveDocumentAnalysisUseCase,
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
+    private val processCapture: ProcessCaptureUseCase? = null,
+    private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
@@ -54,6 +60,26 @@ class DocumentViewModel @Inject constructor(
     fun download() = export(ExportTarget.Downloads)
 
     fun share() = export(ExportTarget.Share)
+
+    /** Renders the current document (possibly cropped) to a PDF and stores it in app storage / Room. */
+    fun savePdf() {
+        val loaded = document ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            when (val result = saveDocumentPdf?.invoke(loaded)) {
+                is AppResult.Success -> {
+                    _events.send(DocumentEvent.Saved(result.value.fileName))
+                }
+                is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
+                null -> {}
+            }
+            _uiState.update { it.copy(isExporting = false) }
+        }
+    }
+
+    fun onToolClick(tool: String) {
+        // Edit tools (add, rotate, filter, add sign) are placeholders for future passes.
+    }
 
     private fun loadAndAnalyse() {
         viewModelScope.launch {
@@ -108,6 +134,23 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+            }
+        }
+    }
+
+    fun cropPage(quad: List<androidx.compose.ui.geometry.Offset>, onDone: (String) -> Unit = {}) {
+        val loaded = document ?: return
+        val path = loaded.pagePaths.firstOrNull() ?: return
+        viewModelScope.launch {
+            val output = File(path).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return@launch
+            val q = Quad.fromList(quad.map { Quad.Point(it.x, it.y) })
+            when (val result = processCapture?.invoke(path, q, output.absolutePath)) {
+                is AppResult.Success -> {
+                    document = loaded.copy(pagePaths = listOf(result.value))
+                    _uiState.update { it.copy(pagePaths = listOf(result.value)) }
+                    onDone(result.value)
+                }
+                else -> {}
             }
         }
     }
