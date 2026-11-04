@@ -18,7 +18,7 @@ import com.chirag.scanapp.presentation.theme.TextDark
 @Composable
 fun SectionHeader(
     title: String,
-    actionText: String?,
+    actionText: String?="",
     onActionClick: (() -> Unit)?
 ) {
     Row(

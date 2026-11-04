@@ -7,9 +7,13 @@ import java.util.Locale
 object DocumentFormatters {
 
     const val DATE_PATTERN = "d MMM yyyy, h:mm a"
+    const val DATE_ONLY_PATTERN = "d MMM yyyy"
 
     fun formatDate(epochMillis: Long, locale: Locale = Locale.getDefault()): String =
         SimpleDateFormat(DATE_PATTERN, locale).format(Date(epochMillis))
+
+    fun formatDateOnly(epochMillis: Long, locale: Locale = Locale.getDefault()): String =
+        SimpleDateFormat(DATE_ONLY_PATTERN, locale).format(Date(epochMillis))
 
     fun formatSize(bytes: Long): String = when {
         bytes >= 1_048_576 -> "%.1f MB".format(bytes / 1_048_576.0)

@@ -3,6 +3,7 @@ package com.chirag.scanapp.presentation.common.components
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,10 +40,12 @@ import java.io.File
 
 @Composable
 fun DocumentCard(
-    document: DocumentUiModel, modifier: Modifier = Modifier
+    document: DocumentUiModel,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
@@ -104,6 +107,7 @@ fun DocumentCard(
                             horizontal = 10.dp, vertical = 2.dp
                         )
                 ) {
+                    Log.d("DocumentCard", "tag: ${document.tag}")
                     Text(
                         text = document.tag,
                         fontSize = 10.sp,

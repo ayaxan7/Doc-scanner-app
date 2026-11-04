@@ -22,4 +22,7 @@ interface PageImageProcessor {
 
     /** Writes a perspective-corrected copy of [sourcePath] to [outputPath]. */
     fun warp(sourcePath: String, quad: Quad, outputPath: String)
+
+    /** Rotates the image at [sourcePath] by [degrees] (clockwise) and writes to [outputPath]. */
+    fun rotate(sourcePath: String, degrees: Int, outputPath: String)
 }

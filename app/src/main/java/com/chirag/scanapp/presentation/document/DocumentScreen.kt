@@ -134,6 +134,7 @@ fun DocumentScreen(
         onRetry = viewModel::retry,
         onToolClick = viewModel::onToolClick,
         onSaveCrop = viewModel::cropPage,
+        onRotatePage = viewModel::rotatePage,
         onAddPage = onAddPage,
         onDeletePage = viewModel::deletePage,
         onSave = viewModel::savePdf,
@@ -151,6 +152,7 @@ fun DocumentScreen(
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onRotatePage: (Int) -> Unit = {},
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -165,6 +167,7 @@ fun DocumentScreen(
         onRetry = onRetry,
         onToolClick = onToolClick,
         onSaveCrop = onSaveCrop,
+        onRotatePage = onRotatePage,
         onAddPage = onAddPage,
         onDeletePage = onDeletePage,
         onSave = onSave,
@@ -182,6 +185,7 @@ fun DocumentContent(
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onRotatePage: (Int) -> Unit = {},
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -219,6 +223,7 @@ fun DocumentContent(
                     uiState = uiState,
                     onToolClick = onToolClick,
                     onSaveCrop = onSaveCrop,
+                    onRotatePage = onRotatePage,
                     onAddPage = onAddPage,
                     onDeletePage = onDeletePage,
                     onSave = onSave,
@@ -366,6 +371,7 @@ private fun ReviewPager(
     uiState: DocumentUiState,
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
+    onRotatePage: (Int) -> Unit = {},
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit,
@@ -512,6 +518,13 @@ private fun ReviewPager(
                 } else {
                     isCropping = true
                 }
+            },
+            onRotatePage = {
+                if (isCropping) {
+                    onSaveCrop(currentPage, cropQuad)
+                    isCropping = false
+                }
+                onRotatePage(currentPage)
             },
             onAddPage = {
                 if (isCropping) {
@@ -801,6 +814,7 @@ private fun ToolBar(
     onToolClick: (String) -> Unit,
     isCropping: Boolean = false,
     onCropToggled: () -> Unit = {},
+    onRotatePage: () -> Unit = {},
     onAddPage: () -> Unit = {},
     cropQuad: List<Offset> = emptyList(),
 ) {
@@ -822,16 +836,21 @@ private fun ToolBar(
         tools.forEach { (icon, label, id) ->
             val isCrop = id == "crop"
             val isAdd = id == "add"
+            val isRotate = id == "rotate"
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
-                        onToolClick(id)
-                        if (isCrop) {
-                            onCropToggled()
-                        } else if (isAdd) {
-                            onAddPage()
+                        if (isRotate) {
+                            onRotatePage()
+                        } else {
+                            onToolClick(id)
+                            if (isCrop) {
+                                onCropToggled()
+                            } else if (isAdd) {
+                                onAddPage()
+                            }
                         }
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),

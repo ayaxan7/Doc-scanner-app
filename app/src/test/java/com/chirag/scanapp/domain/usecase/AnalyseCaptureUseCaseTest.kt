@@ -59,6 +59,7 @@ class AnalyseCaptureUseCaseTest {
                 throw IllegalStateException("decoder died")
 
             override fun warp(sourcePath: String, quad: Quad, outputPath: String) = Unit
+            override fun rotate(sourcePath: String, degrees: Int, outputPath: String) = Unit
         }
 
         val outcome = AnalyseCaptureUseCase(exploding, TestDispatchers(dispatcher))("/x.jpg")

@@ -56,6 +56,7 @@ fun HomeScreen(
     onStartScan: () -> Unit,
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
+    onDocumentClick: (Long) -> Unit = {},
     homeViewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -65,6 +66,7 @@ fun HomeScreen(
         onStartScan = onStartScan,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
+        onDocumentClick = onDocumentClick,
     )
 }
 
@@ -74,6 +76,7 @@ fun HomeContent(
     onStartScan: () -> Unit,
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
+    onDocumentClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tools = HomeDefaults.tools
@@ -149,15 +152,17 @@ fun HomeContent(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 SectionHeader(
-                    title = "Recent Documents", actionText = "See Details", onActionClick = {})
+                    title = "Recent Documents", onActionClick = {})
             }
 
             // Recent Documents
             items(recentDocs) { doc ->
                 DocumentCard(
-                    document = doc, modifier = Modifier.padding(
+                    document = doc,
+                    modifier = Modifier.padding(
                         horizontal = 16.dp, vertical = 6.dp
-                    )
+                    ),
+                    onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
                 )
             }
 
@@ -175,9 +180,11 @@ fun HomeContent(
             // Favourite Documents
             items(favoriteDocs) { doc ->
                 DocumentCard(
-                    document = doc, modifier = Modifier.padding(
+                    document = doc,
+                    modifier = Modifier.padding(
                         horizontal = 16.dp, vertical = 6.dp
-                    )
+                    ),
+                    onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
                 )
             }
         }

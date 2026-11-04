@@ -45,6 +45,22 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         warpQuadToFile(bitmap, quad, outFile)
     }
 
+    override fun rotate(sourcePath: String, degrees: Int, outputPath: String) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        val rotated = Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+        )
+        if (rotated !== bitmap) bitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            rotated.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        rotated.recycle()
+    }
+
     private fun decodeSampledBitmap(path: String, maxDimension: Int = MAX_DIMENSION): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null

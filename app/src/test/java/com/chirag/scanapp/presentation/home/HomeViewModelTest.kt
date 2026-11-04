@@ -67,14 +67,14 @@ class HomeViewModelTest {
         val repository = FakeDocumentRepository()
         val viewModel = createViewModel(repository)
         repository.emitDocuments(
-            listOf(Document(5, "Receipt", 1_760_000_000_000L, 2, 4_096L)),
+            listOf(Document(5, "Receipt", 1_760_000_000_000L, 2, 4_096L, hashtags = listOf("receipt", "expense"))),
         )
         advanceUntilIdle()
 
         val document = viewModel.uiState.value.documents.single()
         assertEquals("5", document.id)
         assertEquals("Receipt", document.title)
-        assertEquals("2 pages", document.tag)
+        assertEquals("#receipt #expense", document.tag)
         assertEquals("4 KB", document.size)
     }
 

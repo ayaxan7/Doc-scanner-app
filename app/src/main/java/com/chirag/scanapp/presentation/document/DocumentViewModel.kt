@@ -16,6 +16,7 @@ import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
+import com.chirag.scanapp.domain.usecase.RotatePageUseCase
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.presentation.navigation.Routes
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
@@ -39,6 +40,7 @@ class DocumentViewModel @Inject constructor(
     private val saveDocumentAnalysis: SaveDocumentAnalysisUseCase,
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
     private val processCapture: ProcessCaptureUseCase? = null,
+    private val rotatePage: RotatePageUseCase? = null,
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
@@ -190,6 +192,26 @@ class DocumentViewModel @Inject constructor(
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     onDone(result.value)
+                }
+                else -> {}
+            }
+        }
+    }
+
+    /** Rotates the page at [pageIndex] 90° clockwise and replaces its path in the document. */
+    fun rotatePage(pageIndex: Int) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+        val path = paths[pageIndex]
+        viewModelScope.launch {
+            val output = File(path).parentFile?.resolve("rotated-${System.currentTimeMillis()}.jpg") ?: return@launch
+            when (val result = rotatePage?.invoke(path, 90, output.absolutePath)) {
+                is AppResult.Success -> {
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated) }
                 }
                 else -> {}
             }

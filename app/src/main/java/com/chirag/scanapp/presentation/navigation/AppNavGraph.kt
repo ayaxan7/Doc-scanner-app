@@ -62,6 +62,9 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
                 onStartScan = { navController.navigate(Routes.SCAN_GRAPH) },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
+                onDocumentClick = { docId ->
+                    navController.navigate(Routes.document(docId))
+                },
             )
         }
 

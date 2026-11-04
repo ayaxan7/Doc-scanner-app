@@ -52,6 +52,7 @@ class ProcessCaptureUseCaseTest {
             override fun warp(sourcePath: String, quad: Quad, outputPath: String) {
                 received = quad
             }
+            override fun rotate(sourcePath: String, degrees: Int, outputPath: String) = Unit
         }
 
         ProcessCaptureUseCase(spy, TestDispatchers(dispatcher))("/src.jpg", quad, "/out.jpg")

@@ -12,6 +12,8 @@ fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Docu
     createdAt = createdAt,
     pageCount = pageCount,
     totalSizeBytes = pagePaths.sumOf { path -> pageSizeProvider.sizeOf(path) },
+    thumbnailPath = pagePaths.firstOrNull(),
+    hashtags = hashtags.orEmpty(),
 )
 
 fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(
