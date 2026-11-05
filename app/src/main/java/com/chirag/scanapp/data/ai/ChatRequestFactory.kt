@@ -31,12 +31,7 @@ internal object ChatRequestFactory {
         when (input) {
             is AnalysisInput.Text -> JSONObject()
                 .put("role", "user")
-                .put(
-                    "content",
-                    JSONObject()
-                        .put("type", "text")
-                        .put("text", "Document text:\n${input.text}"),
-                )
+                .put("content", "Document text:\n${input.text}")
 
             is AnalysisInput.Images -> JSONObject()
                 .put("role", "user")

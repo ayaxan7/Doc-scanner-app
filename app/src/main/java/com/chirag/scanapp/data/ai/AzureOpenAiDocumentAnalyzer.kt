@@ -6,6 +6,7 @@ import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.PageImageEncoder
+import android.util.Log
 import com.google.gson.JsonParseException
 import java.io.IOException
 import java.util.Base64
@@ -92,7 +93,8 @@ class AzureOpenAiDocumentAnalyzer @Inject constructor(
                 if (errorBody.contains("response_format")) {
                     Reply.SchemaRejected
                 } else {
-                    Reply.Failed(AppError.Ai("The AI service returned ${response.code()}"))
+                    Log.e("AzureOpenAi", "AI service error: ${response.code()} body=$errorBody")
+                    Reply.Failed(AppError.Ai("Failed to analyze document. Please try again."))
                 }
             }
         } catch (@Suppress("SwallowedException") io: IOException) {

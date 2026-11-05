@@ -82,8 +82,7 @@ fun HomeContent(
     val tools = HomeDefaults.tools
     val favoriteDocs = HomeDefaults.favoriteDocuments
 
-    // Real scans from RoomDB once any exist; sample cards before the first scan.
-    val recentDocs = uiState.documents.ifEmpty { HomeDefaults.sampleDocuments }
+    val recentDocs = uiState.documents
 
     Scaffold(
         modifier = modifier,
@@ -147,45 +146,48 @@ fun HomeContent(
                     })
             }
 
-            // Recent Documents Header
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
+            if (uiState.documents.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                SectionHeader(
-                    title = "Recent Documents", onActionClick = {})
+                    SectionHeader(
+                        title = "Recent Documents", onActionClick = {})
+                }
+
+                // Recent Documents
+                items(uiState.documents) { doc ->
+                    DocumentCard(
+                        document = doc,
+                        modifier = Modifier.padding(
+                            horizontal = 16.dp, vertical = 6.dp
+                        ),
+                        onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
+                    )
+                }
             }
 
-            // Recent Documents
-            items(recentDocs) { doc ->
-                DocumentCard(
-                    document = doc,
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp, vertical = 6.dp
-                    ),
-                    onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
-                )
-            }
+            // Favourite Documents - hidden until feature is implemented
+            if (false) {
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
 
-            // Favourite Documents Header
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
+                    SectionHeader(
+                        title = "Favourite Doc", actionText = null, onActionClick = null
+                    )
 
-                SectionHeader(
-                    title = "Favourite Doc", actionText = null, onActionClick = null
-                )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // Favourite Documents
-            items(favoriteDocs) { doc ->
-                DocumentCard(
-                    document = doc,
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp, vertical = 6.dp
-                    ),
-                    onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
-                )
+                // Favourite Documents
+                items(favoriteDocs) { doc ->
+                    DocumentCard(
+                        document = doc,
+                        modifier = Modifier.padding(
+                            horizontal = 16.dp, vertical = 6.dp
+                        ),
+                        onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
+                    )
+                }
             }
         }
     }

@@ -99,7 +99,7 @@ class AzureOpenAiDocumentAnalyzerTest {
             analyzer().analyse(AnalysisInput.Text("t"))
         }
 
-        assertEquals("The AI service returned 500", error.reason)
+        assertEquals("Failed to analyze document. Please try again.", error.reason)
         assertEquals(1, server.requestCount)
     }
 

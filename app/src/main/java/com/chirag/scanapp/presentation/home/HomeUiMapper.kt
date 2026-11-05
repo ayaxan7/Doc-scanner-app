@@ -5,7 +5,6 @@ import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.theme.TagBlueBg
 import com.chirag.scanapp.presentation.theme.TagBlueText
-import java.util.Locale
 import javax.inject.Inject
 
 /** Pure formatting of domain documents into display models. */
@@ -16,17 +15,11 @@ class HomeUiMapper @Inject constructor() {
         title = document.title,
         date = DocumentFormatters.formatDateOnly(document.createdAt),
         size = DocumentFormatters.formatSize(document.totalSizeBytes),
-        tag = document.hashtags
-            .let { tags ->
-                if (tags.firstOrNull()?.equals("image", ignoreCase = true) == true) {
-                    tags.getOrNull(1)
-                } else {
-                    tags.firstOrNull()
-                }
-            }
-            ?.replaceFirstChar {
-                if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
-            } ?: "",
+        tag = when {
+            document.hashtags.isEmpty() -> ""
+            document.hashtags.size == 1 -> document.hashtags[0]
+            else -> document.hashtags.joinToString(prefix = "#", separator = " #")
+        },
         tagColor = TagBlueText,
         tagBg = TagBlueBg,
         thumbnailPath = document.thumbnailPath,

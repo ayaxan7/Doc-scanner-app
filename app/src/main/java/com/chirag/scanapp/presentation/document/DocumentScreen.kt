@@ -1,5 +1,7 @@
 package com.chirag.scanapp.presentation.document
 
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -63,6 +65,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.layout.ContentScale
@@ -73,6 +76,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
@@ -98,6 +103,7 @@ fun DocumentScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     // Apply pages appended from another scan session to this document.
     val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
@@ -122,7 +128,14 @@ fun DocumentScreen(
                         snackbarHostState.showSnackbar(event.message.literalOrNull() ?: "Something went wrong")
                         Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
                     }
-                    is DocumentEvent.ShareReady -> {}
+                    is DocumentEvent.ShareReady -> {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, Uri.parse(event.uri))
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, event.fileName))
+                    }
                 }
             }
         }
@@ -897,6 +910,10 @@ private fun SummaryPage(
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val pagePaths = uiState.pagePaths
+    val totalPages = pagePaths.size
+    val pagerState = rememberPagerState(pageCount = { totalPages })
+
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -917,13 +934,18 @@ private fun SummaryPage(
                     .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (uiState.pagePaths.isNotEmpty()) {
-                    AsyncImage(
-                        model = File(uiState.pagePaths.first()),
-                        contentDescription = "Document preview",
-                        contentScale = ContentScale.Fit,
+                if (pagePaths.isNotEmpty()) {
+                    HorizontalPager(
+                        state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                    )
+                    ) { index ->
+                        AsyncImage(
+                            model = File(pagePaths[index]),
+                            contentDescription = "Document page ${index + 1}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     Text(text = "No document preview", color = TextGray, fontSize = 13.sp)
                 }
@@ -1060,11 +1082,11 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
 
 @Composable
 private fun SummaryHashtagRow(hashtags: List<String>) {
-    Row(
+    LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        hashtags.forEach { rawTag ->
+        items(hashtags) { rawTag ->
             val tagText = if (rawTag.startsWith("#")) rawTag else "#$rawTag"
             Box(
                 modifier = Modifier
@@ -1077,6 +1099,7 @@ private fun SummaryHashtagRow(hashtags: List<String>) {
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }

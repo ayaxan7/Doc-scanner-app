@@ -24,9 +24,8 @@ class ChatRequestFactoryTest {
             messages.getJSONObject(0).getString("content"),
         )
         assertEquals("user", messages.getJSONObject(1).getString("role"))
-        val content = messages.getJSONObject(1).getJSONObject("content")
-        assertEquals("text", content.getString("type"))
-        assertTrue(content.getString("text").contains("hello world"))
+        val content = messages.getJSONObject(1).getString("content")
+        assertTrue(content.contains("hello world"))
     }
 
     @Test
