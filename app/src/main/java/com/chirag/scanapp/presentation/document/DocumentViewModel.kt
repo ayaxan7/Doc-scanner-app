@@ -54,6 +54,9 @@ class DocumentViewModel @Inject constructor(
     /** True once a Room record exists for this document (i.e. the user tapped Save). */
     private var isSaved = documentId > 0
 
+    /** The Room ID used for persistence. Starts as the route arg; updated after auto-save. */
+    private var currentDocumentId: Long = documentId
+
     private val _uiState = MutableStateFlow(DocumentUiState(documentId = documentId))
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
 
@@ -79,7 +82,7 @@ class DocumentViewModel @Inject constructor(
             _uiState.update { it.copy(isExporting = true) }
             try {
                 val targetId = when {
-                    isSaved -> documentId
+                    isSaved -> currentDocumentId
                     else -> {
                         scanSessionRepository?.commitSession()
                         documentRepository?.saveDocument(loaded.title, loaded.createdAt, loaded.pagePaths) ?: return@launch
@@ -134,6 +137,13 @@ class DocumentViewModel @Inject constructor(
                 }
             }
             document = loaded
+            // Auto-persist new unsaved documents to Room immediately (no Save button needed)
+            if (documentId == 0L) {
+                scanSessionRepository?.commitSession()
+                val newId = documentRepository?.saveDocument(loaded.title, loaded.createdAt, loaded.pagePaths) ?: return@launch
+                currentDocumentId = newId
+                isSaved = true
+            }
             _uiState.update {
                 it.copy(
                     title = loaded.title,
@@ -160,7 +170,7 @@ class DocumentViewModel @Inject constructor(
 
             is AppResult.Success -> {
                 val analysis = result.value
-                saveDocumentAnalysis(documentId, analysis)
+                saveDocumentAnalysis(currentDocumentId, analysis)
                 val title = analysis.title.ifBlank { loaded.title }
                 document = loaded.copy(title = title, analysis = analysis)
                 _uiState.update {
@@ -191,6 +201,7 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
                     onDone(result.value)
                 }
                 else -> {}
@@ -212,22 +223,26 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
                 }
                 else -> {}
             }
         }
     }
 
-    /** Appends scanned pages to the current document (cached; persisted on Save). */
+    /** Appends scanned pages to the current document and persists to Room. */
     fun appendPages(pagePaths: List<String>) {
         if (pagePaths.isEmpty()) return
         val loaded = document ?: return
         val updated = loaded.pagePaths + pagePaths
         document = loaded.copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
+        viewModelScope.launch {
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+        }
     }
 
-    /** Removes the page at [index] (cached; persisted on Save). */
+    /** Removes the page at [index] and persists to Room. */
     fun deletePage(index: Int) {
         val loaded = document ?: return
         val paths = loaded.pagePaths
@@ -236,13 +251,17 @@ class DocumentViewModel @Inject constructor(
         updated.removeAt(index)
         document = loaded.copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
+        viewModelScope.launch {
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+        }
     }
 
     private fun export(target: ExportTarget) {
         val loaded = document ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
-            when (val result = exportDocumentPdf(loaded, loaded.analysis, target)) {
+            // Exported PDFs should not include the AI summary page
+            when (val result = exportDocumentPdf(loaded, null, target)) {
                 is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
                 is AppResult.Success -> {
                     val event = if (target == ExportTarget.Downloads) {
@@ -259,4 +278,16 @@ class DocumentViewModel @Inject constructor(
 
     private fun errorText(error: AppError): UiText =
         UiText.Literal(error.message.orEmpty())
+
+    override fun onCleared() {
+        super.onCleared()
+        // Persist the latest state when the user leaves the page
+        val loaded = document ?: return
+        viewModelScope.launch {
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, loaded.pagePaths.size, loaded.pagePaths)
+            loaded.analysis?.let { analysis ->
+                documentRepository?.updateAnalysis(currentDocumentId, analysis)
+            }
+        }
+    }
 }

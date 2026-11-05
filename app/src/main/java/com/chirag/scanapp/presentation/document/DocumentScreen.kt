@@ -927,7 +927,7 @@ private fun SummaryPage(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.85f)
+                    .height(400.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .border(2.dp, PrimaryBlue, RoundedCornerShape(14.dp))
                     .background(Color.White)
