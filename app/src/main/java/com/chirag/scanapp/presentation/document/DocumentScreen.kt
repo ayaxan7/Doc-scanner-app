@@ -31,14 +31,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +72,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
@@ -137,7 +139,14 @@ fun DocumentScreen(
         onBack = onBack,
         onRetry = viewModel::retry,
         onToolClick = viewModel::onToolClick,
-        onSaveCrop = { pageIndex, quad, ratioName, onDone -> viewModel.cropPage(pageIndex, quad, ratioName, onDone) },
+        onSaveCrop = { pageIndex, quad, ratioName, onDone ->
+            viewModel.cropPage(
+                pageIndex,
+                quad,
+                ratioName,
+                onDone
+            )
+        },
         onRotatePage = viewModel::rotatePage,
         onAddPage = onAddPage,
         onDeletePage = viewModel::deletePage,
@@ -290,19 +299,19 @@ private fun DocumentTopBar(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        TopBarAction(
-            painter = painterResource(R.drawable.ic_save),
-            contentDescription = "Save",
-            onClick = onSave,
-            isLoading = isExporting,
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        TopBarAction(
-            painter = painterResource(R.drawable.ic_download),
-            contentDescription = "Download",
-            onClick = onDownload,
-            isLoading = isExporting,
-        )
+//        TopBarAction(
+//            painter = painterResource(R.drawable.ic_save),
+//            contentDescription = "Save",
+//            onClick = onSave,
+//            isLoading = isExporting,
+//        )
+//        Spacer(modifier = Modifier.width(4.dp))
+//        TopBarAction(
+//            painter = painterResource(R.drawable.ic_download),
+//            contentDescription = "Download",
+//            onClick = onDownload,
+//            isLoading = isExporting,
+//        )
     }
 }
 
@@ -380,6 +389,7 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewPager(
     uiState: DocumentUiState,
@@ -415,7 +425,10 @@ private fun ReviewPager(
             Offset(0.05f, 0.94f)
         )
     }
-
+    var showSignSheet by remember { mutableStateOf(false) }
+    val signSheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true
+    )
     LaunchedEffect(pagerState.currentPage) {
         val newPage = pagerState.currentPage
         // Auto-save modified crop on page switch while cropping (option A).
@@ -428,7 +441,9 @@ private fun ReviewPager(
             // Restore last crop quad and aspect ratio for the new page (or defaults).
             cropQuad = onGetLastCropQuad(newPage) ?: initialQuad
             val restoredRatioName = onGetLastCropAspectRatio(newPage)
-            selectedRatio = restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() } ?: selectedRatio
+            selectedRatio =
+                restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
+                    ?: selectedRatio
             cropModified = false
         } else {
             cropQuad = initialQuad
@@ -460,7 +475,10 @@ private fun ReviewPager(
                     isCropping = isCropping && index == currentPage,
                     cropQuad = cropQuad,
                     onNodesChanged = { cropQuad = it; cropModified = true },
-                    onSaveCrop = { onSaveCrop(currentPage, it, selectedRatio.name) { }; isCropping = false; cropQuad = initialQuad; cropModified = false },
+                    onSaveCrop = {
+                        onSaveCrop(currentPage, it, selectedRatio.name) { }; isCropping =
+                        false; cropQuad = initialQuad; cropModified = false
+                    },
                     onDeletePage = { deletingPage = it },
                 )
             }
@@ -492,7 +510,26 @@ private fun ReviewPager(
                 }
             }
         }
+        if (showSignSheet) {
+            SignOptionBottomSheet(
+                sheetState = signSheetState,
+                onDismiss = {
+                    showSignSheet = false
+                },
+                onOptionSelected = { option ->
+                    coroutineScope.launch {
+                        signSheetState.hide()
+                        showSignSheet = false
 
+                        when (option) {
+                            "draw" -> onToolClick("draw_sign")
+                            "text" -> onToolClick("add_text")
+                            "import" -> onToolClick("import_sign")
+                        }
+                    }
+                }
+            )
+        }
         if (isCropping) {
             CropAspectRatioBar(
                 selectedRatio = selectedRatio,
@@ -539,14 +576,15 @@ private fun ReviewPager(
 
         ToolBar(
             onToolClick = { tool ->
-                if (isCropping && tool == "crop") {
-                    // Crop toggle is handled by onCropToggled exclusively; do nothing here
-                    // to avoid onCropToggled re-entering crop mode right after this exits.
+                if (tool == "sign") {
+                    showSignSheet = true
+                } else if (isCropping && tool == "crop") {
+                    // Crop toggle handled separately
                 } else if (isCropping) {
-                    // Clicked any other mode -> save crop & exit crop mode, then trigger tool
                     if (cropModified) {
                         onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
                     }
+
                     cropQuad = initialQuad
                     cropModified = false
                     isCropping = false
@@ -567,7 +605,9 @@ private fun ReviewPager(
                 } else {
                     // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
                     val restoredRatioName = onGetLastCropAspectRatio(currentPage)
-                    selectedRatio = restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() } ?: selectedRatio
+                    selectedRatio =
+                        restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
+                            ?: selectedRatio
                     cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
                     cropModified = false
                     isCropping = true
@@ -1222,7 +1262,7 @@ private fun SummaryBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Default.IosShare,
+                painter = painterResource(R.drawable.ic_share),
                 contentDescription = "Share",
                 tint = PrimaryBlue,
                 modifier = Modifier.size(26.dp),
