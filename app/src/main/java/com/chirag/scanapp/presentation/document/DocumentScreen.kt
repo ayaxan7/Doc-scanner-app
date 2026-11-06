@@ -3,6 +3,7 @@ package com.chirag.scanapp.presentation.document
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +74,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import com.chirag.scanapp.presentation.document.components.RotateControl
+import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
@@ -148,6 +152,8 @@ fun DocumentScreen(
             )
         },
         onRotatePage = viewModel::rotatePage,
+        onFlipPage = viewModel::flipPage,
+        onTransformPage = viewModel::transformPage,
         onAddPage = onAddPage,
         onDeletePage = viewModel::deletePage,
         onSave = viewModel::savePdf,
@@ -169,6 +175,8 @@ fun DocumentScreen(
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onFlipPage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onTransformPage: (Int, Float, Float, () -> Unit) -> Unit = { _, _, _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -184,6 +192,8 @@ fun DocumentScreen(
         onToolClick = onToolClick,
         onSaveCrop = onSaveCrop,
         onRotatePage = onRotatePage,
+        onFlipPage = onFlipPage,
+        onTransformPage = onTransformPage,
         onAddPage = onAddPage,
         onDeletePage = onDeletePage,
         onSave = onSave,
@@ -203,6 +213,8 @@ fun DocumentContent(
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onFlipPage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onTransformPage: (Int, Float, Float, () -> Unit) -> Unit = { _, _, _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -214,6 +226,8 @@ fun DocumentContent(
     onGetLastCropQuad: (Int) -> List<Offset>? = { null },
     onGetLastCropAspectRatio: (Int) -> String? = { null },
 ) {
+    var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -224,7 +238,14 @@ fun DocumentContent(
         ) {
             DocumentTopBar(
                 title = uiState.title,
-                onBack = onBack,
+                onBack = {
+                    val backAction = onPendingBackAction
+                    if (backAction != null) {
+                        backAction()
+                    } else {
+                        onBack()
+                    }
+                },
                 onSave = onSave,
                 onDownload = onDownload,
                 isExporting = isExporting,
@@ -241,9 +262,13 @@ fun DocumentContent(
 
                 else -> ReviewPager(
                     uiState = uiState,
+                    onBack = onBack,
+                    onRegisterBackAction = { onPendingBackAction = it },
                     onToolClick = onToolClick,
                     onSaveCrop = onSaveCrop,
                     onRotatePage = onRotatePage,
+                    onFlipPage = onFlipPage,
+                    onTransformPage = onTransformPage,
                     onAddPage = onAddPage,
                     onDeletePage = onDeletePage,
                     onSave = onSave,
@@ -393,9 +418,13 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
 @Composable
 private fun ReviewPager(
     uiState: DocumentUiState,
+    onBack: () -> Unit,
+    onRegisterBackAction: ((() -> Unit)?) -> Unit = {},
     onToolClick: (String) -> Unit,
     onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onFlipPage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onTransformPage: (Int, Float, Float, () -> Unit) -> Unit = { _, _, _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit,
@@ -413,6 +442,10 @@ private fun ReviewPager(
     var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
     var previousPage by remember { mutableIntStateOf(pagerState.currentPage) }
     var isCropping by remember { mutableStateOf(false) }
+    var isRotating by remember { mutableStateOf(false) }
+    var activeRotateControl by remember { mutableStateOf<RotateControl?>(RotateControl.ANGLE) }
+    var rotateAngle by remember { mutableStateOf(0f) }
+    var rotateZoom by remember { mutableStateOf(1f) }
     var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
     var cropQuad by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var cropModified by remember { mutableStateOf(false) }
@@ -429,11 +462,38 @@ private fun ReviewPager(
     val signSheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
+
+    val performBackWithSave: () -> Unit = {
+        if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+            rotateAngle = 0f
+            rotateZoom = 1f
+        }
+        if (isCropping && cropModified) {
+            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+        }
+        onBack()
+    }
+
+    LaunchedEffect(isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage) {
+        onRegisterBackAction(performBackWithSave)
+    }
+
+    // Handle system back navigation while rotate/crop is modified or active
+    BackHandler {
+        performBackWithSave()
+    }
     LaunchedEffect(pagerState.currentPage) {
         val newPage = pagerState.currentPage
-        // Auto-save modified crop on page switch while cropping (option A).
+        // Auto-save modified crop on page switch while cropping.
         if (isCropping && cropModified) {
             onSaveCrop(previousPage, cropQuad, selectedRatio.name) { }
+        }
+        // Auto-save modified rotation/zoom on page switch while rotating.
+        if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+            onTransformPage(previousPage, rotateAngle, rotateZoom) { }
+            rotateAngle = 0f
+            rotateZoom = 1f
         }
         currentPage = newPage
         previousPage = newPage
@@ -455,7 +515,15 @@ private fun ReviewPager(
         Spacer(modifier = Modifier.height(12.dp))
         SegmentedTabs(
             selectedIndex = selectedTab,
-            onSelect = { selectedTab = it },
+            onSelect = {
+                if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+                    onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                    rotateAngle = 0f
+                    rotateZoom = 1f
+                }
+                if (isRotating) isRotating = false
+                selectedTab = it
+            },
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -480,13 +548,15 @@ private fun ReviewPager(
                         false; cropQuad = initialQuad; cropModified = false
                     },
                     onDeletePage = { deletingPage = it },
+                    rotationAngle = if (index == currentPage) rotateAngle else 0f,
+                    zoomScale = if (index == currentPage) rotateZoom else 1f,
                 )
             }
 
             1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
         }
 
-        if (selectedTab == 0 && !isCropping) {
+        if (selectedTab == 0 && !isCropping && !isRotating) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -529,6 +599,23 @@ private fun ReviewPager(
                     }
                 }
             )
+        }
+        if (isRotating) {
+            RotateEditBar(
+                activeControl = activeRotateControl,
+                onSelectControl = { activeRotateControl = it },
+                angle = rotateAngle,
+                onAngleChange = { rotateAngle = it },
+                zoom = rotateZoom,
+                onZoomChange = { rotateZoom = it },
+                onFlip = {
+                    onFlipPage(currentPage) { }
+                },
+                onRotate90 = {
+                    onRotatePage(currentPage) { }
+                },
+            )
+            Spacer(modifier = Modifier.height(10.dp))
         }
         if (isCropping) {
             CropAspectRatioBar(
@@ -580,21 +667,39 @@ private fun ReviewPager(
                     showSignSheet = true
                 } else if (isCropping && tool == "crop") {
                     // Crop toggle handled separately
-                } else if (isCropping) {
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                    }
-
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
-                    onToolClick(tool)
+                } else if (isRotating && tool == "rotate") {
+                    // Rotate toggle handled separately
                 } else {
+                    if (isCropping) {
+                        if (cropModified) {
+                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                        }
+                        cropQuad = initialQuad
+                        cropModified = false
+                        isCropping = false
+                    }
+                    if (isRotating) {
+                        if (rotateAngle != 0f || rotateZoom != 1f) {
+                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                            rotateAngle = 0f
+                            rotateZoom = 1f
+                        }
+                        isRotating = false
+                    }
                     onToolClick(tool)
                 }
             },
             isCropping = isCropping,
+            isRotating = isRotating,
             onCropToggled = {
+                if (isRotating) {
+                    if (rotateAngle != 0f || rotateZoom != 1f) {
+                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                        rotateAngle = 0f
+                        rotateZoom = 1f
+                    }
+                    isRotating = false
+                }
                 if (isCropping) {
                     if (cropModified) {
                         onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -613,25 +718,24 @@ private fun ReviewPager(
                     isCropping = true
                 }
             },
-            onRotatePage = {
+            onRotateToggled = {
                 if (isCropping) {
-                    // Apply current crop if modified, so lastCropQuads has an entry for this page,
-                    // then rotate with option B logic (rotate original + transform quad). Stay in crop mode.
-                    coroutineScope.launch {
-                        if (cropModified) {
-                            onSaveCrop(currentPage, cropQuad, selectedRatio.name, {
-                                onRotatePage(currentPage) {
-                                    cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
-                                }
-                            })
-                        } else {
-                            onRotatePage(currentPage) {
-                                cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
-                            }
-                        }
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
                     }
+                    cropQuad = initialQuad
+                    cropModified = false
+                    isCropping = false
+                }
+                if (isRotating) {
+                    if (rotateAngle != 0f || rotateZoom != 1f) {
+                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                        rotateAngle = 0f
+                        rotateZoom = 1f
+                    }
+                    isRotating = false
                 } else {
-                    onRotatePage(currentPage) { }
+                    isRotating = true
                 }
             },
             onAddPage = {
@@ -642,6 +746,14 @@ private fun ReviewPager(
                     cropQuad = initialQuad
                     cropModified = false
                     isCropping = false
+                }
+                if (isRotating) {
+                    if (rotateAngle != 0f || rotateZoom != 1f) {
+                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                        rotateAngle = 0f
+                        rotateZoom = 1f
+                    }
+                    isRotating = false
                 }
                 onAddPage()
             },
@@ -759,6 +871,8 @@ private fun EditPage(
     onNodesChanged: (List<Offset>) -> Unit,
     onSaveCrop: (List<Offset>) -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
+    rotationAngle: Float = 0f,
+    zoomScale: Float = 1f,
 ) {
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -788,7 +902,12 @@ private fun EditPage(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(imagePadding),
+                    .padding(imagePadding)
+                    .graphicsLayer {
+                        rotationZ = rotationAngle
+                        scaleX = zoomScale
+                        scaleY = zoomScale
+                    },
             )
 
             if (isCropping && imageRect != Rect.Zero) {
@@ -799,7 +918,7 @@ private fun EditPage(
                 )
             }
 
-            if (!isCropping) {
+            if (!isCropping && rotationAngle == 0f && zoomScale == 1f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -935,8 +1054,9 @@ data class Tool(
 private fun ToolBar(
     onToolClick: (String) -> Unit,
     isCropping: Boolean = false,
+    isRotating: Boolean = false,
     onCropToggled: () -> Unit = {},
-    onRotatePage: () -> Unit = {},
+    onRotateToggled: () -> Unit = {},
     onAddPage: () -> Unit = {},
     cropQuad: List<Offset> = emptyList(),
 ) {
@@ -965,7 +1085,7 @@ private fun ToolBar(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
                         if (isRotate) {
-                            onRotatePage()
+                            onRotateToggled()
                         } else {
                             onToolClick(id)
                             if (isCrop) {
@@ -988,7 +1108,7 @@ private fun ToolBar(
                     text = label,
                     color = Color.White,
                     fontSize = 11.sp,
-                    fontWeight = if (isCrop && isCropping) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if ((isCrop && isCropping) || (isRotate && isRotating)) FontWeight.Bold else FontWeight.Normal,
                 )
             }
         }
@@ -1173,11 +1293,13 @@ private fun KeyPointsGradientCard(keyPoints: List<String>) {
 
 @Composable
 private fun SummaryHashtagRow(hashtags: List<String>) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(hashtags) { rawTag ->
+        hashtags.forEach { rawTag ->
             val tagText = if (rawTag.startsWith("#")) rawTag else "#$rawTag"
             Box(
                 modifier = Modifier

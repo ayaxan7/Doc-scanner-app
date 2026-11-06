@@ -61,6 +61,42 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         rotated.recycle()
     }
 
+    override fun flipHorizontal(sourcePath: String, outputPath: String) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+        // scaleX = -1 mirrors horizontally around the vertical centre axis
+        val matrix = Matrix().apply { postScale(-1f, 1f, bitmap.width / 2f, bitmap.height / 2f) }
+        val flipped = Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+        )
+        if (flipped !== bitmap) bitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            flipped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        flipped.recycle()
+    }
+
+    override fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+        val matrix = Matrix().apply {
+            postScale(zoomScale, zoomScale, bitmap.width / 2f, bitmap.height / 2f)
+            postRotate(degrees, bitmap.width / 2f, bitmap.height / 2f)
+        }
+        val transformed = Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+        )
+        if (transformed !== bitmap) bitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            transformed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        transformed.recycle()
+    }
+
     private fun decodeSampledBitmap(path: String, maxDimension: Int = MAX_DIMENSION): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null

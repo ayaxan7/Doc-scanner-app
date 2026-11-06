@@ -25,4 +25,10 @@ interface PageImageProcessor {
 
     /** Rotates the image at [sourcePath] by [degrees] (clockwise) and writes to [outputPath]. */
     fun rotate(sourcePath: String, degrees: Int, outputPath: String)
+
+    /** Flips the image at [sourcePath] horizontally (mirror) and writes to [outputPath]. */
+    fun flipHorizontal(sourcePath: String, outputPath: String)
+
+    /** Transforms the image at [sourcePath] by [degrees] rotation and [zoomScale] factor, writing to [outputPath]. */
+    fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String)
 }

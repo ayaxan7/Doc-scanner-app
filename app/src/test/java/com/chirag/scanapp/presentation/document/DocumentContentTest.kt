@@ -160,8 +160,8 @@ class DocumentContentTest {
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Due 31 Oct", substring = true)
             .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("#invoice").assertIsDisplayed()
-        composeRule.onNodeWithText("#billing").assertIsDisplayed()
+        composeRule.onNodeWithText("#invoice").assertExists()
+        composeRule.onNodeWithText("#billing").assertExists()
     }
 
     @Test

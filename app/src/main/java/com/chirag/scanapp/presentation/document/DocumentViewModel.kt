@@ -12,6 +12,8 @@ import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
+import com.chirag.scanapp.domain.usecase.FlipPageUseCase
+import com.chirag.scanapp.domain.usecase.TransformPageUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
@@ -42,6 +44,8 @@ class DocumentViewModel @Inject constructor(
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
     private val processCapture: ProcessCaptureUseCase? = null,
     private val rotatePage: RotatePageUseCase? = null,
+    private val flipPageUseCase: FlipPageUseCase? = null,
+    private val transformPageUseCase: TransformPageUseCase? = null,
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
@@ -281,6 +285,53 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             val output = File(path).parentFile?.resolve("rotated-${System.currentTimeMillis()}.jpg") ?: return@launch
             when (val result = rotatePage?.invoke(path, 90, output.absolutePath)) {
+                is AppResult.Success -> {
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    onDone()
+                }
+                else -> {}
+            }
+        }
+    }
+
+    /** Flips the page at [pageIndex] horizontally (mirror) and replaces its path in the document. */
+    fun flipPage(pageIndex: Int, onDone: (() -> Unit) = {}) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+
+        val path = paths[pageIndex]
+        viewModelScope.launch {
+            val output = File(path).parentFile?.resolve("flipped-${System.currentTimeMillis()}.jpg") ?: return@launch
+            when (val result = flipPageUseCase?.invoke(path, output.absolutePath)) {
+                is AppResult.Success -> {
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    onDone()
+                }
+                else -> {}
+            }
+        }
+    }
+
+    /** Transforms the page at [pageIndex] with [degrees] and [zoomScale] and replaces its path in the document. */
+    fun transformPage(pageIndex: Int, degrees: Float, zoomScale: Float, onDone: (() -> Unit) = {}) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+        if (degrees == 0f && zoomScale == 1f) return
+
+        val path = paths[pageIndex]
+        viewModelScope.launch {
+            val output = File(path).parentFile?.resolve("transformed-${System.currentTimeMillis()}.jpg") ?: return@launch
+            when (val result = transformPageUseCase?.invoke(path, degrees, zoomScale, output.absolutePath)) {
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value

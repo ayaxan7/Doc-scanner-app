@@ -25,3 +25,6 @@ val TagYellowBg = Color(0xFFFEF9C3)
 val TagYellowText = Color(0xFF854D0E)
 val AccentTeal = Color(0xFF55EACE)
 val NavInactive = Color(0xFF78AAF5)
+
+/** Colour for currently-inactive/unselected UI elements (icons in bottom-sheets, etc.). */
+val InactiveGray = Color(0xFF575757)

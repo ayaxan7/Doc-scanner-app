@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chirag.scanapp.R
+import com.chirag.scanapp.presentation.theme.InactiveGray
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -169,7 +170,7 @@ private fun SignOptionItem(
         Icon(
             painter = painterResource( icon),
             contentDescription = title,
-            tint = if (selected) blue else Color(0xFF575757),
+            tint = if (selected) blue else InactiveGray,
             modifier = Modifier.size(21.dp)
         )
 

@@ -191,6 +191,22 @@ class FakePageImageProcessor : PageImageProcessor {
         failRotate?.let { throw it }
         rotatedPaths += outputPath
     }
+
+    var failFlip: Throwable? = null
+    val flippedPaths = mutableListOf<String>()
+
+    override fun flipHorizontal(sourcePath: String, outputPath: String) {
+        failFlip?.let { throw it }
+        flippedPaths += outputPath
+    }
+
+    var failTransform: Throwable? = null
+    val transformedPaths = mutableListOf<String>()
+
+    override fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String) {
+        failTransform?.let { throw it }
+        transformedPaths += outputPath
+    }
 }
 
 /** Throwing an [AppError] keeps failure mapping deterministic in tests. */
