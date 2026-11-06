@@ -11,6 +11,8 @@ data class DocumentUiState(
     val keyPoints: List<String> = emptyList(),
     val hashtags: List<String> = emptyList(),
     val isExporting: Boolean = false,
+    /** Original image path per page index, used when re-entering crop mode. Session-only (not persisted). */
+    val originalPagePaths: Map<Int, String> = emptyMap(),
     /** Set when analysis failed and the user can still inspect the pages. */
     val analysisError: UiText? = null,
 ) {

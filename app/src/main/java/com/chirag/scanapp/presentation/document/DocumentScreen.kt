@@ -137,7 +137,7 @@ fun DocumentScreen(
         onBack = onBack,
         onRetry = viewModel::retry,
         onToolClick = viewModel::onToolClick,
-        onSaveCrop = viewModel::cropPage,
+        onSaveCrop = { pageIndex, quad, ratioName, onDone -> viewModel.cropPage(pageIndex, quad, ratioName, onDone) },
         onRotatePage = viewModel::rotatePage,
         onAddPage = onAddPage,
         onDeletePage = viewModel::deletePage,
@@ -146,6 +146,9 @@ fun DocumentScreen(
         onShare = viewModel::share,
         snackbarHostState = snackbarHostState,
         isExporting = uiState.isExporting,
+        originalPagePaths = uiState.originalPagePaths,
+        onGetLastCropQuad = viewModel::getLastCropQuad,
+        onGetLastCropAspectRatio = viewModel::getLastCropAspectRatio,
     )
 }
 
@@ -155,8 +158,8 @@ fun DocumentScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
-    onRotatePage: (Int) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -179,6 +182,7 @@ fun DocumentScreen(
         onShare = onShare,
         snackbarHostState = snackbarHostState,
         isExporting = isExporting,
+        originalPagePaths = uiState.originalPagePaths,
     )
 }
 
@@ -188,8 +192,8 @@ fun DocumentContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
-    onRotatePage: (Int) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit = {},
@@ -197,6 +201,9 @@ fun DocumentContent(
     onShare: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isExporting: Boolean = false,
+    originalPagePaths: Map<Int, String> = emptyMap(),
+    onGetLastCropQuad: (Int) -> List<Offset>? = { null },
+    onGetLastCropAspectRatio: (Int) -> String? = { null },
 ) {
     Box(
         modifier = Modifier.fillMaxSize()
@@ -233,6 +240,9 @@ fun DocumentContent(
                     onSave = onSave,
                     onDownload = onDownload,
                     onShare = onShare,
+                    originalPagePaths = originalPagePaths,
+                    onGetLastCropQuad = onGetLastCropQuad,
+                    onGetLastCropAspectRatio = onGetLastCropAspectRatio,
                 )
             }
         }
@@ -374,13 +384,16 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
 private fun ReviewPager(
     uiState: DocumentUiState,
     onToolClick: (String) -> Unit,
-    onSaveCrop: (Int, List<Offset>) -> Unit = { _, _ -> },
-    onRotatePage: (Int) -> Unit = {},
+    onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
     onAddPage: () -> Unit = {},
     onDeletePage: (Int) -> Unit = {},
     onSave: () -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit,
+    originalPagePaths: Map<Int, String> = emptyMap(),
+    onGetLastCropQuad: (Int) -> List<Offset>? = { null },
+    onGetLastCropAspectRatio: (Int) -> String? = { null },
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -388,6 +401,7 @@ private fun ReviewPager(
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { totalPages })
     var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
+    var previousPage by remember { mutableIntStateOf(pagerState.currentPage) }
     var isCropping by remember { mutableStateOf(false) }
     var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
     var cropQuad by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -403,9 +417,23 @@ private fun ReviewPager(
     }
 
     LaunchedEffect(pagerState.currentPage) {
-        currentPage = pagerState.currentPage
-        cropQuad = initialQuad
-        cropModified = false
+        val newPage = pagerState.currentPage
+        // Auto-save modified crop on page switch while cropping (option A).
+        if (isCropping && cropModified) {
+            onSaveCrop(previousPage, cropQuad, selectedRatio.name) { }
+        }
+        currentPage = newPage
+        previousPage = newPage
+        if (isCropping) {
+            // Restore last crop quad and aspect ratio for the new page (or defaults).
+            cropQuad = onGetLastCropQuad(newPage) ?: initialQuad
+            val restoredRatioName = onGetLastCropAspectRatio(newPage)
+            selectedRatio = restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() } ?: selectedRatio
+            cropModified = false
+        } else {
+            cropQuad = initialQuad
+            cropModified = false
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -421,13 +449,18 @@ private fun ReviewPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
             ) { index ->
+                val displayPath = if (isCropping && index == currentPage) {
+                    originalPagePaths[index] ?: pagePaths[index]
+                } else {
+                    pagePaths[index]
+                }
                 EditPage(
-                    pagePath = pagePaths[index],
+                    pagePath = displayPath,
                     pageIndex = index,
-                    isCropping = isCropping,
+                    isCropping = isCropping && index == currentPage,
                     cropQuad = cropQuad,
                     onNodesChanged = { cropQuad = it; cropModified = true },
-                    onSaveCrop = { onSaveCrop(currentPage, it); isCropping = false; cropQuad = initialQuad; cropModified = false },
+                    onSaveCrop = { onSaveCrop(currentPage, it, selectedRatio.name) { }; isCropping = false; cropQuad = initialQuad; cropModified = false },
                     onDeletePage = { deletingPage = it },
                 )
             }
@@ -507,17 +540,12 @@ private fun ReviewPager(
         ToolBar(
             onToolClick = { tool ->
                 if (isCropping && tool == "crop") {
-                    // Clicked crop again -> toggle off. Only save if user actually modified the quad.
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad)
-                    }
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
+                    // Crop toggle is handled by onCropToggled exclusively; do nothing here
+                    // to avoid onCropToggled re-entering crop mode right after this exits.
                 } else if (isCropping) {
                     // Clicked any other mode -> save crop & exit crop mode, then trigger tool
                     if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad)
+                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
                     }
                     cropQuad = initialQuad
                     cropModified = false
@@ -531,32 +559,45 @@ private fun ReviewPager(
             onCropToggled = {
                 if (isCropping) {
                     if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad)
+                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
                     }
                     cropQuad = initialQuad
                     cropModified = false
                     isCropping = false
                 } else {
-                    cropQuad = initialQuad
+                    // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
+                    val restoredRatioName = onGetLastCropAspectRatio(currentPage)
+                    selectedRatio = restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() } ?: selectedRatio
+                    cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
                     cropModified = false
                     isCropping = true
                 }
             },
             onRotatePage = {
                 if (isCropping) {
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad)
+                    // Apply current crop if modified, so lastCropQuads has an entry for this page,
+                    // then rotate with option B logic (rotate original + transform quad). Stay in crop mode.
+                    coroutineScope.launch {
+                        if (cropModified) {
+                            onSaveCrop(currentPage, cropQuad, selectedRatio.name, {
+                                onRotatePage(currentPage) {
+                                    cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
+                                }
+                            })
+                        } else {
+                            onRotatePage(currentPage) {
+                                cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
+                            }
+                        }
                     }
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
+                } else {
+                    onRotatePage(currentPage) { }
                 }
-                onRotatePage(currentPage)
             },
             onAddPage = {
                 if (isCropping) {
                     if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad)
+                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
                     }
                     cropQuad = initialQuad
                     cropModified = false

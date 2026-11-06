@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import androidx.compose.ui.geometry.Offset
 
 @HiltViewModel
 class DocumentViewModel @Inject constructor(
@@ -64,6 +65,20 @@ class DocumentViewModel @Inject constructor(
     val events: Flow<DocumentEvent> = _events.receiveAsFlow()
 
     private var document: DocumentDetail? = null
+
+    /** Crop session state — in-memory only, not persisted to Room. */
+    private val originalPagePaths = mutableMapOf<Int, String>()
+    private val lastCropQuads = mutableMapOf<Int, List<Offset>>()
+    private val lastCropAspectRatios = mutableMapOf<Int, String>()
+
+    /** Returns the last crop quad for [pageIndex] relative to its original image (null if never cropped). */
+    fun getLastCropQuad(pageIndex: Int): List<Offset>? = lastCropQuads[pageIndex]
+
+    /** Returns the last crop aspect ratio name for [pageIndex] (null if never cropped). */
+    fun getLastCropAspectRatio(pageIndex: Int): String? = lastCropAspectRatios[pageIndex]
+
+    /** Returns the per-page original image paths (session-only). */
+    fun getOriginalPagePaths(): Map<Int, String> = originalPagePaths.toMap()
 
     init {
         loadAndAnalyse()
@@ -187,22 +202,31 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
-    fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, onDone: (String) -> Unit = {}) {
+    fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, aspectRatioName: String? = null, onDone: () -> Unit = {}) {
         val loaded = document ?: return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
-        val path = paths[pageIndex]
+        val basePath = originalPagePaths[pageIndex] ?: paths[pageIndex]
+        val quadCopy = quad.toList()
         viewModelScope.launch {
-            val output = File(path).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return@launch
-            val q = Quad.fromList(quad.map { Quad.Point(it.x, it.y) })
-            when (val result = processCapture?.invoke(path, q, output.absolutePath)) {
+            val output = File(basePath).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return@launch
+            val q = Quad.fromList(quadCopy.map { Quad.Point(it.x, it.y) })
+            when (val result = processCapture?.invoke(basePath, q, output.absolutePath)) {
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
+                    originalPagePaths[pageIndex] = basePath
+                    lastCropQuads[pageIndex] = quadCopy
+                    aspectRatioName?.let { lastCropAspectRatios[pageIndex] = it }
                     document = loaded.copy(pagePaths = updated)
-                    _uiState.update { it.copy(pagePaths = updated) }
+                    _uiState.update {
+                        it.copy(
+                            pagePaths = updated,
+                            originalPagePaths = originalPagePaths.toMap(),
+                        )
+                    }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
-                    onDone(result.value)
+                    onDone()
                 }
                 else -> {}
             }
@@ -210,10 +234,49 @@ class DocumentViewModel @Inject constructor(
     }
 
     /** Rotates the page at [pageIndex] 90° clockwise and replaces its path in the document. */
-    fun rotatePage(pageIndex: Int) {
+    fun rotatePage(pageIndex: Int, onDone: (() -> Unit) = {}) {
         val loaded = document ?: return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
+
+        // If page has been cropped (has stored original + quad), rotate the original image,
+        // transform the stored quad by 90° clockwise, then re-warp to produce a new cropped preview.
+        if (originalPagePaths.containsKey(pageIndex) && lastCropQuads.containsKey(pageIndex)) {
+            val orig = originalPagePaths[pageIndex]!!
+            val quad = lastCropQuads[pageIndex]!!
+            val origDir = File(orig).parentFile
+            val newOrig = origDir?.resolve("rotated-original-${System.currentTimeMillis()}.jpg") ?: return
+            val newCropped = origDir?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return
+            viewModelScope.launch {
+                when (val rotResult = rotatePage?.invoke(orig, 90, newOrig.absolutePath)) {
+                    is AppResult.Success -> {
+                        val rotatedQuad = quad.map { Offset(1f - it.y, it.x) }
+                        val q = Quad.fromList(rotatedQuad.map { Quad.Point(it.x, it.y) })
+                        when (val warpResult = processCapture?.invoke(newOrig.absolutePath, q, newCropped.absolutePath)) {
+                            is AppResult.Success -> {
+                                val updatedPaths = paths.toMutableList()
+                                updatedPaths[pageIndex] = warpResult.value
+                                originalPagePaths[pageIndex] = newOrig.absolutePath
+                                lastCropQuads[pageIndex] = rotatedQuad
+                                document = loaded.copy(pagePaths = updatedPaths)
+                                _uiState.update {
+                                    it.copy(
+                                        pagePaths = updatedPaths,
+                                        originalPagePaths = originalPagePaths.toMap(),
+                                    )
+                                }
+                                documentRepository?.updateDocument(currentDocumentId, loaded.title, updatedPaths.size, updatedPaths)
+                                onDone()
+                            }
+                            else -> {}
+                        }
+                    }
+                    else -> {}
+                }
+            }
+            return
+        }
+
         val path = paths[pageIndex]
         viewModelScope.launch {
             val output = File(path).parentFile?.resolve("rotated-${System.currentTimeMillis()}.jpg") ?: return@launch
@@ -224,6 +287,7 @@ class DocumentViewModel @Inject constructor(
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    onDone()
                 }
                 else -> {}
             }
@@ -251,6 +315,30 @@ class DocumentViewModel @Inject constructor(
         updated.removeAt(index)
         document = loaded.copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
+
+        // Remap crop session state: remove deleted index, shift keys > index down by 1.
+        val newOriginals = mutableMapOf<Int, String>()
+        val newQuads = mutableMapOf<Int, List<Offset>>()
+        val newRatios = mutableMapOf<Int, String>()
+        originalPagePaths.entries.forEach { (key, value) ->
+            val newKey = if (key == index) null else if (key > index) key - 1 else key
+            if (newKey != null) newOriginals[newKey] = value
+        }
+        lastCropQuads.entries.forEach { (key, value) ->
+            val newKey = if (key == index) null else if (key > index) key - 1 else key
+            if (newKey != null) newQuads[newKey] = value
+        }
+        lastCropAspectRatios.entries.forEach { (key, value) ->
+            val newKey = if (key == index) null else if (key > index) key - 1 else key
+            if (newKey != null) newRatios[newKey] = value
+        }
+        originalPagePaths.clear()
+        originalPagePaths.putAll(newOriginals)
+        lastCropQuads.clear()
+        lastCropQuads.putAll(newQuads)
+        lastCropAspectRatios.clear()
+        lastCropAspectRatios.putAll(newRatios)
+
         viewModelScope.launch {
             documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
         }
