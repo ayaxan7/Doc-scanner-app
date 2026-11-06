@@ -7,12 +7,12 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,37 +21,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,28 +56,23 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
-import com.chirag.scanapp.presentation.scanner.components.CropOverlay
-import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
-import kotlin.math.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
+import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.ScanAppTheme
 import com.chirag.scanapp.presentation.theme.TextGray
@@ -121,13 +107,18 @@ fun DocumentScreen(
                     is DocumentEvent.Saved -> {
                         snackbarHostState.showSnackbar("Saved to app storage: ${event.fileName}")
                     }
+
                     is DocumentEvent.Downloaded -> {
                         snackbarHostState.showSnackbar("Downloaded to phone storage: ${event.fileName}")
                     }
+
                     is DocumentEvent.Failed -> {
-                        snackbarHostState.showSnackbar(event.message.literalOrNull() ?: "Something went wrong")
+                        snackbarHostState.showSnackbar(
+                            event.message.literalOrNull() ?: "Something went wrong"
+                        )
                         Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
                     }
+
                     is DocumentEvent.ShareReady -> {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/pdf"
@@ -400,6 +391,7 @@ private fun ReviewPager(
     var isCropping by remember { mutableStateOf(false) }
     var selectedRatio by remember { mutableStateOf(CropAspectRatio.FREE) }
     var cropQuad by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var cropModified by remember { mutableStateOf(false) }
     var deletingPage by remember { mutableStateOf<Int?>(null) }
     val initialQuad = remember {
         listOf(
@@ -413,6 +405,7 @@ private fun ReviewPager(
     LaunchedEffect(pagerState.currentPage) {
         currentPage = pagerState.currentPage
         cropQuad = initialQuad
+        cropModified = false
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -433,11 +426,12 @@ private fun ReviewPager(
                     pageIndex = index,
                     isCropping = isCropping,
                     cropQuad = cropQuad,
-                    onNodesChanged = { cropQuad = it },
-                    onSaveCrop = { onSaveCrop(currentPage, it); isCropping = false },
+                    onNodesChanged = { cropQuad = it; cropModified = true },
+                    onSaveCrop = { onSaveCrop(currentPage, it); isCropping = false; cropQuad = initialQuad; cropModified = false },
                     onDeletePage = { deletingPage = it },
                 )
             }
+
             1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
         }
 
@@ -471,6 +465,7 @@ private fun ReviewPager(
                 selectedRatio = selectedRatio,
                 onRatioSelected = { ratio ->
                     selectedRatio = ratio
+                    cropModified = true
                     cropQuad = when (ratio) {
                         CropAspectRatio.AUTO_DETECT -> initialQuad
                         CropAspectRatio.FREE -> listOf(
@@ -479,6 +474,7 @@ private fun ReviewPager(
                             Offset(0.98f, 0.98f),
                             Offset(0.02f, 0.98f)
                         )
+
                         CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
                         CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
                         CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
@@ -511,12 +507,20 @@ private fun ReviewPager(
         ToolBar(
             onToolClick = { tool ->
                 if (isCropping && tool == "crop") {
-                    // Clicked crop again -> toggle off
-                    onSaveCrop(currentPage, cropQuad)
+                    // Clicked crop again -> toggle off. Only save if user actually modified the quad.
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad)
+                    }
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = false
                 } else if (isCropping) {
                     // Clicked any other mode -> save crop & exit crop mode, then trigger tool
-                    onSaveCrop(currentPage, cropQuad)
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad)
+                    }
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = false
                     onToolClick(tool)
                 } else {
@@ -526,22 +530,36 @@ private fun ReviewPager(
             isCropping = isCropping,
             onCropToggled = {
                 if (isCropping) {
-                    onSaveCrop(currentPage, cropQuad)
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad)
+                    }
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = false
                 } else {
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = true
                 }
             },
             onRotatePage = {
                 if (isCropping) {
-                    onSaveCrop(currentPage, cropQuad)
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad)
+                    }
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = false
                 }
                 onRotatePage(currentPage)
             },
             onAddPage = {
                 if (isCropping) {
-                    onSaveCrop(currentPage, cropQuad)
+                    if (cropModified) {
+                        onSaveCrop(currentPage, cropQuad)
+                    }
+                    cropQuad = initialQuad
+                    cropModified = false
                     isCropping = false
                 }
                 onAddPage()
@@ -642,13 +660,13 @@ private fun SegmentedTabs(
     }
 }
 
-enum class CropAspectRatio(val label: String, val ratio: Float?) {
-    AUTO_DETECT("Auto Detect", null),
-    FREE("Free", null),
-    RATIO_1_1("1 : 1", 1f / 1f),
-    RATIO_4_5("4 : 5", 4f / 5f),
-    RATIO_9_16("9 : 16", 9f / 16f),
-    RATIO_4_3("4 : 3", 4f / 3f);
+enum class CropAspectRatio(val label: String) {
+    AUTO_DETECT("Auto"),
+    FREE("Free"),
+    RATIO_1_1("1 : 1"),
+    RATIO_4_5("4 : 5"),
+    RATIO_9_16("9 : 16"),
+    RATIO_4_3("4 : 3");
 }
 
 @Composable
@@ -663,14 +681,16 @@ private fun EditPage(
 ) {
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val imageRect = remember(measuredContainerSize) {
+    val imagePadding = if (isCropping) 32.dp else 12.dp
+    val padPx = with(LocalDensity.current) { imagePadding.toPx() }
+
+    val imageRect = remember(measuredContainerSize, isCropping) {
         val w = measuredContainerSize.width.toFloat()
         val h = measuredContainerSize.height.toFloat()
         if (w <= 0f || h <= 0f) {
             Rect.Zero
         } else {
-            val pad = 12.dp.value
-            Rect(left = pad, top = pad, right = w - pad, bottom = h - pad)
+            Rect(left = padPx, top = padPx, right = w - padPx, bottom = h - padPx)
         }
     }
 
@@ -684,8 +704,10 @@ private fun EditPage(
             AsyncImage(
                 model = File(pagePath),
                 contentDescription = "Scanned page $pageIndex",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(12.dp),
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(imagePadding),
             )
 
             if (isCropping && imageRect != Rect.Zero) {
@@ -696,22 +718,24 @@ private fun EditPage(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable { onDeletePage(pageIndex) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete_page),
-                    contentDescription = "Delete page",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
+            if (!isCropping) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clickable { onDeletePage(pageIndex) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete_page),
+                        contentDescription = "Delete page",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -774,10 +798,11 @@ private fun CropAspectRatioBar(
                             Icon(
                                 painter = painterResource(R.drawable.ic_crop_auto_detect),
                                 contentDescription = option.label,
-                                tint = if (isSelected) Color.White else Color.Transparent,
+                                tint = if (isSelected) Color.White else Color.Unspecified,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+
                         CropAspectRatio.FREE -> {
                             Icon(
                                 painter = painterResource(R.drawable.ic_crop),
@@ -786,6 +811,7 @@ private fun CropAspectRatioBar(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+
                         else -> {
                             // Aspect ratio preview box icon
                             val (boxW, boxH) = when (option) {
@@ -809,7 +835,9 @@ private fun CropAspectRatioBar(
                     text = option.label,
                     color = Color(0xFF1E293B),
                     fontSize = 11.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    lineHeight = 11.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -868,30 +896,12 @@ private fun ToolBar(
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                if (isCrop) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(PrimaryBlue)
-                            .padding(2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(icon),
-                            contentDescription = label,
-                            tint = Color.Unspecified,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                } else {
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription = label,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = label,
@@ -1003,7 +1013,7 @@ private fun DocumentSummaryGradientCard(summary: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painter = painterResource(R.drawable.ic_ai),
-                contentDescription ="Doc Summary",
+                contentDescription = "Doc Summary",
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )

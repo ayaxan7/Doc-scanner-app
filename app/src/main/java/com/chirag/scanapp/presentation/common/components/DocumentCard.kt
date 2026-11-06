@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,13 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
-import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.theme.TextDark
 import com.chirag.scanapp.presentation.theme.TextGray
@@ -45,7 +43,9 @@ fun DocumentCard(
     onClick: () -> Unit = {},
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
@@ -91,10 +91,14 @@ fun DocumentCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(3.dp))
+//                Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
-                    text = "${document.date} • ${document.size}", fontSize = 12.sp, color = TextGray
+                    text = "${document.date} • ${document.size}",
+                    fontSize = 12.sp,
+                    color = TextGray,
+                    lineHeight = 12.sp,
+                    maxLines = 1
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
