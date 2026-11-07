@@ -120,7 +120,9 @@ fun RotateEditBar(
                     value = angle,
                     valueRange = -180f..180f,
                     onValueChange = onAngleChange,
-                    formatLabel = { "${it.roundToInt()}" },
+                    formatLabel = { "${it.roundToInt()}°" },
+                    startLabel = "-180°",
+                    endLabel = "+180°",
                 )
             }
 
@@ -130,12 +132,13 @@ fun RotateEditBar(
                     valueRange = 0.5f..3f,
                     onValueChange = onZoomChange,
                     formatLabel = { "%.2fx".format(it) },
+                    startLabel = "0.5x",
+                    endLabel = "3.0x",
                 )
             }
 
             null -> {
-                // If neither Angle nor Zoom is selected, keep default angle slider visible as in screenshot, or collapse
-                // Screenshot shows Angle active with blue icon and slider underneath with -80.
+                // If neither Angle nor Zoom is selected, collapse slider
             }
         }
     }
@@ -184,55 +187,79 @@ private fun SliderWithThumbLabel(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     formatLabel: (Float) -> String,
+    startLabel: String? = null,
+    endLabel: String? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = PrimaryBlue,
-                activeTrackColor = PrimaryBlue,
-                inactiveTrackColor = PrimaryBlue,
-            ),
-            thumb = {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .padding(start = 2.dp, end = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                    ) {
-                        SliderDefaults.Thumb(
-                            interactionSource = remember { MutableInteractionSource() },
-                            colors = SliderDefaults.colors(thumbColor = PrimaryBlue),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            },
-            track = { sliderState ->
-                SliderDefaults.Track(
-                    sliderState = sliderState,
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = PrimaryBlue,
-                        inactiveTrackColor = PrimaryBlue,
-                    ),
-                    modifier = Modifier.height(3.dp),
-                )
-            },
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp),
-        )
-//        Spacer(modifier = Modifier.height(2.dp))
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (startLabel != null) {
+                Text(
+                    text = startLabel,
+                    fontSize = 11.sp,
+                    color = InactiveGray,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+            Slider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                colors = SliderDefaults.colors(
+                    thumbColor = PrimaryBlue,
+                    activeTrackColor = PrimaryBlue,
+                    inactiveTrackColor = Color(0xFFE2E8F0),
+                ),
+                thumb = {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .padding(start = 2.dp, end = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                        ) {
+                            SliderDefaults.Thumb(
+                                interactionSource = remember { MutableInteractionSource() },
+                                colors = SliderDefaults.colors(thumbColor = PrimaryBlue),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                },
+                track = { sliderState ->
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = PrimaryBlue,
+                            inactiveTrackColor = Color(0xFFE2E8F0),
+                        ),
+                        modifier = Modifier.height(3.dp),
+                    )
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (endLabel != null) {
+                Text(
+                    text = endLabel,
+                    fontSize = 11.sp,
+                    color = InactiveGray,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+        }
         Text(
             text = formatLabel(value),
             fontSize = 14.sp,

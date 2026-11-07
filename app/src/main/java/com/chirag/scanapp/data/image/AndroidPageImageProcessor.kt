@@ -83,18 +83,24 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
             ?: throw IllegalStateException("Could not read capture at $sourcePath")
         val outFile = File(outputPath)
         outFile.parentFile?.mkdirs()
+
+        val width = bitmap.width
+        val height = bitmap.height
+        val outputBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(outputBitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
         val matrix = Matrix().apply {
-            postScale(zoomScale, zoomScale, bitmap.width / 2f, bitmap.height / 2f)
-            postRotate(degrees, bitmap.width / 2f, bitmap.height / 2f)
+            postScale(zoomScale, zoomScale, width / 2f, height / 2f)
+            postRotate(degrees, width / 2f, height / 2f)
         }
-        val transformed = Bitmap.createBitmap(
-            bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
-        )
-        if (transformed !== bitmap) bitmap.recycle()
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        canvas.drawBitmap(bitmap, matrix, paint)
+
+        if (bitmap !== outputBitmap) bitmap.recycle()
         FileOutputStream(outFile).use { stream ->
-            transformed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
         }
-        transformed.recycle()
+        outputBitmap.recycle()
     }
 
     private fun decodeSampledBitmap(path: String, maxDimension: Int = MAX_DIMENSION): Bitmap? {

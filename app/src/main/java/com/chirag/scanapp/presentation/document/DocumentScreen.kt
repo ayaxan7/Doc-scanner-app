@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -530,7 +531,10 @@ private fun ReviewPager(
         when (selectedTab) {
             0 -> HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clipToBounds(),
+                userScrollEnabled = !isRotating && !isCropping,
             ) { index ->
                 val displayPath = if (isCropping && index == currentPage) {
                     originalPagePaths[index] ?: pagePaths[index]
@@ -550,6 +554,7 @@ private fun ReviewPager(
                     onDeletePage = { deletingPage = it },
                     rotationAngle = if (index == currentPage) rotateAngle else 0f,
                     zoomScale = if (index == currentPage) rotateZoom else 1f,
+                    isRotating = isRotating && index == currentPage,
                 )
             }
 
@@ -873,6 +878,7 @@ private fun EditPage(
     onDeletePage: (Int) -> Unit = {},
     rotationAngle: Float = 0f,
     zoomScale: Float = 1f,
+    isRotating: Boolean = false,
 ) {
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -889,11 +895,33 @@ private fun EditPage(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val containerShape = RoundedCornerShape(14.dp)
+        val containerModifier: Modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                horizontal = 16.dp,
+                vertical = if (isRotating) 10.dp else 6.dp,
+            )
+            .clip(containerShape)
+            .clipToBounds()
+            .then(
+                if (isRotating) {
+                    Modifier
+                        .background(Color(0xFFF8FAFC))
+                        .border(1.dp, Color(0xFFE2E8F0), containerShape)
+                } else {
+                    Modifier
+                }
+            )
+            .onSizeChanged { measuredContainerSize = it }
+
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged { measuredContainerSize = it },
+            modifier = containerModifier,
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -918,7 +946,7 @@ private fun EditPage(
                 )
             }
 
-            if (!isCropping && rotationAngle == 0f && zoomScale == 1f) {
+            if (!isCropping && !isRotating && rotationAngle == 0f && zoomScale == 1f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
