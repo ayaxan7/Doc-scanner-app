@@ -1,5 +1,7 @@
 package com.chirag.scanapp.presentation.home
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,26 +21,36 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chirag.scanapp.R
@@ -53,6 +65,7 @@ import com.chirag.scanapp.presentation.home.model.ToolItem
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.SecondaryColor
 import com.chirag.scanapp.presentation.theme.TextDark
+import com.chirag.scanapp.domain.model.ExportedFile
 
 @Composable
 fun HomeScreen(
@@ -65,6 +78,8 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     HomeContent(
         uiState = uiState,
@@ -73,6 +88,21 @@ fun HomeScreen(
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
+        onDocumentDelete = { docId ->
+            homeViewModel.deleteDocument(docId)
+        },
+        onDocumentShare = { docId ->
+            homeViewModel.shareDocument(docId) { exported ->
+                coroutineScope.launch {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, exported.uri.toUri())
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, exported.fileName))
+                }
+            }
+        },
         snackbarHostState = snackbarHostState,
     )
 }
@@ -85,6 +115,8 @@ fun HomeContent(
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
+    onDocumentDelete: (Long) -> Unit = {},
+    onDocumentShare: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
@@ -92,6 +124,8 @@ fun HomeContent(
     val favoriteDocs = HomeDefaults.favoriteDocuments
 
     val recentDocs = uiState.documents
+
+    var expandedMenuDocId by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
         modifier = modifier,
@@ -167,13 +201,44 @@ fun HomeContent(
 
                 // Recent Documents
                 items(uiState.documents) { doc ->
-                    DocumentCard(
-                        document = doc,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp, vertical = 6.dp
-                        ),
-                        onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
-                    )
+                    val docId = doc.id.toLongOrNull() ?: 0L
+                    val expanded = expandedMenuDocId == docId
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        DocumentCard(
+                            document = doc,
+                            onClick = { onDocumentClick(docId) },
+                            onMenuClick = {
+                                expandedMenuDocId = docId
+                            }
+                        )
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = {
+                                expandedMenuDocId = null
+                            }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Share") },
+                                onClick = {
+                                    expandedMenuDocId = null
+                                    onDocumentShare(docId)
+                                }
+                            )
+
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                onClick = {
+                                    expandedMenuDocId = null
+                                    onDocumentDelete(docId)
+                                }
+                            )
+                        }
+                    }
                 }
             }
 

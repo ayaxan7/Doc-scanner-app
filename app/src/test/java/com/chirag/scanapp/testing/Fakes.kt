@@ -125,6 +125,12 @@ class FakeDocumentRepository : DocumentRepository {
         updatedPagePaths = listOf(pdfPath)
         return 1
     }
+
+    var deletedDocumentId: Long? = null
+
+    override suspend fun deleteDocument(documentId: Long) {
+        deletedDocumentId = documentId
+    }
 }
 
 class FakeScanSessionRepository : ScanSessionRepository {

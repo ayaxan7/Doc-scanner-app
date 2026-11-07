@@ -41,6 +41,7 @@ fun DocumentCard(
     document: DocumentUiModel,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onMenuClick: () -> Unit = {},
 ) {
     Card(
         modifier = modifier
@@ -123,7 +124,7 @@ fun DocumentCard(
             }
 
             IconButton(
-                onClick = {}) {
+                onClick = onMenuClick) {
                 Canvas(
                     modifier = Modifier.size(16.dp)
                 ) {

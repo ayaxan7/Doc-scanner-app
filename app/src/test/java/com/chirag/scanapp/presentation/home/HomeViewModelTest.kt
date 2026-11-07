@@ -3,7 +3,10 @@ package com.chirag.scanapp.presentation.home
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
+import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.ObserveDocumentsUseCase
+import com.chirag.scanapp.testing.FakeDocumentExporter
 import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.TestDispatchers
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +48,11 @@ class HomeViewModelTest {
                 TestDispatchers(dispatcher),
             ),
             uiMapper = HomeUiMapper(),
+            documentRepository = repository,
+            exportDocumentPdf = ExportDocumentPdfUseCase(
+                documentExporter = FakeDocumentExporter(),
+            ),
+            getDocumentDetail = GetDocumentDetailUseCase(repository),
         )
 
     @Test
@@ -125,11 +133,18 @@ class HomeViewModelTest {
             ) = 1
 
             override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
+
+            override suspend fun deleteDocument(documentId: Long) {}
         }
 
         val viewModel = HomeViewModel(
             observeDocuments = ObserveDocumentsUseCase(broken, TestDispatchers(dispatcher)),
             uiMapper = HomeUiMapper(),
+            documentRepository = broken,
+            exportDocumentPdf = ExportDocumentPdfUseCase(
+                documentExporter = FakeDocumentExporter(),
+            ),
+            getDocumentDetail = GetDocumentDetailUseCase(broken),
         )
         advanceUntilIdle()
 
