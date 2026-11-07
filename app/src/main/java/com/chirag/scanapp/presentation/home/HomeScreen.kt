@@ -1,7 +1,11 @@
 package com.chirag.scanapp.presentation.home
 
 import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,11 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -32,19 +35,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,21 +61,13 @@ import com.chirag.scanapp.presentation.common.components.AiSmartTagsBanner
 import com.chirag.scanapp.presentation.common.components.DocumentCard
 import com.chirag.scanapp.presentation.common.components.SectionHeader
 import com.chirag.scanapp.presentation.home.components.OpenFileBanner
-import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.home.model.ToolItem
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.SecondaryColor
 import com.chirag.scanapp.presentation.theme.TextDark
-import com.chirag.scanapp.domain.model.ExportedFile
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
 @Composable
 fun HomeScreen(
     onStartScan: () -> Unit,
@@ -139,40 +132,13 @@ fun HomeContent(
     var controlsVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(listState) {
-        var previousIndex = 0
-        var previousOffset = 0
-
         snapshotFlow {
-            listState.firstVisibleItemIndex to
-                    listState.firstVisibleItemScrollOffset
+            listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
         }
             .distinctUntilChanged()
-            .collect { (currentIndex, currentOffset) ->
-
-                val isAtTop = currentIndex == 0 && currentOffset == 0
-
-                if (isAtTop) {
-                    controlsVisible = true
-                } else {
-                    val scrollingDown =
-                        currentIndex > previousIndex ||
-                                (currentIndex == previousIndex &&
-                                        currentOffset > previousOffset)
-
-                    val scrollingUp =
-                        currentIndex < previousIndex ||
-                                (currentIndex == previousIndex &&
-                                        currentOffset < previousOffset)
-
-                    if (scrollingDown) {
-                        controlsVisible = false
-                    } else if (scrollingUp) {
-                        controlsVisible = true
-                    }
-                }
-
-                previousIndex = currentIndex
-                previousOffset = currentOffset
+            .collect { isAtTop ->
+                controlsVisible = isAtTop
             }
     }
     Scaffold(
@@ -260,7 +226,8 @@ fun HomeContent(
                         .fillMaxWidth()
                         .padding(
                             horizontal = 16.dp
-                        ), onUploadClick = onUpload)
+                        ), onUploadClick = onUpload
+                )
             }
 
             if (uiState.documents.isNotEmpty()) {
@@ -394,7 +361,8 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
             AiSmartTagsBanner(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp), onScanNowClick = onScanNowClick)
+                    .padding(top = 8.dp), onScanNowClick = onScanNowClick
+            )
         }
     }
 }
