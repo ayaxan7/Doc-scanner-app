@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -89,10 +92,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import android.widget.Toast
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
-import com.chirag.scanapp.presentation.document.components.TextSignatureOverlay
+import com.chirag.scanapp.presentation.document.components.TextSignatureItem
+import java.util.UUID
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
@@ -181,6 +186,7 @@ fun DocumentScreen(
         onGetLastCropQuad = viewModel::getLastCropQuad,
         onGetLastCropAspectRatio = viewModel::getLastCropAspectRatio,
         onAddTextToPage = viewModel::addTextToPage,
+        onBurnAllTextSigns = viewModel::burnAllTextSignatures,
     )
 }
 
@@ -202,6 +208,7 @@ fun DocumentScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isExporting: Boolean = false,
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -221,6 +228,7 @@ fun DocumentScreen(
         isExporting = isExporting,
         originalPagePaths = uiState.originalPagePaths,
         onAddTextToPage = onAddTextToPage,
+        onBurnAllTextSigns = onBurnAllTextSigns,
     )
 }
 
@@ -245,6 +253,7 @@ fun DocumentContent(
     onGetLastCropQuad: (Int) -> List<Offset>? = { null },
     onGetLastCropAspectRatio: (Int) -> String? = { null },
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -298,6 +307,7 @@ fun DocumentContent(
                     onGetLastCropQuad = onGetLastCropQuad,
                     onGetLastCropAspectRatio = onGetLastCropAspectRatio,
                     onAddTextToPage = onAddTextToPage,
+                    onBurnAllTextSigns = onBurnAllTextSigns,
                 )
             }
         }
@@ -435,14 +445,6 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
     }
 }
 
-data class TextSignState(
-    val text: String,
-    val normX: Float = 0.5f,
-    val normY: Float = 0.5f,
-    val scale: Float = 1f,
-    val degrees: Float = 0f,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewPager(
@@ -463,6 +465,7 @@ private fun ReviewPager(
     onGetLastCropQuad: (Int) -> List<Offset>? = { null },
     onGetLastCropAspectRatio: (Int) -> String? = { null },
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -492,46 +495,68 @@ private fun ReviewPager(
     val signSheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
-    // ── Text Signature state ──────────────────────────────────────────────────
+    // ── In-session Text Signatures state ──────────────────────────────────────
     var isAddingText by remember { mutableStateOf(false) }
     var pendingText by remember { mutableStateOf("") }
-    var activeTextSign by remember { mutableStateOf<TextSignState?>(null) }
+    var sessionTextSigns by remember { mutableStateOf<List<TextSignState>>(emptyList()) }
+    var selectedTextSignId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    /** Burns any active text sign and clears the overlay (call before tool/page switch). */
-    fun burnActiveTextSign() {
-        val sign = activeTextSign ?: return
-        if (sign.text.isNotBlank()) {
-            onAddTextToPage(currentPage, sign.text, sign.normX, sign.normY, sign.scale, sign.degrees) {}
+    /** Burns all session text signs on [page] before page transformations (crop, rotate). */
+    fun burnPageSigns(page: Int, onDone: () -> Unit = {}) {
+        val signsOnPage = sessionTextSigns.filter { it.pageIndex == page }
+        if (signsOnPage.isNotEmpty()) {
+            onBurnAllTextSigns(signsOnPage) {
+                sessionTextSigns = sessionTextSigns.filter { it.pageIndex != page }
+                if (sessionTextSigns.none { it.id == selectedTextSignId }) {
+                    selectedTextSignId = null
+                }
+                onDone()
+            }
+        } else {
+            onDone()
         }
-        activeTextSign = null
+    }
+
+    /** Helper to ensure all in-session text signs across all pages are burned (e.g. before exit/export). */
+    fun ensureAllSessionTextsBurned(onDone: () -> Unit) {
+        if (sessionTextSigns.isNotEmpty()) {
+            onBurnAllTextSigns(sessionTextSigns) {
+                sessionTextSigns = emptyList()
+                selectedTextSignId = null
+                onDone()
+            }
+        } else {
+            onDone()
+        }
     }
 
     val performBackWithSave: () -> Unit = {
-        burnActiveTextSign()
-        if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
-            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-            rotateAngle = 0f
-            rotateZoom = 1f
+        ensureAllSessionTextsBurned {
+            if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+                onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                rotateAngle = 0f
+                rotateZoom = 1f
+            }
+            if (isCropping && cropModified) {
+                onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+            }
+            onBack()
         }
-        if (isCropping && cropModified) {
-            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-        }
-        onBack()
     }
 
-    LaunchedEffect(isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage) {
+    LaunchedEffect(isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage, sessionTextSigns) {
         onRegisterBackAction(performBackWithSave)
     }
 
-    // Handle system back navigation while rotate/crop is modified or active
+    // Handle system back navigation while rotate/crop is modified or active, or session texts pending
     BackHandler {
         performBackWithSave()
     }
     LaunchedEffect(pagerState.currentPage) {
         val newPage = pagerState.currentPage
-        burnActiveTextSign()
+        selectedTextSignId = null
         // Auto-save modified crop on page switch while cropping.
         if (isCropping && cropModified) {
             onSaveCrop(previousPage, cropQuad, selectedRatio.name) { }
@@ -558,12 +583,13 @@ private fun ReviewPager(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(modifier = Modifier.height(12.dp))
-        SegmentedTabs(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            SegmentedTabs(
             selectedIndex = selectedTab,
             onSelect = {
-                burnActiveTextSign()
+                selectedTextSignId = null
                 if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
                     onTransformPage(currentPage, rotateAngle, rotateZoom) { }
                     rotateAngle = 0f
@@ -581,7 +607,7 @@ private fun ReviewPager(
                 modifier = Modifier
                     .weight(1f)
                     .clipToBounds(),
-                userScrollEnabled = !isRotating && !isCropping,
+                userScrollEnabled = !isRotating && !isCropping && selectedTextSignId == null,
             ) { index ->
                 val displayPath = if (isCropping && index == currentPage) {
                     originalPagePaths[index] ?: pagePaths[index]
@@ -602,25 +628,44 @@ private fun ReviewPager(
                     rotationAngle = if (index == currentPage) rotateAngle else 0f,
                     zoomScale = if (index == currentPage) rotateZoom else 1f,
                     isRotating = isRotating && index == currentPage,
-                    activeTextSign = if (index == currentPage) activeTextSign else null,
-                    onTextSignChanged = { x, y, scale, deg ->
-                        activeTextSign?.let { sign ->
-                            activeTextSign = sign.copy(normX = x, normY = y, scale = scale, degrees = deg)
+                    pageTextSigns = sessionTextSigns.filter { it.pageIndex == index },
+                    selectedTextSignId = if (index == currentPage) selectedTextSignId else null,
+                    onSelectTextSign = { id -> selectedTextSignId = id },
+                    onDeselectTextSign = { selectedTextSignId = null },
+                    onUpdateTextSign = { id, x, y, scale, deg ->
+                        sessionTextSigns = sessionTextSigns.map { sign ->
+                            if (sign.id == id) sign.copy(normX = x, normY = y, scale = scale, degrees = deg)
+                            else sign
                         }
                     },
-                    onCopyTextSign = {
-                        activeTextSign?.let { sign ->
+                    onCopyTextSign = { id ->
+                        sessionTextSigns.find { it.id == id }?.let { sign ->
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Signature", sign.text))
+                            Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT).show()
+                            val duplicate = sign.copy(
+                                id = UUID.randomUUID().toString(),
+                                normX = (sign.normX + 0.04f).coerceAtMost(0.9f),
+                                normY = (sign.normY + 0.04f).coerceAtMost(0.9f),
+                            )
+                            sessionTextSigns = sessionTextSigns + duplicate
+                            selectedTextSignId = duplicate.id
                         }
                     },
-                    onDeleteTextSign = {
-                        activeTextSign = null
+                    onDeleteTextSign = { id ->
+                        sessionTextSigns = sessionTextSigns.filter { it.id != id }
+                        if (selectedTextSignId == id) {
+                            selectedTextSignId = null
+                        }
                     },
                 )
             }
 
-            1 -> SummaryPage(uiState = uiState, onDownload = onDownload, onShare = onShare)
+            1 -> SummaryPage(
+                uiState = uiState,
+                onDownload = { ensureAllSessionTextsBurned { onDownload() } },
+                onShare = { ensureAllSessionTextsBurned { onShare() } },
+            )
         }
 
         if (selectedTab == 0 && !isCropping && !isRotating) {
@@ -661,7 +706,7 @@ private fun ReviewPager(
                         when (option) {
                             "draw" -> onToolClick("draw_sign")
                             "text" -> {
-                                burnActiveTextSign()
+                                selectedTextSignId = null
                                 pendingText = ""
                                 isAddingText = true
                             }
@@ -687,71 +732,6 @@ private fun ReviewPager(
                 },
             )
             Spacer(modifier = Modifier.height(10.dp))
-        }
-        if (isAddingText) {
-            val focusRequester = remember { FocusRequester() }
-            LaunchedEffect(Unit) {
-                focusRequester.requestFocus()
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .background(Color.White)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextField(
-                    value = pendingText,
-                    onValueChange = { pendingText = it },
-                    placeholder = { Text("Enter signature text…", color = TextGray) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFFF1F5F9),
-                        unfocusedContainerColor = Color(0xFFF1F5F9),
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (pendingText.isNotBlank()) {
-                                activeTextSign = TextSignState(text = pendingText.trim())
-                            }
-                            isAddingText = false
-                            keyboardController?.hide()
-                        }
-                    )
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(PrimaryBlue)
-                        .clickable {
-                            if (pendingText.isNotBlank()) {
-                                activeTextSign = TextSignState(text = pendingText.trim())
-                            }
-                            isAddingText = false
-                            keyboardController?.hide()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Confirm signature text",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
         }
         if (isCropping) {
             CropAspectRatioBar(
@@ -786,7 +766,16 @@ private fun ReviewPager(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            deletingPage?.let { onDeletePage(it) }
+                            val pageIdx = deletingPage
+                            if (pageIdx != null) {
+                                sessionTextSigns = sessionTextSigns
+                                    .filter { it.pageIndex != pageIdx }
+                                    .map { if (it.pageIndex > pageIdx) it.copy(pageIndex = it.pageIndex - 1) else it }
+                                if (sessionTextSigns.none { it.id == selectedTextSignId }) {
+                                    selectedTextSignId = null
+                                }
+                                onDeletePage(pageIdx)
+                            }
                             deletingPage = null
                         }
                     ) { Text(text = "Delete") }
@@ -799,14 +788,90 @@ private fun ReviewPager(
 
         ToolBar(
             onToolClick = { tool ->
-                burnActiveTextSign()
                 if (tool == "sign") {
+                    selectedTextSignId = null
                     showSignSheet = true
                 } else if (isCropping && tool == "crop") {
                     // Crop toggle handled separately
                 } else if (isRotating && tool == "rotate") {
                     // Rotate toggle handled separately
                 } else {
+                    burnPageSigns(currentPage) {
+                        if (isCropping) {
+                            if (cropModified) {
+                                onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                            }
+                            cropQuad = initialQuad
+                            cropModified = false
+                            isCropping = false
+                        }
+                        if (isRotating) {
+                            if (rotateAngle != 0f || rotateZoom != 1f) {
+                                onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                                rotateAngle = 0f
+                                rotateZoom = 1f
+                            }
+                            isRotating = false
+                        }
+                        onToolClick(tool)
+                    }
+                }
+            },
+            isCropping = isCropping,
+            isRotating = isRotating,
+            onCropToggled = {
+                burnPageSigns(currentPage) {
+                    if (isRotating) {
+                        if (rotateAngle != 0f || rotateZoom != 1f) {
+                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                            rotateAngle = 0f
+                            rotateZoom = 1f
+                        }
+                        isRotating = false
+                    }
+                    if (isCropping) {
+                        if (cropModified) {
+                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                        }
+                        cropQuad = initialQuad
+                        cropModified = false
+                        isCropping = false
+                    } else {
+                        // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
+                        val restoredRatioName = onGetLastCropAspectRatio(currentPage)
+                        selectedRatio =
+                            restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
+                                ?: selectedRatio
+                        cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
+                        cropModified = false
+                        isCropping = true
+                    }
+                }
+            },
+            onRotateToggled = {
+                burnPageSigns(currentPage) {
+                    if (isCropping) {
+                        if (cropModified) {
+                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                        }
+                        cropQuad = initialQuad
+                        cropModified = false
+                        isCropping = false
+                    }
+                    if (isRotating) {
+                        if (rotateAngle != 0f || rotateZoom != 1f) {
+                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                            rotateAngle = 0f
+                            rotateZoom = 1f
+                        }
+                        isRotating = false
+                    } else {
+                        isRotating = true
+                    }
+                }
+            },
+            onAddPage = {
+                burnPageSigns(currentPage) {
                     if (isCropping) {
                         if (cropModified) {
                             onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -823,82 +888,117 @@ private fun ReviewPager(
                         }
                         isRotating = false
                     }
-                    onToolClick(tool)
+                    onAddPage()
                 }
-            },
-            isCropping = isCropping,
-            isRotating = isRotating,
-            onCropToggled = {
-                burnActiveTextSign()
-                if (isRotating) {
-                    if (rotateAngle != 0f || rotateZoom != 1f) {
-                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                        rotateAngle = 0f
-                        rotateZoom = 1f
-                    }
-                    isRotating = false
-                }
-                if (isCropping) {
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                    }
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
-                } else {
-                    // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
-                    val restoredRatioName = onGetLastCropAspectRatio(currentPage)
-                    selectedRatio =
-                        restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
-                            ?: selectedRatio
-                    cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
-                    cropModified = false
-                    isCropping = true
-                }
-            },
-            onRotateToggled = {
-                burnActiveTextSign()
-                if (isCropping) {
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                    }
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
-                }
-                if (isRotating) {
-                    if (rotateAngle != 0f || rotateZoom != 1f) {
-                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                        rotateAngle = 0f
-                        rotateZoom = 1f
-                    }
-                    isRotating = false
-                } else {
-                    isRotating = true
-                }
-            },
-            onAddPage = {
-                burnActiveTextSign()
-                if (isCropping) {
-                    if (cropModified) {
-                        onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                    }
-                    cropQuad = initialQuad
-                    cropModified = false
-                    isCropping = false
-                }
-                if (isRotating) {
-                    if (rotateAngle != 0f || rotateZoom != 1f) {
-                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                        rotateAngle = 0f
-                        rotateZoom = 1f
-                    }
-                    isRotating = false
-                }
-                onAddPage()
             },
             cropQuad = cropQuad,
         )
+    }
+}
+
+    if (isAddingText) {
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+        }
+        Dialog(
+            onDismissRequest = {
+                isAddingText = false
+                keyboardController?.hide()
+            },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f))
+                    .clickable {
+                        isAddingText = false
+                        keyboardController?.hide()
+                    },
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .background(Color.White)
+                        .clickable(enabled = false) {}
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextField(
+                        value = pendingText,
+                        onValueChange = { pendingText = it },
+                        placeholder = { Text("Enter signature text…", color = TextGray) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF1F5F9),
+                            unfocusedContainerColor = Color(0xFFF1F5F9),
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (pendingText.isNotBlank()) {
+                                    val newSign = TextSignState(
+                                        pageIndex = currentPage,
+                                        text = pendingText.trim(),
+                                        normX = 0.5f,
+                                        normY = 0.5f,
+                                    )
+                                    sessionTextSigns = sessionTextSigns + newSign
+                                    selectedTextSignId = newSign.id
+                                }
+                                isAddingText = false
+                                pendingText = ""
+                                keyboardController?.hide()
+                            }
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(PrimaryBlue)
+                            .clickable {
+                                if (pendingText.isNotBlank()) {
+                                    val newSign = TextSignState(
+                                        pageIndex = currentPage,
+                                        text = pendingText.trim(),
+                                        normX = 0.5f,
+                                        normY = 0.5f,
+                                    )
+                                    sessionTextSigns = sessionTextSigns + newSign
+                                    selectedTextSignId = newSign.id
+                                }
+                                isAddingText = false
+                                pendingText = ""
+                                keyboardController?.hide()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Confirm signature text",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1014,10 +1114,13 @@ private fun EditPage(
     rotationAngle: Float = 0f,
     zoomScale: Float = 1f,
     isRotating: Boolean = false,
-    activeTextSign: TextSignState? = null,
-    onTextSignChanged: (normX: Float, normY: Float, scale: Float, degrees: Float) -> Unit = { _, _, _, _ -> },
-    onCopyTextSign: () -> Unit = {},
-    onDeleteTextSign: () -> Unit = {},
+    pageTextSigns: List<TextSignState> = emptyList(),
+    selectedTextSignId: String? = null,
+    onSelectTextSign: (String) -> Unit = {},
+    onDeselectTextSign: () -> Unit = {},
+    onUpdateTextSign: (String, Float, Float, Float, Float) -> Unit = { _, _, _, _, _ -> },
+    onCopyTextSign: (String) -> Unit = {},
+    onDeleteTextSign: (String) -> Unit = {},
 ) {
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -1085,14 +1188,34 @@ private fun EditPage(
                 )
             }
 
-            if (activeTextSign != null && measuredContainerSize != IntSize.Zero) {
-                TextSignatureOverlay(
-                    text = activeTextSign.text,
-                    containerSize = measuredContainerSize,
-                    onCopy = onCopyTextSign,
-                    onDelete = onDeleteTextSign,
-                    onStateChanged = onTextSignChanged,
+            // Clicking outside any text overlay deselects the active text
+            if (selectedTextSignId != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDeselectTextSign,
+                        )
                 )
+            }
+
+            if (measuredContainerSize != IntSize.Zero && imageRect != Rect.Zero) {
+                pageTextSigns.forEach { sign ->
+                    TextSignatureItem(
+                        state = sign,
+                        isSelected = (sign.id == selectedTextSignId),
+                        containerSize = measuredContainerSize,
+                        imageRect = imageRect,
+                        onSelect = { onSelectTextSign(sign.id) },
+                        onCopy = { onCopyTextSign(sign.id) },
+                        onDelete = { onDeleteTextSign(sign.id) },
+                        onStateChanged = { normX, normY, scale, degrees ->
+                            onUpdateTextSign(sign.id, normX, normY, scale, degrees)
+                        },
+                    )
+                }
             }
 
             if (!isCropping && !isRotating && rotationAngle == 0f && zoomScale == 1f) {

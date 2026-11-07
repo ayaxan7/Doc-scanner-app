@@ -254,4 +254,16 @@ class DocumentViewModelTest {
         assertNotNull(state.analysisError)
         assertTrue(state.analysisError!!.literalOrNull()!!.contains("99"))
     }
+
+    @Test
+    fun `burnAllTextSignatures with empty list completes immediately`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        var completed = false
+        viewModel.burnAllTextSignatures(emptyList()) {
+            completed = true
+        }
+        advanceUntilIdle()
+        assertTrue(completed)
+    }
 }

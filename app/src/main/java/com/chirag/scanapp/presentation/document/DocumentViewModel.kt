@@ -163,6 +163,52 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
+    /** Sequentially burns all [signs] onto their respective pages and updates the document. */
+    fun burnAllTextSignatures(
+        signs: List<TextSignState>,
+        onDone: () -> Unit = {},
+    ) {
+        if (signs.isEmpty()) {
+            onDone()
+            return
+        }
+        val loaded = document ?: run {
+            onDone()
+            return
+        }
+        viewModelScope.launch {
+            val currentPaths = loaded.pagePaths.toMutableList()
+            val signsByPage = signs.groupBy { it.pageIndex }
+            for ((pageIndex, pageSigns) in signsByPage) {
+                if (pageIndex < 0 || pageIndex >= currentPaths.size) continue
+                var currentPath = currentPaths[pageIndex]
+                for (sign in pageSigns) {
+                    if (sign.text.isBlank()) continue
+                    val output = File(currentPath).parentFile
+                        ?.resolve("textsign-${System.currentTimeMillis()}-${sign.id.take(4)}.jpg")
+                        ?: continue
+                    val result = addTextSignatureUseCase?.invoke(
+                        sourcePath = currentPath,
+                        text = sign.text,
+                        normalizedX = sign.normX,
+                        normalizedY = sign.normY,
+                        scale = sign.scale,
+                        degrees = sign.degrees,
+                        outputPath = output.absolutePath,
+                    )
+                    if (result is AppResult.Success) {
+                        currentPath = result.value
+                    }
+                }
+                currentPaths[pageIndex] = currentPath
+            }
+            document = loaded.copy(pagePaths = currentPaths)
+            _uiState.update { it.copy(pagePaths = currentPaths) }
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, currentPaths.size, currentPaths)
+            onDone()
+        }
+    }
+
     private fun loadAndAnalyse() {
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalysing = true, analysisError = null) }
