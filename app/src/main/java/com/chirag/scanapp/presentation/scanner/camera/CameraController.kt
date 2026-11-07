@@ -1,11 +1,17 @@
 package com.chirag.scanapp.presentation.scanner.camera
 
 import android.content.Context
+import android.hardware.camera2.CaptureRequest
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -20,7 +26,41 @@ import java.util.concurrent.Executor
  */
 class CameraController(private val context: Context) {
 
-    val imageCapture: ImageCapture = ImageCapture.Builder().build()
+    @OptIn(ExperimentalCamera2Interop::class)
+    val imageCapture: ImageCapture = ImageCapture.Builder()
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        .setResolutionSelector(
+            ResolutionSelector.Builder()
+                .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
+                .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                .build()
+        )
+        .setJpegQuality(100)
+        .also { builder ->
+            Camera2Interop.Extender(builder).apply {
+                setCaptureRequestOption(
+                    CaptureRequest.NOISE_REDUCTION_MODE,
+                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,
+                )
+                setCaptureRequestOption(
+                    CaptureRequest.EDGE_MODE,
+                    CaptureRequest.EDGE_MODE_HIGH_QUALITY,
+                )
+                setCaptureRequestOption(
+                    CaptureRequest.COLOR_CORRECTION_MODE,
+                    CaptureRequest.COLOR_CORRECTION_MODE_HIGH_QUALITY,
+                )
+                setCaptureRequestOption(
+                    CaptureRequest.SHADING_MODE,
+                    CaptureRequest.SHADING_MODE_HIGH_QUALITY,
+                )
+                setCaptureRequestOption(
+                    CaptureRequest.HOT_PIXEL_MODE,
+                    CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY,
+                )
+            }
+        }
+        .build()
 
     private val mainExecutor: Executor get() = ContextCompat.getMainExecutor(context)
 

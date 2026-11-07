@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -147,8 +148,11 @@ private fun CropContent(
     var isProcessing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    // FitCenter rect of the image inside the image area (measured area, above the bottom bar).
-    val rect = remember(measuredSize, imageSize) {
+    val cropPadding = 32.dp
+    val padPx = with(LocalDensity.current) { cropPadding.toPx() }
+
+    // FitCenter rect of the image inside the image area with a 32.dp border preventing crop handles from sticking to the device edge.
+    val rect = remember(measuredSize, imageSize, padPx) {
         if (measuredSize == IntSize.Zero || measuredSize.width == 0 || measuredSize.height == 0) {
             Rect.Zero
         } else {
@@ -156,7 +160,8 @@ private fun CropContent(
                 srcWidth = imageSize.width.toFloat(),
                 srcHeight = imageSize.height.toFloat(),
                 dstWidth = measuredSize.width.toFloat(),
-                dstHeight = measuredSize.height.toFloat()
+                dstHeight = measuredSize.height.toFloat(),
+                padding = padPx
             )
         }
     }
@@ -172,7 +177,9 @@ private fun CropContent(
                 model = File(rawPath),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(cropPadding)
             )
 
             if (rect != Rect.Zero) {
@@ -278,13 +285,19 @@ private fun fitCenterRect(
     srcWidth: Float,
     srcHeight: Float,
     dstWidth: Float,
-    dstHeight: Float
+    dstHeight: Float,
+    padding: Float = 0f,
 ): Rect {
-    val scale = min(dstWidth / srcWidth, dstHeight / srcHeight)
+    val availWidth = (dstWidth - 2 * padding).coerceAtLeast(0f)
+    val availHeight = (dstHeight - 2 * padding).coerceAtLeast(0f)
+    if (availWidth <= 0f || availHeight <= 0f || srcWidth <= 0f || srcHeight <= 0f) {
+        return Rect.Zero
+    }
+    val scale = min(availWidth / srcWidth, availHeight / srcHeight)
     val w = srcWidth * scale
     val h = srcHeight * scale
-    val left = (dstWidth - w) / 2f
-    val top = (dstHeight - h) / 2f
+    val left = padding + (availWidth - w) / 2f
+    val top = padding + (availHeight - h) / 2f
     return Rect(left, top, left + w, top + h)
 }
 

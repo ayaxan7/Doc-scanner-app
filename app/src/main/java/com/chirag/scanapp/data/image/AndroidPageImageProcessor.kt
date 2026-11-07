@@ -103,18 +103,22 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         outputBitmap.recycle()
     }
 
-    private fun decodeSampledBitmap(path: String, maxDimension: Int = MAX_DIMENSION): Bitmap? {
+    private fun decodeSampledBitmap(path: String, maxDimension: Int = 0): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
+        val maxDim = if (maxDimension > 0) maxDimension else maxAllowedDimension()
         var sampleSize = 1
         val largest = max(bounds.outWidth, bounds.outHeight)
-        while (largest / sampleSize > maxDimension) sampleSize *= 2
+        while (largest / sampleSize > maxDim) sampleSize *= 2
 
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
         return ExifBitmapDecoder.applyOrientation(
             decoded,
@@ -144,9 +148,10 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         var outWidth = ((top + bottom) / 2f).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
         var outHeight = ((left + right) / 2f).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
 
-        // Keep the warped page within a sane resolution.
-        if (outWidth > MAX_DIMENSION || outHeight > MAX_DIMENSION) {
-            val scale = MAX_DIMENSION.toFloat() / max(outWidth, outHeight)
+        // Keep the warped page within the maximum resolution supported by the device.
+        val maxDim = maxAllowedDimension()
+        if (outWidth > maxDim || outHeight > maxDim) {
+            val scale = maxDim.toFloat() / max(outWidth, outHeight)
             outWidth = (outWidth * scale).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
             outHeight = (outHeight * scale).toInt().coerceAtLeast(MIN_OUTPUT_EDGE)
         }
@@ -163,6 +168,7 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             isFilterBitmap = true
+            isDither = true
             shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
         (paint.shader as BitmapShader).setLocalMatrix(matrix)
@@ -183,8 +189,17 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
     }
 
     private companion object {
-        const val MAX_DIMENSION = 2400
         const val MIN_OUTPUT_EDGE = 32
-        const val JPEG_QUALITY = 90
+        const val JPEG_QUALITY = 100
+
+        /** Computes the maximum resolution allowed based on device available heap memory. */
+        fun maxAllowedDimension(): Int {
+            val maxMemoryMb = Runtime.getRuntime().maxMemory() / (1024 * 1024)
+            return when {
+                maxMemoryMb >= 512 -> 8192 // High-end devices: full 8K / 50MP+
+                maxMemoryMb >= 256 -> 6144 // Mid-range: 6K
+                else -> 4096               // Baseline: 4K UHD
+            }
+        }
     }
 }
