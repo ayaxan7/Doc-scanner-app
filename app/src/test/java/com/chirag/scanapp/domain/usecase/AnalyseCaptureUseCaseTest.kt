@@ -62,6 +62,15 @@ class AnalyseCaptureUseCaseTest {
             override fun rotate(sourcePath: String, degrees: Int, outputPath: String) = Unit
             override fun flipHorizontal(sourcePath: String, outputPath: String) = Unit
             override fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String) = Unit
+            override fun burnTextSignature(
+                sourcePath: String,
+                text: String,
+                normalizedX: Float,
+                normalizedY: Float,
+                scale: Float,
+                degrees: Float,
+                outputPath: String,
+            ) = Unit
         }
 
         val outcome = AnalyseCaptureUseCase(exploding, TestDispatchers(dispatcher))("/x.jpg")

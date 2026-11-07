@@ -10,6 +10,7 @@ import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
+import com.chirag.scanapp.domain.usecase.AddTextSignatureUseCase
 import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.FlipPageUseCase
@@ -46,6 +47,7 @@ class DocumentViewModel @Inject constructor(
     private val rotatePage: RotatePageUseCase? = null,
     private val flipPageUseCase: FlipPageUseCase? = null,
     private val transformPageUseCase: TransformPageUseCase? = null,
+    private val addTextSignatureUseCase: AddTextSignatureUseCase? = null,
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
@@ -125,6 +127,40 @@ class DocumentViewModel @Inject constructor(
 
     fun onToolClick(tool: String) {
         // Edit tools (add, rotate, filter, add sign) are placeholders for future passes.
+    }
+
+    /** Burns [text] as a signature onto the page at [pageIndex] at the given normalised position. */
+    fun addTextToPage(
+        pageIndex: Int,
+        text: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        onDone: () -> Unit = {},
+    ) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+        val path = paths[pageIndex]
+        viewModelScope.launch {
+            val output = File(path).parentFile
+                ?.resolve("textsign-${System.currentTimeMillis()}.jpg")
+                ?: return@launch
+            when (val result = addTextSignatureUseCase?.invoke(
+                path, text, normalizedX, normalizedY, scale, degrees, output.absolutePath
+            )) {
+                is AppResult.Success -> {
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    onDone()
+                }
+                else -> {}
+            }
+        }
     }
 
     private fun loadAndAnalyse() {

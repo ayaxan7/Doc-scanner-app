@@ -1,5 +1,8 @@
 package com.chirag.scanapp.presentation.document
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,17 +33,23 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -64,8 +76,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -78,6 +92,7 @@ import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
+import com.chirag.scanapp.presentation.document.components.TextSignatureOverlay
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
@@ -165,6 +180,7 @@ fun DocumentScreen(
         originalPagePaths = uiState.originalPagePaths,
         onGetLastCropQuad = viewModel::getLastCropQuad,
         onGetLastCropAspectRatio = viewModel::getLastCropAspectRatio,
+        onAddTextToPage = viewModel::addTextToPage,
     )
 }
 
@@ -185,6 +201,7 @@ fun DocumentScreen(
     onShare: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isExporting: Boolean = false,
+    onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -203,6 +220,7 @@ fun DocumentScreen(
         snackbarHostState = snackbarHostState,
         isExporting = isExporting,
         originalPagePaths = uiState.originalPagePaths,
+        onAddTextToPage = onAddTextToPage,
     )
 }
 
@@ -226,6 +244,7 @@ fun DocumentContent(
     originalPagePaths: Map<Int, String> = emptyMap(),
     onGetLastCropQuad: (Int) -> List<Offset>? = { null },
     onGetLastCropAspectRatio: (Int) -> String? = { null },
+    onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -278,6 +297,7 @@ fun DocumentContent(
                     originalPagePaths = originalPagePaths,
                     onGetLastCropQuad = onGetLastCropQuad,
                     onGetLastCropAspectRatio = onGetLastCropAspectRatio,
+                    onAddTextToPage = onAddTextToPage,
                 )
             }
         }
@@ -415,6 +435,14 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
     }
 }
 
+data class TextSignState(
+    val text: String,
+    val normX: Float = 0.5f,
+    val normY: Float = 0.5f,
+    val scale: Float = 1f,
+    val degrees: Float = 0f,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewPager(
@@ -434,6 +462,7 @@ private fun ReviewPager(
     originalPagePaths: Map<Int, String> = emptyMap(),
     onGetLastCropQuad: (Int) -> List<Offset>? = { null },
     onGetLastCropAspectRatio: (Int) -> String? = { null },
+    onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -463,8 +492,24 @@ private fun ReviewPager(
     val signSheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
+    // ── Text Signature state ──────────────────────────────────────────────────
+    var isAddingText by remember { mutableStateOf(false) }
+    var pendingText by remember { mutableStateOf("") }
+    var activeTextSign by remember { mutableStateOf<TextSignState?>(null) }
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    /** Burns any active text sign and clears the overlay (call before tool/page switch). */
+    fun burnActiveTextSign() {
+        val sign = activeTextSign ?: return
+        if (sign.text.isNotBlank()) {
+            onAddTextToPage(currentPage, sign.text, sign.normX, sign.normY, sign.scale, sign.degrees) {}
+        }
+        activeTextSign = null
+    }
 
     val performBackWithSave: () -> Unit = {
+        burnActiveTextSign()
         if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
             onTransformPage(currentPage, rotateAngle, rotateZoom) { }
             rotateAngle = 0f
@@ -486,6 +531,7 @@ private fun ReviewPager(
     }
     LaunchedEffect(pagerState.currentPage) {
         val newPage = pagerState.currentPage
+        burnActiveTextSign()
         // Auto-save modified crop on page switch while cropping.
         if (isCropping && cropModified) {
             onSaveCrop(previousPage, cropQuad, selectedRatio.name) { }
@@ -517,6 +563,7 @@ private fun ReviewPager(
         SegmentedTabs(
             selectedIndex = selectedTab,
             onSelect = {
+                burnActiveTextSign()
                 if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
                     onTransformPage(currentPage, rotateAngle, rotateZoom) { }
                     rotateAngle = 0f
@@ -555,6 +602,21 @@ private fun ReviewPager(
                     rotationAngle = if (index == currentPage) rotateAngle else 0f,
                     zoomScale = if (index == currentPage) rotateZoom else 1f,
                     isRotating = isRotating && index == currentPage,
+                    activeTextSign = if (index == currentPage) activeTextSign else null,
+                    onTextSignChanged = { x, y, scale, deg ->
+                        activeTextSign?.let { sign ->
+                            activeTextSign = sign.copy(normX = x, normY = y, scale = scale, degrees = deg)
+                        }
+                    },
+                    onCopyTextSign = {
+                        activeTextSign?.let { sign ->
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Signature", sign.text))
+                        }
+                    },
+                    onDeleteTextSign = {
+                        activeTextSign = null
+                    },
                 )
             }
 
@@ -598,7 +660,11 @@ private fun ReviewPager(
 
                         when (option) {
                             "draw" -> onToolClick("draw_sign")
-                            "text" -> onToolClick("add_text")
+                            "text" -> {
+                                burnActiveTextSign()
+                                pendingText = ""
+                                isAddingText = true
+                            }
                             "import" -> onToolClick("import_sign")
                         }
                     }
@@ -621,6 +687,71 @@ private fun ReviewPager(
                 },
             )
             Spacer(modifier = Modifier.height(10.dp))
+        }
+        if (isAddingText) {
+            val focusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                focusRequester.requestFocus()
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .background(Color.White)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextField(
+                    value = pendingText,
+                    onValueChange = { pendingText = it },
+                    placeholder = { Text("Enter signature text…", color = TextGray) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFFF1F5F9),
+                        unfocusedContainerColor = Color(0xFFF1F5F9),
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (pendingText.isNotBlank()) {
+                                activeTextSign = TextSignState(text = pendingText.trim())
+                            }
+                            isAddingText = false
+                            keyboardController?.hide()
+                        }
+                    )
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryBlue)
+                        .clickable {
+                            if (pendingText.isNotBlank()) {
+                                activeTextSign = TextSignState(text = pendingText.trim())
+                            }
+                            isAddingText = false
+                            keyboardController?.hide()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Confirm signature text",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
         }
         if (isCropping) {
             CropAspectRatioBar(
@@ -668,6 +799,7 @@ private fun ReviewPager(
 
         ToolBar(
             onToolClick = { tool ->
+                burnActiveTextSign()
                 if (tool == "sign") {
                     showSignSheet = true
                 } else if (isCropping && tool == "crop") {
@@ -697,6 +829,7 @@ private fun ReviewPager(
             isCropping = isCropping,
             isRotating = isRotating,
             onCropToggled = {
+                burnActiveTextSign()
                 if (isRotating) {
                     if (rotateAngle != 0f || rotateZoom != 1f) {
                         onTransformPage(currentPage, rotateAngle, rotateZoom) { }
@@ -724,6 +857,7 @@ private fun ReviewPager(
                 }
             },
             onRotateToggled = {
+                burnActiveTextSign()
                 if (isCropping) {
                     if (cropModified) {
                         onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -744,6 +878,7 @@ private fun ReviewPager(
                 }
             },
             onAddPage = {
+                burnActiveTextSign()
                 if (isCropping) {
                     if (cropModified) {
                         onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -879,6 +1014,10 @@ private fun EditPage(
     rotationAngle: Float = 0f,
     zoomScale: Float = 1f,
     isRotating: Boolean = false,
+    activeTextSign: TextSignState? = null,
+    onTextSignChanged: (normX: Float, normY: Float, scale: Float, degrees: Float) -> Unit = { _, _, _, _ -> },
+    onCopyTextSign: () -> Unit = {},
+    onDeleteTextSign: () -> Unit = {},
 ) {
     var measuredContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -943,6 +1082,16 @@ private fun EditPage(
                     imageRect = imageRect,
                     initialNormalizedNodes = cropQuad,
                     onNodesChanged = onNodesChanged,
+                )
+            }
+
+            if (activeTextSign != null && measuredContainerSize != IntSize.Zero) {
+                TextSignatureOverlay(
+                    text = activeTextSign.text,
+                    containerSize = measuredContainerSize,
+                    onCopy = onCopyTextSign,
+                    onDelete = onDeleteTextSign,
+                    onStateChanged = onTextSignChanged,
                 )
             }
 

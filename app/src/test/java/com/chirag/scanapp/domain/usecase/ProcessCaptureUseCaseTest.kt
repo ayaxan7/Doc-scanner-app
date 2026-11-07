@@ -55,6 +55,15 @@ class ProcessCaptureUseCaseTest {
             override fun rotate(sourcePath: String, degrees: Int, outputPath: String) = Unit
             override fun flipHorizontal(sourcePath: String, outputPath: String) = Unit
             override fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String) = Unit
+            override fun burnTextSignature(
+                sourcePath: String,
+                text: String,
+                normalizedX: Float,
+                normalizedY: Float,
+                scale: Float,
+                degrees: Float,
+                outputPath: String,
+            ) = Unit
         }
 
         ProcessCaptureUseCase(spy, TestDispatchers(dispatcher))("/src.jpg", quad, "/out.jpg")

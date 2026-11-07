@@ -103,6 +103,60 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         outputBitmap.recycle()
     }
 
+    override fun burnTextSignature(
+        sourcePath: String,
+        text: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+
+        val width = bitmap.width
+        val height = bitmap.height
+        val outputBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(outputBitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#1E293B")
+            isDither = true
+            isSubpixelText = true
+            textAlign = Paint.Align.CENTER
+            typeface = try {
+                android.graphics.Typeface.create("cursive", android.graphics.Typeface.NORMAL)
+            } catch (e: Exception) {
+                android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+            }
+            textSize = (width * 0.065f) * scale
+        }
+
+        val textBounds = android.graphics.Rect()
+        paint.getTextBounds(text, 0, text.length, textBounds)
+        val verticalOffset = textBounds.height() / 2f - textBounds.bottom
+
+        val centerX = normalizedX.coerceIn(0f, 1f) * width
+        val centerY = normalizedY.coerceIn(0f, 1f) * height
+
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.rotate(degrees)
+        canvas.drawText(text, 0f, verticalOffset, paint)
+        canvas.restore()
+
+        if (bitmap !== outputBitmap) bitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        outputBitmap.recycle()
+    }
+
     private fun decodeSampledBitmap(path: String, maxDimension: Int = 0): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null

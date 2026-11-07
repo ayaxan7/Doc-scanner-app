@@ -207,6 +207,22 @@ class FakePageImageProcessor : PageImageProcessor {
         failTransform?.let { throw it }
         transformedPaths += outputPath
     }
+
+    var failBurnSignature: Throwable? = null
+    val burnedSignaturePaths = mutableListOf<String>()
+
+    override fun burnTextSignature(
+        sourcePath: String,
+        text: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ) {
+        failBurnSignature?.let { throw it }
+        burnedSignaturePaths += outputPath
+    }
 }
 
 /** Throwing an [AppError] keeps failure mapping deterministic in tests. */

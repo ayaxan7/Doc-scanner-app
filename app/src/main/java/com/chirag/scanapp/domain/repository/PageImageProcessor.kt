@@ -31,4 +31,15 @@ interface PageImageProcessor {
 
     /** Transforms the image at [sourcePath] by [degrees] rotation and [zoomScale] factor, writing to [outputPath]. */
     fun transform(sourcePath: String, degrees: Float, zoomScale: Float, outputPath: String)
+
+    /** Burns a text signature onto [sourcePath] at normalized coordinates and writes to [outputPath]. */
+    fun burnTextSignature(
+        sourcePath: String,
+        text: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    )
 }
