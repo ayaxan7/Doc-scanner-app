@@ -42,4 +42,17 @@ interface PageImageProcessor {
         degrees: Float,
         outputPath: String,
     )
+
+    /** Burns an image signature (e.g. drawn or imported) onto [sourcePath] at normalized coordinates. */
+    fun burnImageSignature(
+        sourcePath: String,
+        imagePath: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ) {
+        // Default no-op for backward compatibility with test fakes
+    }
 }

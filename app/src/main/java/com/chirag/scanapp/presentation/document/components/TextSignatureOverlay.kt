@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -46,8 +49,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.document.TextSignState
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -125,14 +130,7 @@ private fun BoxScope.UnselectedTextSignature(
             .wrapContentSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = state.text,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Normal,
-            fontStyle = FontStyle.Italic,
-            fontFamily = FontFamily.Cursive,
-            color = Color(0xFF1E293B),
-        )
+        SignatureContent(state = state)
     }
 }
 
@@ -230,14 +228,7 @@ private fun BoxScope.SelectedTextSignatureOverlay(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = state.text,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Normal,
-                fontStyle = FontStyle.Italic,
-                fontFamily = FontFamily.Cursive,
-                color = Color(0xFF1E293B),
-            )
+            SignatureContent(state = state)
         }
 
         // Resize button positioned at the bottom-right corner of dashed box
@@ -304,5 +295,30 @@ private fun BoxScope.SelectedTextSignatureOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SignatureContent(
+    state: TextSignState,
+) {
+    if (!state.imagePath.isNullOrBlank()) {
+        AsyncImage(
+            model = File(state.imagePath),
+            contentDescription = "Signature",
+            modifier = Modifier
+                .widthIn(max = 160.dp)
+                .heightIn(max = 90.dp),
+            contentScale = ContentScale.Fit,
+        )
+    } else if (!state.text.isNullOrBlank()) {
+        Text(
+            text = state.text,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Normal,
+            fontStyle = FontStyle.Italic,
+            fontFamily = FontFamily.Cursive,
+            color = Color(0xFF1E293B),
+        )
     }
 }

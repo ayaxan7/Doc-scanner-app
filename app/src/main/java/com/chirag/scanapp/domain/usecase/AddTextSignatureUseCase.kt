@@ -34,5 +34,28 @@ class AddTextSignatureUseCase @Inject constructor(
             outputPath
         }
     }
+
+    suspend fun burnImage(
+        sourcePath: String,
+        imagePath: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ): AppResult<String> = withContext(dispatchers.default) {
+        resultOf {
+            imageProcessor.burnImageSignature(
+                sourcePath,
+                imagePath,
+                normalizedX,
+                normalizedY,
+                scale,
+                degrees,
+                outputPath,
+            )
+            outputPath
+        }
+    }
 }
 

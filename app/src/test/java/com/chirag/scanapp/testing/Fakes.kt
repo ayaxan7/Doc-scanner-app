@@ -223,6 +223,19 @@ class FakePageImageProcessor : PageImageProcessor {
         failBurnSignature?.let { throw it }
         burnedSignaturePaths += outputPath
     }
+
+    override fun burnImageSignature(
+        sourcePath: String,
+        imagePath: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ) {
+        failBurnSignature?.let { throw it }
+        burnedSignaturePaths += outputPath
+    }
 }
 
 /** Throwing an [AppError] keeps failure mapping deterministic in tests. */

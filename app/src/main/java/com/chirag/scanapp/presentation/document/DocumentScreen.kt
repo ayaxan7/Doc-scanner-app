@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import android.widget.Toast
+import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
@@ -497,6 +498,7 @@ private fun ReviewPager(
     )
     // ── In-session Text Signatures state ──────────────────────────────────────
     var isAddingText by remember { mutableStateOf(false) }
+    var isDrawingSign by remember { mutableStateOf(false) }
     var pendingText by remember { mutableStateOf("") }
     var sessionTextSigns by remember { mutableStateOf<List<TextSignState>>(emptyList()) }
     var selectedTextSignId by remember { mutableStateOf<String?>(null) }
@@ -640,9 +642,13 @@ private fun ReviewPager(
                     },
                     onCopyTextSign = { id ->
                         sessionTextSigns.find { it.id == id }?.let { sign ->
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Signature", sign.text))
-                            Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT).show()
+                            if (!sign.text.isNullOrBlank()) {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Signature", sign.text))
+                                Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Signature duplicated", Toast.LENGTH_SHORT).show()
+                            }
                             val duplicate = sign.copy(
                                 id = UUID.randomUUID().toString(),
                                 normX = (sign.normX + 0.04f).coerceAtMost(0.9f),
@@ -704,7 +710,10 @@ private fun ReviewPager(
                         showSignSheet = false
 
                         when (option) {
-                            "draw" -> onToolClick("draw_sign")
+                            "draw" -> {
+                                selectedTextSignId = null
+                                isDrawingSign = true
+                            }
                             "text" -> {
                                 selectedTextSignId = null
                                 pendingText = ""
@@ -999,6 +1008,23 @@ private fun ReviewPager(
                 }
             }
         }
+    }
+
+    if (isDrawingSign) {
+        DrawSignatureDialog(
+            onDismiss = { isDrawingSign = false },
+            onSignatureDrawn = { filePath ->
+                val newSign = TextSignState(
+                    pageIndex = currentPage,
+                    imagePath = filePath,
+                    normX = 0.5f,
+                    normY = 0.5f,
+                )
+                sessionTextSigns = sessionTextSigns + newSign
+                selectedTextSignId = newSign.id
+                isDrawingSign = false
+            }
+        )
     }
 }
 

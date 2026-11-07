@@ -157,6 +157,79 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         outputBitmap.recycle()
     }
 
+    override fun burnImageSignature(
+        sourcePath: String,
+        imagePath: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        scale: Float,
+        degrees: Float,
+        outputPath: String,
+    ) {
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read capture at $sourcePath")
+        val signFile = File(imagePath)
+        if (!signFile.exists()) {
+            // If signature file is missing, just copy source to output
+            val outFile = File(outputPath).apply { parentFile?.mkdirs() }
+            FileOutputStream(outFile).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+            }
+            bitmap.recycle()
+            return
+        }
+        val signBitmap = BitmapFactory.decodeFile(signFile.absolutePath)
+        if (signBitmap == null) {
+            val outFile = File(outputPath).apply { parentFile?.mkdirs() }
+            FileOutputStream(outFile).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+            }
+            bitmap.recycle()
+            return
+        }
+
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+
+        val width = bitmap.width
+        val height = bitmap.height
+        val outputBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(outputBitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+
+        val baseWidth = width * 0.35f
+        val targetWidth = baseWidth * scale
+        val targetHeight = if (signBitmap.width > 0) {
+            targetWidth * (signBitmap.height.toFloat() / signBitmap.width.toFloat())
+        } else {
+            targetWidth
+        }
+
+        val centerX = normalizedX.coerceIn(0f, 1f) * width
+        val centerY = normalizedY.coerceIn(0f, 1f) * height
+
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.rotate(degrees)
+        val dstRect = android.graphics.RectF(
+            -targetWidth / 2f,
+            -targetHeight / 2f,
+            targetWidth / 2f,
+            targetHeight / 2f
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(signBitmap, null, dstRect, paint)
+        canvas.restore()
+
+        if (bitmap !== outputBitmap) bitmap.recycle()
+        signBitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        outputBitmap.recycle()
+    }
+
     private fun decodeSampledBitmap(path: String, maxDimension: Int = 0): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null

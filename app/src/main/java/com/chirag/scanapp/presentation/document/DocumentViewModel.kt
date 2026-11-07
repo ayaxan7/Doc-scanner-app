@@ -183,19 +183,34 @@ class DocumentViewModel @Inject constructor(
                 if (pageIndex < 0 || pageIndex >= currentPaths.size) continue
                 var currentPath = currentPaths[pageIndex]
                 for (sign in pageSigns) {
-                    if (sign.text.isBlank()) continue
                     val output = File(currentPath).parentFile
-                        ?.resolve("textsign-${System.currentTimeMillis()}-${sign.id.take(4)}.jpg")
+                        ?.resolve("sign-${System.currentTimeMillis()}-${sign.id.take(4)}.jpg")
                         ?: continue
-                    val result = addTextSignatureUseCase?.invoke(
-                        sourcePath = currentPath,
-                        text = sign.text,
-                        normalizedX = sign.normX,
-                        normalizedY = sign.normY,
-                        scale = sign.scale,
-                        degrees = sign.degrees,
-                        outputPath = output.absolutePath,
-                    )
+                    val result = when {
+                        !sign.imagePath.isNullOrBlank() -> {
+                            addTextSignatureUseCase?.burnImage(
+                                sourcePath = currentPath,
+                                imagePath = sign.imagePath,
+                                normalizedX = sign.normX,
+                                normalizedY = sign.normY,
+                                scale = sign.scale,
+                                degrees = sign.degrees,
+                                outputPath = output.absolutePath,
+                            )
+                        }
+                        !sign.text.isNullOrBlank() -> {
+                            addTextSignatureUseCase?.invoke(
+                                sourcePath = currentPath,
+                                text = sign.text,
+                                normalizedX = sign.normX,
+                                normalizedY = sign.normY,
+                                scale = sign.scale,
+                                degrees = sign.degrees,
+                                outputPath = output.absolutePath,
+                            )
+                        }
+                        else -> null
+                    }
                     if (result is AppResult.Success) {
                         currentPath = result.value
                     }
