@@ -34,4 +34,7 @@ interface DocumentRepository {
 
     /** Stores the path of a saved PDF rendition for a document. */
     suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
+
+    /** Removes a document record (and its page image files) from app storage. */
+    suspend fun deleteDocument(documentId: Long)
 }

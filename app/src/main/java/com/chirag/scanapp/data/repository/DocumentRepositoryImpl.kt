@@ -11,6 +11,7 @@ import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.PageSizeProvider
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -101,4 +102,10 @@ class DocumentRepositoryImpl @Inject constructor(
         withContext(dispatchers.io) {
             documentDao.updateDocumentPdf(documentId, pdfPath)
         }
+
+    override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
+        val entity = documentDao.getById(documentId) ?: return@withContext
+        entity.pagePaths.forEach { path -> File(path).delete() }
+        documentDao.deleteDocumentById(documentId)
+    }
 }

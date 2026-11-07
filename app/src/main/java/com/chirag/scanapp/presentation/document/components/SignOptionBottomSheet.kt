@@ -110,7 +110,7 @@ import com.chirag.scanapp.presentation.theme.PrimaryBlue
             SignOptionItem(
                 title = "Draw Sign",
                 icon = R.drawable.ic_draw_sign,
-                selected = true,
+                selected = false,
                 onClick = { onOptionSelected("draw") }
             )
 

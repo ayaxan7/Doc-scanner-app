@@ -25,6 +25,13 @@ interface DocumentDao {
 
     @Query(
         """
+        DELETE FROM documents WHERE id = :documentId
+        """,
+    )
+    suspend fun deleteDocumentById(documentId: Long): Int
+
+    @Query(
+        """
         UPDATE documents
         SET title = :title, summary = :summary, keyPoints = :keyPoints, hashtags = :hashtags
         WHERE id = :documentId

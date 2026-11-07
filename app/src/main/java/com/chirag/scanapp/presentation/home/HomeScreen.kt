@@ -24,9 +24,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,19 +57,23 @@ import com.chirag.scanapp.presentation.theme.TextDark
 @Composable
 fun HomeScreen(
     onStartScan: () -> Unit,
+    onUpload: () -> Unit,
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
     homeViewModel: HomeViewModel = hiltViewModel(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
     HomeContent(
         uiState = uiState,
         onStartScan = onStartScan,
+        onUpload = onUpload,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
+        snackbarHostState = snackbarHostState,
     )
 }
 
@@ -74,10 +81,12 @@ fun HomeScreen(
 fun HomeContent(
     uiState: HomeUiState,
     onStartScan: () -> Unit,
+    onUpload: () -> Unit,
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val tools = HomeDefaults.tools
     val favoriteDocs = HomeDefaults.favoriteDocuments
@@ -106,7 +115,7 @@ fun HomeContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload, onClick = {})
+                    iconRes = R.drawable.ic_upload, onClick = onUpload)
 
                 FloatingActionButtonItem(
                     iconRes = R.drawable.ic_scan, onClick = onStartScan)
@@ -115,6 +124,7 @@ fun HomeContent(
 
         floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
     ) { innerPadding ->
+        SnackbarHost(hostState = snackbarHostState)
 
         LazyColumn(
             modifier = Modifier
@@ -129,7 +139,10 @@ fun HomeContent(
             // Tools Section
             item {
                 ToolsSection(tools = tools, onToolClick = { tool ->
-                    if (tool.title == "Scan") onStartScan()
+                    when (tool.title) {
+                        "Scan" -> onStartScan()
+                        "Upload" -> onUpload()
+                    }
                 })
             }
 
@@ -141,9 +154,7 @@ fun HomeContent(
                         .fillMaxWidth()
                         .padding(
                             horizontal = 16.dp
-                        ), onUploadClick = {
-                        // Your upload/open file action here
-                    })
+                        ), onUploadClick = onUpload)
             }
 
             if (uiState.documents.isNotEmpty()) {

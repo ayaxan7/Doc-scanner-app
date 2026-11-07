@@ -1,10 +1,20 @@
 package com.chirag.scanapp.presentation.navigation
 
+import android.Manifest.permission
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -19,10 +29,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
+import kotlinx.coroutines.launch
 import com.chirag.scanapp.presentation.document.DocumentScreen
 import com.chirag.scanapp.presentation.folders.FolderDetailScreen
 import com.chirag.scanapp.presentation.folders.FoldersScreen
 import com.chirag.scanapp.presentation.home.HomeScreen
+import com.chirag.scanapp.presentation.home.ImportViewModel
+import com.chirag.scanapp.presentation.home.buildImportFilePickerIntent
 import com.chirag.scanapp.presentation.profile.ProfileScreen
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.CameraScreen
@@ -58,13 +71,73 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
         startDestination = Routes.HOME,
     ) {
         composable(Routes.HOME) {
+            val context = LocalContext.current
+            val snackbarHostState = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+            val importViewModel = hiltViewModel<ImportViewModel>()
+
+            // Full system file picker (PDFs, office documents and images), multi-select allowed.
+            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+                val data = result.data
+                val resultCode = result.resultCode
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    importViewModel.onFilesPicked(data)
+                } else if (resultCode == Activity.RESULT_CANCELED) {
+                    // User dismissed the picker without choosing anything — silent.
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Could not open the selected file(s).")
+                    }
+                }
+            }
+
+            // Storage permission → system dialog; on grant open the file picker,
+            // on denial show a snackbar at the bottom.
+            val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+                if (granted) {
+                    filePickerLauncher.launch(buildImportFilePickerIntent())
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            "Storage permission is required, please try again"
+                        )
+                    }
+                }
+            }
+
+            // Convert the imported file(s) into document pages and open the document screen.
+            LaunchedEffect(importViewModel) {
+                importViewModel.events.collect { event ->
+                    when (event) {
+                        is ImportViewModel.ImportEvent.Ready -> {
+                            navController.navigate(Routes.document(0L))
+                        }
+                        is ImportViewModel.ImportEvent.Failed -> {
+                            snackbarHostState.showSnackbar(event.message)
+                        }
+                    }
+                }
+            }
+
             HomeScreen(
                 onStartScan = { navController.navigate(Routes.SCAN_GRAPH) },
+                onUpload = {
+                    if (ContextCompat.checkSelfPermission(
+                            context,
+                            permission.READ_MEDIA_IMAGES,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        filePickerLauncher.launch(buildImportFilePickerIntent())
+                    } else {
+                        permissionLauncher.launch(permission.READ_MEDIA_IMAGES)
+                    }
+                },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
                     navController.navigate(Routes.document(docId))
                 },
+                snackbarHostState = snackbarHostState,
             )
         }
 

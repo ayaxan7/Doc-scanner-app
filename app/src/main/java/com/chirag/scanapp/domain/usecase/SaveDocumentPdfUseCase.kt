@@ -2,10 +2,6 @@ package com.chirag.scanapp.domain.usecase
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.chirag.scanapp.core.dispatchers.AppDispatchers
@@ -47,16 +43,6 @@ class SaveDocumentPdfUseCase @Inject constructor(
                     bitmap.recycle()
                 }
 
-                // Summary page comes after the scanned document pages.
-                val summaryPage = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, document.pagePaths.size + 1).create())
-                val canvas = summaryPage.canvas
-                canvas.drawText(document.title.ifBlank { "Scanned document" }, 40f, 100f, titlePaint())
-                canvas.drawText(
-                    android.text.format.DateFormat.format("dd MMM yyyy", document.createdAt).toString(),
-                    40f, 132f, metaPaint(),
-                )
-                pdf.finishPage(summaryPage)
-
                 pdf.writeTo(target.outputStream())
             } catch (io: java.io.IOException) {
                 throw AppError.Storage
@@ -72,15 +58,4 @@ class SaveDocumentPdfUseCase @Inject constructor(
         .replace(Regex("[^A-Za-z0-9 _-]"), "")
         .trim()
         .replace(Regex("\\s+"), "_")
-
-    private fun titlePaint(): Paint = Paint().apply {
-        color = Color.rgb(31, 41, 55)
-        textSize = 22f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-
-    private fun metaPaint(): Paint = Paint().apply {
-        color = Color.rgb(107, 114, 128)
-        textSize = 11f
-    }
 }

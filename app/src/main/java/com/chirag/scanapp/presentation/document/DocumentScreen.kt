@@ -144,7 +144,11 @@ fun DocumentScreen(
                     }
 
                     is DocumentEvent.Downloaded -> {
-                        snackbarHostState.showSnackbar("Downloaded to phone storage: ${event.fileName}")
+                        if (viewModel.hasNotificationPermission) {
+                            viewModel.showDownloadNotification(event.fileName, event.uri)
+                        } else {
+                            snackbarHostState.showSnackbar("download successful!! View the document in ur device files")
+                        }
                     }
 
                     is DocumentEvent.Failed -> {
@@ -161,6 +165,10 @@ fun DocumentScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, event.fileName))
+                    }
+
+                    is DocumentEvent.Deleted -> {
+                        onBack()
                     }
                 }
             }

@@ -2,10 +2,6 @@ package com.chirag.scanapp.data.file
 
 import android.content.ContentValues
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Build
@@ -14,7 +10,6 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.chirag.scanapp.core.dispatchers.AppDispatchers
 import com.chirag.scanapp.core.error.AppError
-import com.chirag.scanapp.core.util.DocumentFormatters
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
@@ -46,8 +41,7 @@ class DocumentPdfExporter @Inject constructor(
         val draft = File(context.cacheDir, "exports/$fileName").apply { parentFile?.mkdirs() }
         val document = PdfDocument()
         try {
-            renderSummaryPage(document, title, createdAt, analysis)
-            pagePaths.forEachIndexed { index, path -> renderImagePage(document, path, index + 2) }
+            pagePaths.forEachIndexed { index, path -> renderImagePage(document, path, index + 1) }
             draft.outputStream().use(document::writeTo)
         } catch (io: java.io.IOException) {
             throw AppError.Storage
@@ -58,50 +52,6 @@ class DocumentPdfExporter @Inject constructor(
             ExportTarget.Downloads -> publishToDownloads(draft, fileName)
             ExportTarget.Share -> shareUri(draft, fileName)
         }
-    }
-
-    private fun renderSummaryPage(
-        document: PdfDocument,
-        title: String,
-        createdAt: Long,
-        analysis: DocumentAnalysis?,
-    ) {
-        val page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create())
-        val canvas = page.canvas
-        var y = MARGIN_TOP
-
-        canvas.drawText(title.ifBlank { "Scanned document" }, MARGIN_LEFT.toFloat(), y.toFloat(), titlePaint())
-        y += 28
-        canvas.drawText(DocumentFormatters.formatDate(createdAt), MARGIN_LEFT.toFloat(), y.toFloat(), metaPaint())
-        y += 36
-
-        analysis?.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-            canvas.drawText("Summary", MARGIN_LEFT.toFloat(), y.toFloat(), headingPaint())
-            y += 24
-            y = drawWrapped(canvas, summary, bodyPaint(), MARGIN_LEFT, y, TEXT_WIDTH)
-            y += 28
-        }
-
-        analysis?.keyPoints.orEmpty().takeIf { it.isNotEmpty() }?.let { points ->
-            canvas.drawText("Key points", MARGIN_LEFT.toFloat(), y.toFloat(), headingPaint())
-            y += 24
-            points.forEach { point ->
-                y = drawWrapped(canvas, "• $point", bodyPaint(), MARGIN_LEFT, y, TEXT_WIDTH)
-                y += 8
-            }
-            y += 20
-        }
-
-        analysis?.hashtags.orEmpty().takeIf { it.isNotEmpty() }?.let { tags ->
-            canvas.drawText(
-                tags.joinToString(" ") { "#$it" },
-                MARGIN_LEFT.toFloat(),
-                y.toFloat(),
-                metaPaint(),
-            )
-        }
-
-        document.finishPage(page)
     }
 
     private fun renderImagePage(document: PdfDocument, path: String, pageNumber: Int) {
@@ -118,57 +68,6 @@ class DocumentPdfExporter @Inject constructor(
         .replace(Regex("[^A-Za-z0-9 _-]"), "")
         .trim()
         .replace(Regex("\\s+"), "_")
-
-    private fun titlePaint(): Paint = Paint().apply {
-        color = Color.rgb(31, 41, 55)
-        textSize = 22f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-
-    private fun headingPaint(): Paint = Paint().apply {
-        color = Color.rgb(30, 64, 175)
-        textSize = 15f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-
-    private fun bodyPaint(): Paint = Paint().apply {
-        color = Color.rgb(55, 65, 81)
-        textSize = 12f
-    }
-
-    private fun metaPaint(): Paint = Paint().apply {
-        color = Color.rgb(107, 114, 128)
-        textSize = 11f
-    }
-
-    private fun drawWrapped(
-        canvas: Canvas,
-        text: String,
-        paint: Paint,
-        left: Int,
-        top: Int,
-        width: Int,
-    ): Int {
-        var y = top.toFloat()
-        text.split("\n").forEach { paragraph ->
-            var line = StringBuilder()
-            paragraph.split(" ").forEach { word ->
-                val candidate = if (line.isEmpty()) word else "$line $word"
-                if (paint.measureText(candidate) > width && line.isNotEmpty()) {
-                    canvas.drawText(line.toString(), left.toFloat(), y, paint)
-                    y += paint.textSize + 4f
-                    line = StringBuilder(word)
-                } else {
-                    line = StringBuilder(candidate)
-                }
-            }
-            if (line.isNotEmpty()) {
-                canvas.drawText(line.toString(), left.toFloat(), y, paint)
-                y += paint.textSize + 4f
-            }
-        }
-        return y.toInt()
-    }
 
     private fun shareUri(file: File, fileName: String): ExportedFile = ExportedFile(
         fileName = fileName,
@@ -207,13 +106,5 @@ class DocumentPdfExporter @Inject constructor(
         val target = File(dir, fileName)
         draft.inputStream().use { input -> target.outputStream().use { out -> input.copyTo(out) } }
         return ExportedFile(fileName, Uri.fromFile(target).toString())
-    }
-
-    private companion object {
-        const val PAGE_WIDTH = 595
-        const val PAGE_HEIGHT = 842
-        const val MARGIN_LEFT = 40
-        const val MARGIN_TOP = 48
-        const val TEXT_WIDTH = PAGE_WIDTH - 2 * MARGIN_LEFT
     }
 }

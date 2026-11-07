@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.result.AppResult
+import com.chirag.scanapp.core.notification.NotificationHelper
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportTarget
@@ -52,6 +53,7 @@ class DocumentViewModel @Inject constructor(
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
     private val pendingScanPages: PendingScanPagesHolder? = null,
+    private val notificationHelper: NotificationHelper,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
@@ -93,6 +95,13 @@ class DocumentViewModel @Inject constructor(
     fun retry() = loadAndAnalyse()
 
     fun download() = export(ExportTarget.Downloads)
+
+    val hasNotificationPermission: Boolean
+        get() = notificationHelper.hasNotificationPermission()
+
+    fun showDownloadNotification(fileName: String, uri: String) {
+        notificationHelper.showDownloadNotification(fileName, uri)
+    }
 
     fun share() = export(ExportTarget.Share)
 
@@ -488,7 +497,12 @@ class DocumentViewModel @Inject constructor(
         lastCropAspectRatios.putAll(newRatios)
 
         viewModelScope.launch {
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+            if (updated.isEmpty()) {
+                documentRepository?.deleteDocument(currentDocumentId)
+                _events.send(DocumentEvent.Deleted(currentDocumentId))
+            } else {
+                documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+            }
         }
     }
 
@@ -501,7 +515,7 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
                 is AppResult.Success -> {
                     val event = if (target == ExportTarget.Downloads) {
-                        DocumentEvent.Downloaded(result.value.fileName)
+                        DocumentEvent.Downloaded(result.value.fileName, result.value.uri)
                     } else {
                         DocumentEvent.ShareReady(result.value.uri, result.value.fileName)
                     }
