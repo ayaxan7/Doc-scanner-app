@@ -66,7 +66,15 @@ import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.SecondaryColor
 import com.chirag.scanapp.presentation.theme.TextDark
 import com.chirag.scanapp.domain.model.ExportedFile
-
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun HomeScreen(
     onStartScan: () -> Unit,
@@ -126,7 +134,47 @@ fun HomeContent(
     val recentDocs = uiState.documents
 
     var expandedMenuDocId by remember { mutableStateOf<Long?>(null) }
+    val listState = rememberLazyListState()
 
+    var controlsVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(listState) {
+        var previousIndex = 0
+        var previousOffset = 0
+
+        snapshotFlow {
+            listState.firstVisibleItemIndex to
+                    listState.firstVisibleItemScrollOffset
+        }
+            .distinctUntilChanged()
+            .collect { (currentIndex, currentOffset) ->
+
+                val isAtTop = currentIndex == 0 && currentOffset == 0
+
+                if (isAtTop) {
+                    controlsVisible = true
+                } else {
+                    val scrollingDown =
+                        currentIndex > previousIndex ||
+                                (currentIndex == previousIndex &&
+                                        currentOffset > previousOffset)
+
+                    val scrollingUp =
+                        currentIndex < previousIndex ||
+                                (currentIndex == previousIndex &&
+                                        currentOffset < previousOffset)
+
+                    if (scrollingDown) {
+                        controlsVisible = false
+                    } else if (scrollingUp) {
+                        controlsVisible = true
+                    }
+                }
+
+                previousIndex = currentIndex
+                previousOffset = currentOffset
+            }
+    }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -134,33 +182,58 @@ fun HomeContent(
         },
 
         bottomBar = {
-            BottomNavigationBar(
-                selectedIndex = selectedNavIndex,
-                onItemSelected = onNavItemSelected,
-                modifier = Modifier.padding(
-                    horizontal = 16.dp, vertical = 14.dp
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = slideInVertically(
+                    initialOffsetY = { it }
+                ) + fadeIn(),
+                exit = slideOutVertically(
+                    targetOffsetY = { it }
+                ) + fadeOut()
+            ) {
+                BottomNavigationBar(
+                    selectedIndex = selectedNavIndex,
+                    onItemSelected = onNavItemSelected,
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 14.dp
+                    )
                 )
-            )
+            }
         },
 
         floatingActionButton = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = slideInVertically(
+                    initialOffsetY = { it }
+                ) + fadeIn(),
+                exit = slideOutVertically(
+                    targetOffsetY = { it }
+                ) + fadeOut()
             ) {
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload, onClick = onUpload)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    FloatingActionButtonItem(
+                        iconRes = R.drawable.ic_upload,
+                        onClick = onUpload
+                    )
 
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan, onClick = onStartScan)
+                    FloatingActionButtonItem(
+                        iconRes = R.drawable.ic_scan,
+                        onClick = onStartScan
+                    )
+                }
             }
         },
 
         floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
     ) { innerPadding ->
         SnackbarHost(hostState = snackbarHostState)
-
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -169,7 +242,6 @@ fun HomeContent(
                 top = 10.dp, bottom = 20.dp
             )
         ) {
-
             // Tools Section
             item {
                 ToolsSection(tools = tools, onToolClick = { tool ->
