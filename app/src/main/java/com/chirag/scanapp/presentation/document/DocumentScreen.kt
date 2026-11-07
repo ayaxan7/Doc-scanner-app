@@ -4,9 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,8 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -44,13 +47,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -88,31 +88,29 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.document.components.TextSignatureItem
-import java.io.FileOutputStream
-import java.util.UUID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.ScanAppTheme
 import com.chirag.scanapp.presentation.theme.TextGray
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 @Composable
 fun DocumentScreen(
@@ -147,13 +145,13 @@ fun DocumentScreen(
                         if (viewModel.hasNotificationPermission) {
                             viewModel.showDownloadNotification(event.fileName, event.uri)
                         } else {
-                            snackbarHostState.showSnackbar("download successful!! View the document in ur device files")
+                            snackbarHostState.showSnackbar("Download successful!!! View the document in your device's files")
                         }
                     }
 
                     is DocumentEvent.Failed -> {
                         snackbarHostState.showSnackbar(
-                            event.message.literalOrNull() ?: "Something went wrong"
+                            "Something went wrong"
                         )
                         Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
                     }
@@ -161,7 +159,7 @@ fun DocumentScreen(
                     is DocumentEvent.ShareReady -> {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/pdf"
-                            putExtra(Intent.EXTRA_STREAM, Uri.parse(event.uri))
+                            putExtra(Intent.EXTRA_STREAM, event.uri.toUri())
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, event.fileName))
@@ -182,10 +180,7 @@ fun DocumentScreen(
         onToolClick = viewModel::onToolClick,
         onSaveCrop = { pageIndex, quad, ratioName, onDone ->
             viewModel.cropPage(
-                pageIndex,
-                quad,
-                ratioName,
-                onDone
+                pageIndex, quad, ratioName, onDone
             )
         },
         onRotatePage = viewModel::rotatePage,
@@ -299,11 +294,10 @@ fun DocumentContent(
             when {
                 uiState.isAnalysing -> AnalysingBody()
 
-                uiState.analysisError != null && !uiState.hasAnalysis ->
-                    AnalysisFailedBody(
-                        message = uiState.analysisError.literalOrNull() ?: "",
-                        onRetry = onRetry,
-                    )
+                uiState.analysisError != null && !uiState.hasAnalysis -> AnalysisFailedBody(
+                    message = uiState.analysisError.literalOrNull() ?: "",
+                    onRetry = onRetry,
+                )
 
                 else -> ReviewPager(
                     uiState = uiState,
@@ -328,7 +322,12 @@ fun DocumentContent(
             }
         }
 
-        SnackbarHost(hostState = snackbarHostState)
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp)
+        )
     }
 }
 
@@ -501,10 +500,7 @@ private fun ReviewPager(
     var deletingPage by remember { mutableStateOf<Int?>(null) }
     val initialQuad = remember {
         listOf(
-            Offset(0.04f, 0.05f),
-            Offset(0.96f, 0.08f),
-            Offset(0.95f, 0.95f),
-            Offset(0.05f, 0.94f)
+            Offset(0.04f, 0.05f), Offset(0.96f, 0.08f), Offset(0.95f, 0.95f), Offset(0.05f, 0.94f)
         )
     }
     var showSignSheet by remember { mutableStateOf(false) }
@@ -548,7 +544,9 @@ private fun ReviewPager(
                         }
                     } else {
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context, "Could not load selected image", Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 } catch (e: Exception) {
@@ -603,7 +601,9 @@ private fun ReviewPager(
         }
     }
 
-    LaunchedEffect(isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage, sessionTextSigns) {
+    LaunchedEffect(
+        isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage, sessionTextSigns
+    ) {
         onRegisterBackAction(performBackWithSave)
     }
 
@@ -644,122 +644,127 @@ private fun ReviewPager(
         Column(modifier = Modifier.fillMaxSize()) {
             Spacer(modifier = Modifier.height(12.dp))
             SegmentedTabs(
-            selectedIndex = selectedTab,
-            onSelect = {
-                selectedTextSignId = null
-                if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
-                    onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                    rotateAngle = 0f
-                    rotateZoom = 1f
-                }
-                if (isRotating) isRotating = false
-                selectedTab = it
-            },
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+                selectedIndex = selectedTab,
+                onSelect = {
+                    selectedTextSignId = null
+                    if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                        rotateAngle = 0f
+                        rotateZoom = 1f
+                    }
+                    if (isRotating) isRotating = false
+                    selectedTab = it
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
-        when (selectedTab) {
-            0 -> HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .weight(1f)
-                    .clipToBounds(),
-                userScrollEnabled = !isRotating && !isCropping && selectedTextSignId == null,
-            ) { index ->
-                val displayPath = if (isCropping && index == currentPage) {
-                    originalPagePaths[index] ?: pagePaths[index]
-                } else {
-                    pagePaths[index]
-                }
-                EditPage(
-                    pagePath = displayPath,
-                    pageIndex = index,
-                    isCropping = isCropping && index == currentPage,
-                    cropQuad = cropQuad,
-                    onNodesChanged = { cropQuad = it; cropModified = true },
-                    onSaveCrop = {
-                        onSaveCrop(currentPage, it, selectedRatio.name) { }; isCropping =
-                        false; cropQuad = initialQuad; cropModified = false
-                    },
-                    onDeletePage = { deletingPage = it },
-                    rotationAngle = if (index == currentPage) rotateAngle else 0f,
-                    zoomScale = if (index == currentPage) rotateZoom else 1f,
-                    isRotating = isRotating && index == currentPage,
-                    pageTextSigns = sessionTextSigns.filter { it.pageIndex == index },
-                    selectedTextSignId = if (index == currentPage) selectedTextSignId else null,
-                    onSelectTextSign = { id -> selectedTextSignId = id },
-                    onDeselectTextSign = { selectedTextSignId = null },
-                    onUpdateTextSign = { id, x, y, scale, deg ->
-                        sessionTextSigns = sessionTextSigns.map { sign ->
-                            if (sign.id == id) sign.copy(normX = x, normY = y, scale = scale, degrees = deg)
-                            else sign
-                        }
-                    },
-                    onCopyTextSign = { id ->
-                        sessionTextSigns.find { it.id == id }?.let { sign ->
-                            if (!sign.text.isNullOrBlank()) {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Signature", sign.text))
-                                Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Signature duplicated", Toast.LENGTH_SHORT).show()
+            when (selectedTab) {
+                0 -> HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clipToBounds(),
+                    userScrollEnabled = !isRotating && !isCropping && selectedTextSignId == null,
+                ) { index ->
+                    val displayPath = if (isCropping && index == currentPage) {
+                        originalPagePaths[index] ?: pagePaths[index]
+                    } else {
+                        pagePaths[index]
+                    }
+                    EditPage(
+                        pagePath = displayPath,
+                        pageIndex = index,
+                        isCropping = isCropping && index == currentPage,
+                        cropQuad = cropQuad,
+                        onNodesChanged = { cropQuad = it; cropModified = true },
+                        onSaveCrop = {
+                            onSaveCrop(currentPage, it, selectedRatio.name) { }; isCropping =
+                            false; cropQuad = initialQuad; cropModified = false
+                        },
+                        onDeletePage = { deletingPage = it },
+                        rotationAngle = if (index == currentPage) rotateAngle else 0f,
+                        zoomScale = if (index == currentPage) rotateZoom else 1f,
+                        isRotating = isRotating && index == currentPage,
+                        pageTextSigns = sessionTextSigns.filter { it.pageIndex == index },
+                        selectedTextSignId = if (index == currentPage) selectedTextSignId else null,
+                        onSelectTextSign = { id -> selectedTextSignId = id },
+                        onDeselectTextSign = { selectedTextSignId = null },
+                        onUpdateTextSign = { id, x, y, scale, deg ->
+                            sessionTextSigns = sessionTextSigns.map { sign ->
+                                if (sign.id == id) sign.copy(
+                                    normX = x, normY = y, scale = scale, degrees = deg
+                                )
+                                else sign
                             }
-                            val duplicate = sign.copy(
-                                id = UUID.randomUUID().toString(),
-                                normX = (sign.normX + 0.04f).coerceAtMost(0.9f),
-                                normY = (sign.normY + 0.04f).coerceAtMost(0.9f),
-                            )
-                            sessionTextSigns = sessionTextSigns + duplicate
-                            selectedTextSignId = duplicate.id
-                        }
-                    },
-                    onDeleteTextSign = { id ->
-                        sessionTextSigns = sessionTextSigns.filter { it.id != id }
-                        if (selectedTextSignId == id) {
-                            selectedTextSignId = null
-                        }
-                    },
+                        },
+                        onCopyTextSign = { id ->
+                            sessionTextSigns.find { it.id == id }?.let { sign ->
+                                if (!sign.text.isNullOrBlank()) {
+                                    val clipboard =
+                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText("Signature", sign.text)
+                                    )
+                                    Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT)
+                                        .show()
+                                } else {
+                                    Toast.makeText(
+                                        context, "Signature duplicated", Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                val duplicate = sign.copy(
+                                    id = UUID.randomUUID().toString(),
+                                    normX = (sign.normX + 0.04f).coerceAtMost(0.9f),
+                                    normY = (sign.normY + 0.04f).coerceAtMost(0.9f),
+                                )
+                                sessionTextSigns = sessionTextSigns + duplicate
+                                selectedTextSignId = duplicate.id
+                            }
+                        },
+                        onDeleteTextSign = { id ->
+                            sessionTextSigns = sessionTextSigns.filter { it.id != id }
+                            if (selectedTextSignId == id) {
+                                selectedTextSignId = null
+                            }
+                        },
+                    )
+                }
+
+                1 -> SummaryPage(
+                    uiState = uiState,
+                    onDownload = { ensureAllSessionTextsBurned { onDownload() } },
+                    onShare = { ensureAllSessionTextsBurned { onShare() } },
                 )
             }
 
-            1 -> SummaryPage(
-                uiState = uiState,
-                onDownload = { ensureAllSessionTextsBurned { onDownload() } },
-                onShare = { ensureAllSessionTextsBurned { onShare() } },
-            )
-        }
-
-        if (selectedTab == 0 && !isCropping && !isRotating) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (totalPages > 0) {
-                    Text(
-                        text = "${currentPage + 1}/$totalPages",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextGray,
-                    )
-                } else {
-                    Text(
-                        text = "No pages yet. Tap Add to scan your first page.",
-                        color = TextGray,
-                        fontSize = 14.sp,
-                    )
+            if (selectedTab == 0 && !isCropping && !isRotating) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (totalPages > 0) {
+                        Text(
+                            text = "${currentPage + 1}/$totalPages",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextGray,
+                        )
+                    } else {
+                        Text(
+                            text = "No pages yet. Tap Add to scan your first page.",
+                            color = TextGray,
+                            fontSize = 14.sp,
+                        )
+                    }
                 }
             }
-        }
-        if (showSignSheet) {
-            SignOptionBottomSheet(
-                sheetState = signSheetState,
-                onDismiss = {
+            if (showSignSheet) {
+                SignOptionBottomSheet(sheetState = signSheetState, onDismiss = {
                     showSignSheet = false
-                },
-                onOptionSelected = { option ->
+                }, onOptionSelected = { option ->
                     coroutineScope.launch {
                         signSheetState.hide()
                         showSignSheet = false
@@ -769,100 +774,173 @@ private fun ReviewPager(
                                 selectedTextSignId = null
                                 isDrawingSign = true
                             }
+
                             "text" -> {
                                 selectedTextSignId = null
                                 pendingText = ""
                                 isAddingText = true
                             }
+
                             "import" -> {
                                 selectedTextSignId = null
                                 importSignLauncher.launch("image/*")
                             }
                         }
                     }
-                }
-            )
-        }
-        if (isRotating) {
-            RotateEditBar(
-                activeControl = activeRotateControl,
-                onSelectControl = { activeRotateControl = it },
-                angle = rotateAngle,
-                onAngleChange = { rotateAngle = it },
-                zoom = rotateZoom,
-                onZoomChange = { rotateZoom = it },
-                onFlip = {
-                    onFlipPage(currentPage) { }
-                },
-                onRotate90 = {
-                    onRotatePage(currentPage) { }
-                },
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-        if (isCropping) {
-            CropAspectRatioBar(
-                selectedRatio = selectedRatio,
-                onRatioSelected = { ratio ->
-                    selectedRatio = ratio
-                    cropModified = true
-                    cropQuad = when (ratio) {
-                        CropAspectRatio.AUTO_DETECT -> initialQuad
-                        CropAspectRatio.FREE -> listOf(
-                            Offset(0.02f, 0.02f),
-                            Offset(0.98f, 0.02f),
-                            Offset(0.98f, 0.98f),
-                            Offset(0.02f, 0.98f)
-                        )
+                })
+            }
+            if (isRotating) {
+                RotateEditBar(
+                    activeControl = activeRotateControl,
+                    onSelectControl = { activeRotateControl = it },
+                    angle = rotateAngle,
+                    onAngleChange = { rotateAngle = it },
+                    zoom = rotateZoom,
+                    onZoomChange = { rotateZoom = it },
+                    onFlip = {
+                        onFlipPage(currentPage) { }
+                    },
+                    onRotate90 = {
+                        onRotatePage(currentPage) { }
+                    },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            if (isCropping) {
+                CropAspectRatioBar(
+                    selectedRatio = selectedRatio, onRatioSelected = { ratio ->
+                        selectedRatio = ratio
+                        cropModified = true
+                        cropQuad = when (ratio) {
+                            CropAspectRatio.AUTO_DETECT -> initialQuad
+                            CropAspectRatio.FREE -> listOf(
+                                Offset(0.02f, 0.02f),
+                                Offset(0.98f, 0.02f),
+                                Offset(0.98f, 0.98f),
+                                Offset(0.02f, 0.98f)
+                            )
 
-                        CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
-                        CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
-                        CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
-                        CropAspectRatio.RATIO_4_3 -> makeAspectQuad(4f / 3f)
-                    }
-                }
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-
-        if (deletingPage != null) {
-            AlertDialog(
-                onDismissRequest = { deletingPage = null },
-                title = { Text("Delete page?") },
-                text = { Text("This page will be removed from the document.") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val pageIdx = deletingPage
-                            if (pageIdx != null) {
-                                sessionTextSigns = sessionTextSigns
-                                    .filter { it.pageIndex != pageIdx }
-                                    .map { if (it.pageIndex > pageIdx) it.copy(pageIndex = it.pageIndex - 1) else it }
-                                if (sessionTextSigns.none { it.id == selectedTextSignId }) {
-                                    selectedTextSignId = null
-                                }
-                                onDeletePage(pageIdx)
-                            }
-                            deletingPage = null
+                            CropAspectRatio.RATIO_1_1 -> makeAspectQuad(1f / 1f)
+                            CropAspectRatio.RATIO_4_5 -> makeAspectQuad(4f / 5f)
+                            CropAspectRatio.RATIO_9_16 -> makeAspectQuad(9f / 16f)
+                            CropAspectRatio.RATIO_4_3 -> makeAspectQuad(4f / 3f)
                         }
-                    ) { Text(text = "Delete") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingPage = null }) { Text(text = "Cancel") }
-                },
-            )
-        }
+                    })
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
-        ToolBar(
-            onToolClick = { tool ->
-                if (tool == "sign") {
-                    selectedTextSignId = null
-                    showSignSheet = true
-                } else if (isCropping && tool == "crop") {
-                    // Crop toggle handled separately
-                } else if (isRotating && tool == "rotate") {
-                    // Rotate toggle handled separately
-                } else {
+            if (deletingPage != null) {
+                AlertDialog(
+                    onDismissRequest = { deletingPage = null },
+                    title = { Text("Delete page?") },
+                    text = { Text("This page will be removed from the document.") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val pageIdx = deletingPage
+                                if (pageIdx != null) {
+                                    sessionTextSigns =
+                                        sessionTextSigns.filter { it.pageIndex != pageIdx }
+                                            .map { if (it.pageIndex > pageIdx) it.copy(pageIndex = it.pageIndex - 1) else it }
+                                    if (sessionTextSigns.none { it.id == selectedTextSignId }) {
+                                        selectedTextSignId = null
+                                    }
+                                    onDeletePage(pageIdx)
+                                }
+                                deletingPage = null
+                            }) { Text(text = "Delete") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deletingPage = null }) { Text(text = "Cancel") }
+                    },
+                )
+            }
+
+            ToolBar(
+                onToolClick = { tool ->
+                    if (tool == "sign") {
+                        selectedTextSignId = null
+                        showSignSheet = true
+                    } else if (isCropping && tool == "crop") {
+                        // Crop toggle handled separately
+                    } else if (isRotating && tool == "rotate") {
+                        // Rotate toggle handled separately
+                    } else {
+                        burnPageSigns(currentPage) {
+                            if (isCropping) {
+                                if (cropModified) {
+                                    onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                                }
+                                cropQuad = initialQuad
+                                cropModified = false
+                                isCropping = false
+                            }
+                            if (isRotating) {
+                                if (rotateAngle != 0f || rotateZoom != 1f) {
+                                    onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                                    rotateAngle = 0f
+                                    rotateZoom = 1f
+                                }
+                                isRotating = false
+                            }
+                            onToolClick(tool)
+                        }
+                    }
+                },
+                isCropping = isCropping,
+                isRotating = isRotating,
+                onCropToggled = {
+                    burnPageSigns(currentPage) {
+                        if (isRotating) {
+                            if (rotateAngle != 0f || rotateZoom != 1f) {
+                                onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                                rotateAngle = 0f
+                                rotateZoom = 1f
+                            }
+                            isRotating = false
+                        }
+                        if (isCropping) {
+                            if (cropModified) {
+                                onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                            }
+                            cropQuad = initialQuad
+                            cropModified = false
+                            isCropping = false
+                        } else {
+                            // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
+                            val restoredRatioName = onGetLastCropAspectRatio(currentPage)
+                            selectedRatio =
+                                restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
+                                    ?: selectedRatio
+                            cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
+                            cropModified = false
+                            isCropping = true
+                        }
+                    }
+                },
+                onRotateToggled = {
+                    burnPageSigns(currentPage) {
+                        if (isCropping) {
+                            if (cropModified) {
+                                onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                            }
+                            cropQuad = initialQuad
+                            cropModified = false
+                            isCropping = false
+                        }
+                        if (isRotating) {
+                            if (rotateAngle != 0f || rotateZoom != 1f) {
+                                onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                                rotateAngle = 0f
+                                rotateZoom = 1f
+                            }
+                            isRotating = false
+                        } else {
+                            isRotating = true
+                        }
+                    }
+                },
+                onAddPage = {
                     burnPageSigns(currentPage) {
                         if (isCropping) {
                             if (cropModified) {
@@ -880,88 +958,13 @@ private fun ReviewPager(
                             }
                             isRotating = false
                         }
-                        onToolClick(tool)
+                        onAddPage()
                     }
-                }
-            },
-            isCropping = isCropping,
-            isRotating = isRotating,
-            onCropToggled = {
-                burnPageSigns(currentPage) {
-                    if (isRotating) {
-                        if (rotateAngle != 0f || rotateZoom != 1f) {
-                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                            rotateAngle = 0f
-                            rotateZoom = 1f
-                        }
-                        isRotating = false
-                    }
-                    if (isCropping) {
-                        if (cropModified) {
-                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                        }
-                        cropQuad = initialQuad
-                        cropModified = false
-                        isCropping = false
-                    } else {
-                        // Enter crop mode: restore last quad and aspect ratio for current page (or defaults).
-                        val restoredRatioName = onGetLastCropAspectRatio(currentPage)
-                        selectedRatio =
-                            restoredRatioName?.let { runCatching { CropAspectRatio.valueOf(it) }.getOrNull() }
-                                ?: selectedRatio
-                        cropQuad = onGetLastCropQuad(currentPage) ?: initialQuad
-                        cropModified = false
-                        isCropping = true
-                    }
-                }
-            },
-            onRotateToggled = {
-                burnPageSigns(currentPage) {
-                    if (isCropping) {
-                        if (cropModified) {
-                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                        }
-                        cropQuad = initialQuad
-                        cropModified = false
-                        isCropping = false
-                    }
-                    if (isRotating) {
-                        if (rotateAngle != 0f || rotateZoom != 1f) {
-                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                            rotateAngle = 0f
-                            rotateZoom = 1f
-                        }
-                        isRotating = false
-                    } else {
-                        isRotating = true
-                    }
-                }
-            },
-            onAddPage = {
-                burnPageSigns(currentPage) {
-                    if (isCropping) {
-                        if (cropModified) {
-                            onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
-                        }
-                        cropQuad = initialQuad
-                        cropModified = false
-                        isCropping = false
-                    }
-                    if (isRotating) {
-                        if (rotateAngle != 0f || rotateZoom != 1f) {
-                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                            rotateAngle = 0f
-                            rotateZoom = 1f
-                        }
-                        isRotating = false
-                    }
-                    onAddPage()
-                }
-            },
-            cropQuad = cropQuad,
-        )
+                },
+                cropQuad = cropQuad,
+            )
+        }
     }
-}
 
     if (isAddingText) {
         val focusRequester = remember { FocusRequester() }
@@ -972,8 +975,7 @@ private fun ReviewPager(
             onDismissRequest = {
                 isAddingText = false
                 keyboardController?.hide()
-            },
-            properties = DialogProperties(
+            }, properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
             )
@@ -1028,8 +1030,7 @@ private fun ReviewPager(
                                 isAddingText = false
                                 pendingText = ""
                                 keyboardController?.hide()
-                            }
-                        )
+                            })
                     )
 
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1069,20 +1070,17 @@ private fun ReviewPager(
     }
 
     if (isDrawingSign) {
-        DrawSignatureDialog(
-            onDismiss = { isDrawingSign = false },
-            onSignatureDrawn = { filePath ->
-                val newSign = TextSignState(
-                    pageIndex = currentPage,
-                    imagePath = filePath,
-                    normX = 0.5f,
-                    normY = 0.5f,
-                )
-                sessionTextSigns = sessionTextSigns + newSign
-                selectedTextSignId = newSign.id
-                isDrawingSign = false
-            }
-        )
+        DrawSignatureDialog(onDismiss = { isDrawingSign = false }, onSignatureDrawn = { filePath ->
+            val newSign = TextSignState(
+                pageIndex = currentPage,
+                imagePath = filePath,
+                normX = 0.5f,
+                normY = 0.5f,
+            )
+            sessionTextSigns = sessionTextSigns + newSign
+            selectedTextSignId = newSign.id
+            isDrawingSign = false
+        })
     }
 }
 
@@ -1178,12 +1176,9 @@ private fun SegmentedTabs(
 }
 
 enum class CropAspectRatio(val label: String) {
-    AUTO_DETECT("Auto"),
-    FREE("Free"),
-    RATIO_1_1("1 : 1"),
-    RATIO_4_5("4 : 5"),
-    RATIO_9_16("9 : 16"),
-    RATIO_4_3("4 : 3");
+    AUTO_DETECT("Auto"), FREE("Free"), RATIO_1_1("1 : 1"), RATIO_4_5("4 : 5"), RATIO_9_16("9 : 16"), RATIO_4_3(
+        "4 : 3"
+    );
 }
 
 @Composable
@@ -1237,8 +1232,7 @@ private fun EditPage(
             .clipToBounds()
             .then(
                 if (isRotating) {
-                    Modifier
-                        .background(Color(0xFFF8FAFC))
+                    Modifier.background(Color(0xFFF8FAFC))
                         .border(1.dp, Color(0xFFE2E8F0), containerShape)
                 } else {
                     Modifier
@@ -1341,17 +1335,13 @@ private fun makeAspectQuad(aspect: Float): List<Offset> {
     val top = (1f - h) / 2f
     val bottom = top + h
     return listOf(
-        Offset(left, top),
-        Offset(right, top),
-        Offset(right, bottom),
-        Offset(left, bottom)
+        Offset(left, top), Offset(right, top), Offset(right, bottom), Offset(left, bottom)
     )
 }
 
 @Composable
 private fun CropAspectRatioBar(
-    selectedRatio: CropAspectRatio,
-    onRatioSelected: (CropAspectRatio) -> Unit
+    selectedRatio: CropAspectRatio, onRatioSelected: (CropAspectRatio) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1368,8 +1358,7 @@ private fun CropAspectRatioBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onRatioSelected(option) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
+                    .padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -1429,9 +1418,7 @@ private fun CropAspectRatioBar(
 }
 
 data class Tool(
-    @DrawableRes val icon: Int,
-    val label: String,
-    val action: String
+    @DrawableRes val icon: Int, val label: String, val action: String
 )
 
 @Composable
@@ -1797,22 +1784,16 @@ fun DocumentScreenPreview() {
     ScanAppTheme {
         DocumentScreen(
             uiState = DocumentUiState(
-                isAnalysing = false,
-                title = "Sample Document.pdf",
-                summary = "This is a sample summary of the scanned document containing important details and key insights.",
-                keyPoints = listOf(
-                    "First key point extracted from document",
-                    "Second key point with important info",
-                    "Third key point regarding terms"
-                ),
-                hashtags = listOf("sample", "invoice", "document"),
+            isAnalysing = false,
+            title = "Sample Document.pdf",
+            summary = "This is a sample summary of the scanned document containing important details and key insights.",
+            keyPoints = listOf(
+                "First key point extracted from document",
+                "Second key point with important info",
+                "Third key point regarding terms"
             ),
-            onBack = {},
-            onRetry = {},
-            onToolClick = {},
-            onDownload = {},
-            onShare = {}
-        )
+            hashtags = listOf("sample", "invoice", "document"),
+        ), onBack = {}, onRetry = {}, onToolClick = {}, onDownload = {}, onShare = {})
     }
 }
 
