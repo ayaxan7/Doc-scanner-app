@@ -92,13 +92,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.document.components.TextSignatureItem
+import java.io.FileOutputStream
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.components.CropOverlay
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
@@ -505,6 +512,46 @@ private fun ReviewPager(
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    val importSignLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+                        BitmapFactory.decodeStream(input)
+                    }
+                    if (bitmap != null) {
+                        val signDir = File(context.cacheDir, "signatures").apply { mkdirs() }
+                        val targetFile = signDir.resolve("import_${System.currentTimeMillis()}.png")
+                        FileOutputStream(targetFile).use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        }
+                        bitmap.recycle()
+                        withContext(Dispatchers.Main) {
+                            val newSign = TextSignState(
+                                pageIndex = currentPage,
+                                imagePath = targetFile.absolutePath,
+                                normX = 0.5f,
+                                normY = 0.5f,
+                            )
+                            sessionTextSigns = sessionTextSigns + newSign
+                            selectedTextSignId = newSign.id
+                        }
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Failed to import image", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     /** Burns all session text signs on [page] before page transformations (crop, rotate). */
     fun burnPageSigns(page: Int, onDone: () -> Unit = {}) {
         val signsOnPage = sessionTextSigns.filter { it.pageIndex == page }
@@ -719,7 +766,10 @@ private fun ReviewPager(
                                 pendingText = ""
                                 isAddingText = true
                             }
-                            "import" -> onToolClick("import_sign")
+                            "import" -> {
+                                selectedTextSignId = null
+                                importSignLauncher.launch("image/*")
+                            }
                         }
                     }
                 }
