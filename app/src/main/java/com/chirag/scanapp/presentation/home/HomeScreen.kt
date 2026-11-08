@@ -112,7 +112,7 @@ fun HomeScreen(
 fun HomeContent(
     uiState: HomeUiState,
     onStartScan: () -> Unit,
-    onUpload: () -> Unit,
+    onUpload: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},

@@ -36,5 +36,5 @@ interface DocumentRepository {
     suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
 
     /** Removes a document record (and its page image files) from app storage. */
-    suspend fun deleteDocument(documentId: Long)
+    suspend fun deleteDocument(documentId: Long) {}
 }

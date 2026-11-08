@@ -9,6 +9,7 @@ import com.chirag.scanapp.core.notification.NotificationHelper
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportTarget
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import com.chirag.scanapp.domain.usecase.AddTextSignatureUseCase
@@ -16,6 +17,7 @@ import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.FlipPageUseCase
 import com.chirag.scanapp.domain.usecase.TransformPageUseCase
+import com.chirag.scanapp.domain.usecase.ApplyFilterUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
@@ -48,12 +50,13 @@ class DocumentViewModel @Inject constructor(
     private val rotatePage: RotatePageUseCase? = null,
     private val flipPageUseCase: FlipPageUseCase? = null,
     private val transformPageUseCase: TransformPageUseCase? = null,
+    private val applyFilterUseCase: ApplyFilterUseCase? = null,
     private val addTextSignatureUseCase: AddTextSignatureUseCase? = null,
     private val saveDocumentPdf: SaveDocumentPdfUseCase? = null,
     private val documentRepository: DocumentRepository? = null,
     private val scanSessionRepository: ScanSessionRepository? = null,
     private val pendingScanPages: PendingScanPagesHolder? = null,
-    private val notificationHelper: NotificationHelper,
+    private val notificationHelper: NotificationHelper? = null,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
@@ -97,10 +100,10 @@ class DocumentViewModel @Inject constructor(
     fun download() = export(ExportTarget.Downloads)
 
     val hasNotificationPermission: Boolean
-        get() = notificationHelper.hasNotificationPermission()
+        get() = notificationHelper?.hasNotificationPermission() == true
 
     fun showDownloadNotification(fileName: String, uri: String) {
-        notificationHelper.showDownloadNotification(fileName, uri)
+        notificationHelper?.showDownloadNotification(fileName, uri)
     }
 
     fun share() = export(ExportTarget.Share)
@@ -162,6 +165,8 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
+                    preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -190,6 +195,7 @@ class DocumentViewModel @Inject constructor(
             val signsByPage = signs.groupBy { it.pageIndex }
             for ((pageIndex, pageSigns) in signsByPage) {
                 if (pageIndex < 0 || pageIndex >= currentPaths.size) continue
+                preFilterPagePaths.remove(pageIndex)
                 var currentPath = currentPaths[pageIndex]
                 for (sign in pageSigns) {
                     val output = File(currentPath).parentFile
@@ -328,6 +334,8 @@ class DocumentViewModel @Inject constructor(
                     originalPagePaths[pageIndex] = basePath
                     lastCropQuads[pageIndex] = quadCopy
                     aspectRatioName?.let { lastCropAspectRatios[pageIndex] = it }
+                    preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update {
                         it.copy(
@@ -368,6 +376,8 @@ class DocumentViewModel @Inject constructor(
                                 updatedPaths[pageIndex] = warpResult.value
                                 originalPagePaths[pageIndex] = newOrig.absolutePath
                                 lastCropQuads[pageIndex] = rotatedQuad
+                                preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                                 document = loaded.copy(pagePaths = updatedPaths)
                                 _uiState.update {
                                     it.copy(
@@ -394,6 +404,8 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
+                    preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -417,6 +429,8 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
+                    preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -441,6 +455,8 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
+                    preFilterPagePaths.remove(pageIndex)
+                    pageFilters.remove(pageIndex)
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -448,6 +464,95 @@ class DocumentViewModel @Inject constructor(
                 }
                 else -> {}
             }
+        }
+    }
+
+    // ── Filter state ─────────────────────────────────────────────────────────
+    /** Stores the pre-filter image path for each page index so we can reapply different filters. */
+    private val preFilterPagePaths = mutableMapOf<Int, String>()
+    /** Stores the currently applied filter per page index. */
+    private val pageFilters = mutableMapOf<Int, PageFilter>()
+
+    /** Returns the original (pre-filter) path for a page, or the current page path. */
+    fun getPreFilterPath(pageIndex: Int): String? = preFilterPagePaths[pageIndex]
+
+    /** Applies [filter] to the page at [pageIndex]. [onDone] is called on the main thread once finished. */
+    fun applyFilter(pageIndex: Int, filter: PageFilter, onDone: () -> Unit = {}) {
+        val loaded = document ?: return
+        val paths = loaded.pagePaths
+        if (pageIndex < 0 || pageIndex >= paths.size) return
+
+        // Use the pre-filter snapshot as the source (so filters don't stack).
+        val sourcePath = preFilterPagePaths[pageIndex] ?: paths[pageIndex]
+
+        if (filter == PageFilter.ORIGINAL) {
+            // Revert to the original.
+            pageFilters[pageIndex] = PageFilter.ORIGINAL
+            val updated = paths.toMutableList()
+            updated[pageIndex] = sourcePath
+            document = loaded.copy(pagePaths = updated)
+            _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
+            viewModelScope.launch {
+                documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                onDone()
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val output = File(sourcePath).parentFile
+                ?.resolve("filter-${filter.name.lowercase()}-${System.currentTimeMillis()}.jpg")
+                ?: return@launch
+            when (val result = applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
+                is AppResult.Success -> {
+                    // Remember the pristine source for future filter switches.
+                    preFilterPagePaths[pageIndex] = sourcePath
+                    pageFilters[pageIndex] = filter
+                    val updated = paths.toMutableList()
+                    updated[pageIndex] = result.value
+                    document = loaded.copy(pagePaths = updated)
+                    _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
+                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    onDone()
+                }
+                else -> { onDone() }
+            }
+        }
+    }
+
+    /** Applies [filter] to **all** pages in the document. [onDone] is called when the batch finishes. */
+    fun applyFilterToAllPages(filter: PageFilter, onDone: () -> Unit = {}) {
+        val loaded = document ?: run { onDone(); return }
+        val paths = loaded.pagePaths
+        if (paths.isEmpty()) { onDone(); return }
+
+        viewModelScope.launch {
+            val updatedPaths = paths.toMutableList()
+            for (i in paths.indices) {
+                val sourcePath = preFilterPagePaths[i] ?: paths[i]
+
+                if (filter == PageFilter.ORIGINAL) {
+                    pageFilters[i] = PageFilter.ORIGINAL
+                    updatedPaths[i] = sourcePath
+                    continue
+                }
+
+                val output = File(sourcePath).parentFile
+                    ?.resolve("filter-${filter.name.lowercase()}-${System.currentTimeMillis()}-$i.jpg")
+                    ?: continue
+                when (val result = applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
+                    is AppResult.Success -> {
+                        preFilterPagePaths[i] = sourcePath
+                        pageFilters[i] = filter
+                        updatedPaths[i] = result.value
+                    }
+                    else -> { /* skip failed pages */ }
+                }
+            }
+            document = loaded.copy(pagePaths = updatedPaths)
+            _uiState.update { it.copy(pagePaths = updatedPaths, pageFilters = pageFilters.toMap()) }
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, updatedPaths.size, updatedPaths)
+            onDone()
         }
     }
 
@@ -495,6 +600,23 @@ class DocumentViewModel @Inject constructor(
         lastCropQuads.putAll(newQuads)
         lastCropAspectRatios.clear()
         lastCropAspectRatios.putAll(newRatios)
+
+        val newPreFilter = mutableMapOf<Int, String>()
+        preFilterPagePaths.entries.forEach { (key, value) ->
+            val newKey = if (key == index) null else if (key > index) key - 1 else key
+            if (newKey != null) newPreFilter[newKey] = value
+        }
+        preFilterPagePaths.clear()
+        preFilterPagePaths.putAll(newPreFilter)
+
+        val newFilters = mutableMapOf<Int, PageFilter>()
+        pageFilters.entries.forEach { (key, value) ->
+            val newKey = if (key == index) null else if (key > index) key - 1 else key
+            if (newKey != null) newFilters[newKey] = value
+        }
+        pageFilters.clear()
+        pageFilters.putAll(newFilters)
+        _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
 
         viewModelScope.launch {
             if (updated.isEmpty()) {

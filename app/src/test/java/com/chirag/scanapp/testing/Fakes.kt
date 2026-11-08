@@ -12,6 +12,7 @@ import com.chirag.scanapp.domain.model.DocumentStats
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.model.ImageSize
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.DocumentExporter
@@ -241,6 +242,14 @@ class FakePageImageProcessor : PageImageProcessor {
     ) {
         failBurnSignature?.let { throw it }
         burnedSignaturePaths += outputPath
+    }
+
+    var failApplyFilter: Throwable? = null
+    val filteredPaths = mutableListOf<String>()
+
+    override fun applyFilter(sourcePath: String, filter: PageFilter, outputPath: String) {
+        failApplyFilter?.let { throw it }
+        filteredPaths += outputPath
     }
 }
 

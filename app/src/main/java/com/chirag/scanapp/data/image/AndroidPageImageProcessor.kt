@@ -4,11 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import com.chirag.scanapp.domain.model.AnalysedCapture
 import com.chirag.scanapp.domain.model.ImageSize
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.domain.repository.PageImageProcessor
 import java.io.File
@@ -229,6 +232,125 @@ class AndroidPageImageProcessor @Inject constructor() : PageImageProcessor {
         }
         outputBitmap.recycle()
     }
+
+    override fun applyFilter(sourcePath: String, filter: PageFilter, outputPath: String) {
+        if (filter == PageFilter.ORIGINAL) {
+            // Original = no processing; just copy the source file.
+            val src = File(sourcePath)
+            val dst = File(outputPath).apply { parentFile?.mkdirs() }
+            src.copyTo(dst, overwrite = true)
+            return
+        }
+        val bitmap = decodeSampledBitmap(sourcePath)
+            ?: throw IllegalStateException("Could not read image at $sourcePath")
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+
+        val width = bitmap.width
+        val height = bitmap.height
+        val outputBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(outputBitmap)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.colorFilter = ColorMatrixColorFilter(colorMatrixForFilter(filter))
+        canvas.drawBitmap(bitmap, 0f, 0f, paint)
+
+        // For SHARP, apply an unsharp-mask-style sharpening pass.
+        if (filter == PageFilter.SHARP) {
+            applySharpen(outputBitmap)
+        }
+
+        if (bitmap !== outputBitmap) bitmap.recycle()
+        FileOutputStream(outFile).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+        }
+        outputBitmap.recycle()
+    }
+
+    /** Returns a [ColorMatrix] for the given [filter] type. */
+    private fun colorMatrixForFilter(filter: PageFilter): ColorMatrix = when (filter) {
+        PageFilter.ORIGINAL -> ColorMatrix() // identity
+        PageFilter.VIBRANT -> {
+            // Warm subtle vibrant tone with sharp contrast
+            val saturation = ColorMatrix().apply { setSaturation(1.25f) }
+            val contrast = ColorMatrix().apply {
+                val scale = 1.12f
+                val translate = (1f - scale) * 127.5f
+                set(floatArrayOf(
+                    scale, 0f, 0f, 0f, translate + 4f,
+                    0f, scale, 0f, 0f, translate + 2f,
+                    0f, 0f, scale, 0f, translate - 2f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+            }
+            saturation.apply { postConcat(contrast) }
+        }
+        PageFilter.SOFT_TONE -> {
+            // Soft cyan/teal paper tone as shown in the preview screenshot
+            ColorMatrix(floatArrayOf(
+                0.83f, 0f, 0f, 0f, 18f,
+                0f, 0.93f, 0f, 0f, 22f,
+                0f, 0f, 0.93f, 0f, 22f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+        }
+        PageFilter.SHARP -> {
+            // Grayscale slate tone with heightened contrast
+            val grayscale = ColorMatrix().apply { setSaturation(0f) }
+            val slate = ColorMatrix(floatArrayOf(
+                0.58f, 0f, 0f, 0f, 20f,
+                0f, 0.58f, 0f, 0f, 20f,
+                0f, 0f, 0.58f, 0f, 20f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            grayscale.apply { postConcat(slate) }
+        }
+    }
+
+    /**
+     * In-place 3×3 unsharp-mask sharpening. Simple but effective for scanned text.
+     */
+    private fun applySharpen(bitmap: Bitmap) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 3 || h < 3) return
+
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val output = IntArray(w * h)
+
+        // Copy border pixels as-is
+        for (x in 0 until w) {
+            output[x] = pixels[x]
+            output[(h - 1) * w + x] = pixels[(h - 1) * w + x]
+        }
+        for (y in 0 until h) {
+            output[y * w] = pixels[y * w]
+            output[y * w + w - 1] = pixels[y * w + w - 1]
+        }
+
+        // 3×3 sharpen kernel: centre = 5, cardinals = -1
+        for (y in 1 until h - 1) {
+            for (x in 1 until w - 1) {
+                val idx = y * w + x
+                val c = pixels[idx]
+                val t = pixels[idx - w]
+                val b = pixels[idx + w]
+                val l = pixels[idx - 1]
+                val r = pixels[idx + 1]
+
+                val aVal = (c shr 24) and 0xFF
+                val rVal = clamp255((((c shr 16) and 0xFF) * 5) - (((t shr 16) and 0xFF) + ((b shr 16) and 0xFF) + ((l shr 16) and 0xFF) + ((r shr 16) and 0xFF)))
+                val gVal = clamp255((((c shr 8) and 0xFF) * 5) - (((t shr 8) and 0xFF) + ((b shr 8) and 0xFF) + ((l shr 8) and 0xFF) + ((r shr 8) and 0xFF)))
+                val bVal = clamp255(((c and 0xFF) * 5) - ((t and 0xFF) + (b and 0xFF) + (l and 0xFF) + (r and 0xFF)))
+
+                output[idx] = (aVal shl 24) or (rVal shl 16) or (gVal shl 8) or bVal
+            }
+        }
+        bitmap.setPixels(output, 0, w, 0, 0, w, h)
+    }
+
+    private fun clamp255(value: Int): Int = value.coerceIn(0, 255)
 
     private fun decodeSampledBitmap(path: String, maxDimension: Int = 0): Bitmap? {
         val file = File(path)

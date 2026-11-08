@@ -95,9 +95,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
+import com.chirag.scanapp.presentation.document.components.FilterEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.document.components.TextSignatureItem
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
@@ -198,6 +200,8 @@ fun DocumentScreen(
         onGetLastCropAspectRatio = viewModel::getLastCropAspectRatio,
         onAddTextToPage = viewModel::addTextToPage,
         onBurnAllTextSigns = viewModel::burnAllTextSignatures,
+        onApplyFilter = viewModel::applyFilter,
+        onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
     )
 }
 
@@ -220,6 +224,8 @@ fun DocumentScreen(
     isExporting: Boolean = false,
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
+    onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -240,6 +246,8 @@ fun DocumentScreen(
         originalPagePaths = uiState.originalPagePaths,
         onAddTextToPage = onAddTextToPage,
         onBurnAllTextSigns = onBurnAllTextSigns,
+        onApplyFilter = onApplyFilter,
+        onApplyFilterToAllPages = onApplyFilterToAllPages,
     )
 }
 
@@ -265,6 +273,8 @@ fun DocumentContent(
     onGetLastCropAspectRatio: (Int) -> String? = { null },
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
+    onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -318,6 +328,8 @@ fun DocumentContent(
                     onGetLastCropAspectRatio = onGetLastCropAspectRatio,
                     onAddTextToPage = onAddTextToPage,
                     onBurnAllTextSigns = onBurnAllTextSigns,
+                    onApplyFilter = onApplyFilter,
+                    onApplyFilterToAllPages = onApplyFilterToAllPages,
                 )
             }
         }
@@ -481,6 +493,8 @@ private fun ReviewPager(
     onGetLastCropAspectRatio: (Int) -> String? = { null },
     onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
+    onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -507,6 +521,9 @@ private fun ReviewPager(
     val signSheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
+    // ── Filter mode state ─────────────────────────────────────────────────────
+    var isFiltering by remember { mutableStateOf(false) }
+    var selectedFilter by remember { mutableStateOf(PageFilter.ORIGINAL) }
     // ── In-session Text Signatures state ──────────────────────────────────────
     var isAddingText by remember { mutableStateOf(false) }
     var isDrawingSign by remember { mutableStateOf(false) }
@@ -597,19 +614,32 @@ private fun ReviewPager(
             if (isCropping && cropModified) {
                 onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
             }
+            if (isFiltering) {
+                isFiltering = false
+            }
             onBack()
         }
     }
 
     LaunchedEffect(
-        isRotating, rotateAngle, rotateZoom, isCropping, cropModified, currentPage, sessionTextSigns
+        isRotating, rotateAngle, rotateZoom, isCropping, cropModified, isFiltering, currentPage, sessionTextSigns
     ) {
-        onRegisterBackAction(performBackWithSave)
+        onRegisterBackAction {
+            if (isFiltering) {
+                isFiltering = false
+            } else {
+                performBackWithSave()
+            }
+        }
     }
 
     // Handle system back navigation while rotate/crop is modified or active, or session texts pending
     BackHandler {
-        performBackWithSave()
+        if (isFiltering) {
+            isFiltering = false
+        } else {
+            performBackWithSave()
+        }
     }
     LaunchedEffect(pagerState.currentPage) {
         val newPage = pagerState.currentPage
@@ -653,6 +683,7 @@ private fun ReviewPager(
                         rotateZoom = 1f
                     }
                     if (isRotating) isRotating = false
+                    if (isFiltering) isFiltering = false
                     selectedTab = it
                 },
             )
@@ -737,7 +768,7 @@ private fun ReviewPager(
                 )
             }
 
-            if (selectedTab == 0 && !isCropping && !isRotating) {
+            if (selectedTab == 0 && !isCropping && !isRotating && !isFiltering) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -828,6 +859,21 @@ private fun ReviewPager(
                     })
                 Spacer(modifier = Modifier.height(10.dp))
             }
+            if (isFiltering) {
+                FilterEditBar(
+                    selectedFilter = selectedFilter,
+                    onSelectFilter = { filter ->
+                        selectedFilter = filter
+                        onApplyFilter(currentPage, filter) { }
+                    },
+                    onApplyToAllPages = {
+                        onApplyFilterToAllPages(selectedFilter) {
+                            Toast.makeText(context, "Filter applied to all pages", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             if (deletingPage != null) {
                 AlertDialog(
@@ -860,11 +906,14 @@ private fun ReviewPager(
                 onToolClick = { tool ->
                     if (tool == "sign") {
                         selectedTextSignId = null
+                        if (isFiltering) isFiltering = false
                         showSignSheet = true
                     } else if (isCropping && tool == "crop") {
                         // Crop toggle handled separately
                     } else if (isRotating && tool == "rotate") {
                         // Rotate toggle handled separately
+                    } else if (isFiltering && tool == "filter") {
+                        // Filter toggle handled separately
                     } else {
                         burnPageSigns(currentPage) {
                             if (isCropping) {
@@ -883,14 +932,19 @@ private fun ReviewPager(
                                 }
                                 isRotating = false
                             }
+                            if (isFiltering) {
+                                isFiltering = false
+                            }
                             onToolClick(tool)
                         }
                     }
                 },
                 isCropping = isCropping,
                 isRotating = isRotating,
+                isFiltering = isFiltering,
                 onCropToggled = {
                     burnPageSigns(currentPage) {
+                        if (isFiltering) isFiltering = false
                         if (isRotating) {
                             if (rotateAngle != 0f || rotateZoom != 1f) {
                                 onTransformPage(currentPage, rotateAngle, rotateZoom) { }
@@ -920,6 +974,7 @@ private fun ReviewPager(
                 },
                 onRotateToggled = {
                     burnPageSigns(currentPage) {
+                        if (isFiltering) isFiltering = false
                         if (isCropping) {
                             if (cropModified) {
                                 onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -940,8 +995,30 @@ private fun ReviewPager(
                         }
                     }
                 },
+                onFilterToggled = {
+                    burnPageSigns(currentPage) {
+                        if (isCropping) {
+                            if (cropModified) {
+                                onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
+                            }
+                            cropQuad = initialQuad
+                            cropModified = false
+                            isCropping = false
+                        }
+                        if (isRotating) {
+                            if (rotateAngle != 0f || rotateZoom != 1f) {
+                                onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                                rotateAngle = 0f
+                                rotateZoom = 1f
+                            }
+                            isRotating = false
+                        }
+                        isFiltering = !isFiltering
+                    }
+                },
                 onAddPage = {
                     burnPageSigns(currentPage) {
+                        if (isFiltering) isFiltering = false
                         if (isCropping) {
                             if (cropModified) {
                                 onSaveCrop(currentPage, cropQuad, selectedRatio.name) { }
@@ -1221,7 +1298,7 @@ private fun EditPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val containerShape = RoundedCornerShape(14.dp)
+        val containerShape = RoundedCornerShape(20.dp)
         val containerModifier: Modifier = Modifier
             .fillMaxSize()
             .padding(
@@ -1236,6 +1313,8 @@ private fun EditPage(
                         .border(1.dp, Color(0xFFE2E8F0), containerShape)
                 } else {
                     Modifier
+                        .background(Color.White)
+                        .border(2.dp, PrimaryBlue, containerShape)
                 }
             )
             .onSizeChanged { measuredContainerSize = it }
@@ -1426,8 +1505,10 @@ private fun ToolBar(
     onToolClick: (String) -> Unit,
     isCropping: Boolean = false,
     isRotating: Boolean = false,
+    isFiltering: Boolean = false,
     onCropToggled: () -> Unit = {},
     onRotateToggled: () -> Unit = {},
+    onFilterToggled: () -> Unit = {},
     onAddPage: () -> Unit = {},
     cropQuad: List<Offset> = emptyList(),
 ) {
@@ -1450,20 +1531,18 @@ private fun ToolBar(
             val isCrop = id == "crop"
             val isAdd = id == "add"
             val isRotate = id == "rotate"
+            val isFilter = id == "filter"
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
-                        if (isRotate) {
-                            onRotateToggled()
-                        } else {
-                            onToolClick(id)
-                            if (isCrop) {
-                                onCropToggled()
-                            } else if (isAdd) {
-                                onAddPage()
-                            }
+                        onToolClick(id)
+                        when {
+                            isRotate -> onRotateToggled()
+                            isCrop -> onCropToggled()
+                            isFilter -> onFilterToggled()
+                            isAdd -> onAddPage()
                         }
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1479,7 +1558,7 @@ private fun ToolBar(
                     text = label,
                     color = Color.White,
                     fontSize = 11.sp,
-                    fontWeight = if ((isCrop && isCropping) || (isRotate && isRotating)) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if ((isCrop && isCropping) || (isRotate && isRotating) || (isFilter && isFiltering)) FontWeight.Bold else FontWeight.Normal,
                 )
             }
         }

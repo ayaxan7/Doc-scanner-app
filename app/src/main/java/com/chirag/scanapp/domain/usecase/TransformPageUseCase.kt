@@ -7,6 +7,7 @@ import com.chirag.scanapp.domain.repository.PageImageProcessor
 import javax.inject.Inject
 import kotlinx.coroutines.withContext
 
+
 /** Applies rotation by [degrees] and scaling by [zoomScale] to [sourcePath] and writes to [outputPath]. */
 class TransformPageUseCase @Inject constructor(
     private val imageProcessor: PageImageProcessor,

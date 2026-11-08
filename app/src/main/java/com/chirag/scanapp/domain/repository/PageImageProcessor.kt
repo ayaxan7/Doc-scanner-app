@@ -2,6 +2,7 @@ package com.chirag.scanapp.domain.repository
 
 import com.chirag.scanapp.domain.model.AnalysedCapture
 import com.chirag.scanapp.domain.model.ImageSize
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.model.Quad
 
 /**
@@ -53,6 +54,11 @@ interface PageImageProcessor {
         degrees: Float,
         outputPath: String,
     ) {
+        // Default no-op for backward compatibility with test fakes
+    }
+
+    /** Applies [filter] to the image at [sourcePath] and writes the result to [outputPath]. */
+    fun applyFilter(sourcePath: String, filter: PageFilter, outputPath: String) {
         // Default no-op for backward compatibility with test fakes
     }
 }

@@ -9,5 +9,5 @@ data class DocumentDetail(
     val title: String,
     val createdAt: Long,
     val pagePaths: List<String>,
-    val analysis: DocumentAnalysis?,
+    val analysis: DocumentAnalysis? = null,
 )

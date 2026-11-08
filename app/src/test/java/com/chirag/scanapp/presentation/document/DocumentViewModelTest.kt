@@ -6,7 +6,9 @@ import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
+import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
+import com.chirag.scanapp.domain.usecase.ApplyFilterUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
@@ -14,6 +16,7 @@ import com.chirag.scanapp.testing.FakeDocumentAnalyzer
 import com.chirag.scanapp.testing.FakeDocumentExporter
 import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.FakeOcrEngine
+import com.chirag.scanapp.testing.FakePageImageProcessor
 import com.chirag.scanapp.testing.TestDispatchers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +43,8 @@ class DocumentViewModelTest {
     private val analyzer = FakeDocumentAnalyzer()
     private val ocr = FakeOcrEngine("Invoice total is 120 and it is due on the 31st of October.")
     private val exporter = FakeDocumentExporter()
+    private val imageProcessor = FakePageImageProcessor()
+    private val applyFilterUseCase = ApplyFilterUseCase(imageProcessor, dispatchers)
 
     private val analysis = DocumentAnalysis.create(
         title = "October Invoice",
@@ -79,6 +84,8 @@ class DocumentViewModelTest {
             analyseDocument = AnalyseDocumentUseCase(ocr, analyzer, dispatchers),
             saveDocumentAnalysis = SaveDocumentAnalysisUseCase(repository),
             exportDocumentPdf = ExportDocumentPdfUseCase(exporter),
+            applyFilterUseCase = applyFilterUseCase,
+            documentRepository = repository,
         )
     }
 
@@ -183,7 +190,7 @@ class DocumentViewModelTest {
             viewModel.download()
             advanceUntilIdle()
 
-            assertEquals(DocumentEvent.Downloaded("October_Invoice.pdf"), awaitItem())
+            assertEquals(DocumentEvent.Downloaded("October_Invoice.pdf", "content://downloads/1"), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
         assertEquals(listOf(ExportTarget.Downloads), exporter.calls)
@@ -265,5 +272,59 @@ class DocumentViewModelTest {
         }
         advanceUntilIdle()
         assertTrue(completed)
+    }
+
+    @Test
+    fun `applyFilter applies filter to current page and preserves original`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Test Doc",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/original-page-0.jpg"),
+            )
+        )
+        advanceUntilIdle()
+
+        var done = false
+        viewModel.applyFilter(0, PageFilter.VIBRANT) { done = true }
+        advanceUntilIdle()
+
+        assertTrue(done)
+        assertEquals(1, imageProcessor.filteredPaths.size)
+        val filteredPath = viewModel.uiState.value.pagePaths[0]
+        assertTrue(filteredPath.contains("filter-vibrant"))
+        assertEquals("/tmp/original-page-0.jpg", viewModel.getPreFilterPath(0))
+
+        // Reverting to ORIGINAL restores pre-filter path
+        var originalDone = false
+        viewModel.applyFilter(0, PageFilter.ORIGINAL) { originalDone = true }
+        advanceUntilIdle()
+
+        assertTrue(originalDone)
+        assertEquals("/tmp/original-page-0.jpg", viewModel.uiState.value.pagePaths[0])
+    }
+
+    @Test
+    fun `applyFilterToAllPages applies filter to all pages in document`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Multi-page Doc",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/p1.jpg", "/tmp/p2.jpg"),
+            )
+        )
+        advanceUntilIdle()
+
+        var done = false
+        viewModel.applyFilterToAllPages(PageFilter.SHARP) { done = true }
+        advanceUntilIdle()
+
+        assertTrue(done)
+        assertEquals(2, imageProcessor.filteredPaths.size)
+        val paths = viewModel.uiState.value.pagePaths
+        assertTrue(paths[0].contains("filter-sharp"))
+        assertTrue(paths[1].contains("filter-sharp"))
     }
 }
