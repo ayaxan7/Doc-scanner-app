@@ -1,7 +1,6 @@
 package com.chirag.scanapp.presentation.document
 
 import com.chirag.scanapp.core.ui.UiText
-import com.chirag.scanapp.domain.model.PageFilter
 
 data class DocumentUiState(
     val documentId: Long = 0L,
@@ -14,8 +13,6 @@ data class DocumentUiState(
     val isExporting: Boolean = false,
     /** Original image path per page index, used when re-entering crop mode. Session-only (not persisted). */
     val originalPagePaths: Map<Int, String> = emptyMap(),
-    /** Active filter per page index. Session-only. */
-    val pageFilters: Map<Int, PageFilter> = emptyMap(),
     /** Set when analysis failed and the user can still inspect the pages. */
     val analysisError: UiText? = null,
 ) {

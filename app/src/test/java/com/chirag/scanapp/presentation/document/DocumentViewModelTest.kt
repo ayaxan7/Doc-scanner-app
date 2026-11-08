@@ -327,4 +327,78 @@ class DocumentViewModelTest {
         assertTrue(paths[0].contains("filter-sharp"))
         assertTrue(paths[1].contains("filter-sharp"))
     }
+
+    @Test
+    fun `getAppliedFilter defaults to ORIGINAL for untouched pages`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(0))
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(5))
+    }
+
+    @Test
+    fun `getAppliedFilter reports filter applied to a single page`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Multi-page Doc",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/p1.jpg", "/tmp/p2.jpg"),
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.applyFilter(0, PageFilter.VIBRANT) { }
+        advanceUntilIdle()
+
+        assertEquals(PageFilter.VIBRANT, viewModel.getAppliedFilter(0))
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(1))
+    }
+
+    @Test
+    fun `getAppliedFilter reverts to ORIGINAL when filter reset`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Doc",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/original-page-0.jpg"),
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.applyFilter(0, PageFilter.VIBRANT) { }
+        advanceUntilIdle()
+        assertEquals(PageFilter.VIBRANT, viewModel.getAppliedFilter(0))
+
+        viewModel.applyFilter(0, PageFilter.ORIGINAL) { }
+        advanceUntilIdle()
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(0))
+    }
+
+    @Test
+    fun `getAppliedFilter reports filter applied to all pages`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Multi-page Doc",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/p1.jpg", "/tmp/p2.jpg"),
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.applyFilterToAllPages(PageFilter.SHARP) { }
+        advanceUntilIdle()
+
+        assertEquals(PageFilter.SHARP, viewModel.getAppliedFilter(0))
+        assertEquals(PageFilter.SHARP, viewModel.getAppliedFilter(1))
+
+        viewModel.applyFilterToAllPages(PageFilter.ORIGINAL) { }
+        advanceUntilIdle()
+
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(0))
+        assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(1))
+    }
 }

@@ -202,6 +202,7 @@ fun DocumentScreen(
         onBurnAllTextSigns = viewModel::burnAllTextSignatures,
         onApplyFilter = viewModel::applyFilter,
         onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
+        onGetAppliedFilter = viewModel::getAppliedFilter,
     )
 }
 
@@ -226,6 +227,7 @@ fun DocumentScreen(
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -248,6 +250,7 @@ fun DocumentScreen(
         onBurnAllTextSigns = onBurnAllTextSigns,
         onApplyFilter = onApplyFilter,
         onApplyFilterToAllPages = onApplyFilterToAllPages,
+        onGetAppliedFilter = onGetAppliedFilter,
     )
 }
 
@@ -275,6 +278,7 @@ fun DocumentContent(
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -330,6 +334,7 @@ fun DocumentContent(
                     onBurnAllTextSigns = onBurnAllTextSigns,
                     onApplyFilter = onApplyFilter,
                     onApplyFilterToAllPages = onApplyFilterToAllPages,
+                    onGetAppliedFilter = onGetAppliedFilter,
                 )
             }
         }
@@ -495,6 +500,7 @@ private fun ReviewPager(
     onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -656,6 +662,8 @@ private fun ReviewPager(
         }
         currentPage = newPage
         previousPage = newPage
+        // Sync the filter editor selection to the filter applied to the newly scrolled page.
+        selectedFilter = onGetAppliedFilter(newPage)
         if (isCropping) {
             // Restore last crop quad and aspect ratio for the new page (or defaults).
             cropQuad = onGetLastCropQuad(newPage) ?: initialQuad
@@ -1013,6 +1021,7 @@ private fun ReviewPager(
                             }
                             isRotating = false
                         }
+                        selectedFilter = onGetAppliedFilter(currentPage)
                         isFiltering = !isFiltering
                     }
                 },

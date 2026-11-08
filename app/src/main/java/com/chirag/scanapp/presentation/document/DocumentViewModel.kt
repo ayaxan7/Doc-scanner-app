@@ -166,7 +166,7 @@ class DocumentViewModel @Inject constructor(
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                    appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -196,6 +196,7 @@ class DocumentViewModel @Inject constructor(
             for ((pageIndex, pageSigns) in signsByPage) {
                 if (pageIndex < 0 || pageIndex >= currentPaths.size) continue
                 preFilterPagePaths.remove(pageIndex)
+                appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                 var currentPath = currentPaths[pageIndex]
                 for (sign in pageSigns) {
                     val output = File(currentPath).parentFile
@@ -335,7 +336,7 @@ class DocumentViewModel @Inject constructor(
                     lastCropQuads[pageIndex] = quadCopy
                     aspectRatioName?.let { lastCropAspectRatios[pageIndex] = it }
                     preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                    appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update {
                         it.copy(
@@ -377,7 +378,7 @@ class DocumentViewModel @Inject constructor(
                                 originalPagePaths[pageIndex] = newOrig.absolutePath
                                 lastCropQuads[pageIndex] = rotatedQuad
                                 preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                                appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                                 document = loaded.copy(pagePaths = updatedPaths)
                                 _uiState.update {
                                     it.copy(
@@ -405,7 +406,7 @@ class DocumentViewModel @Inject constructor(
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                    appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -430,7 +431,7 @@ class DocumentViewModel @Inject constructor(
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                    appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -456,7 +457,7 @@ class DocumentViewModel @Inject constructor(
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
-                    pageFilters.remove(pageIndex)
+                    appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = loaded.copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
@@ -470,8 +471,12 @@ class DocumentViewModel @Inject constructor(
     // ── Filter state ─────────────────────────────────────────────────────────
     /** Stores the pre-filter image path for each page index so we can reapply different filters. */
     private val preFilterPagePaths = mutableMapOf<Int, String>()
-    /** Stores the currently applied filter per page index. */
-    private val pageFilters = mutableMapOf<Int, PageFilter>()
+
+    /** Tracks the filter applied to each page index (session-only). */
+    private val appliedPageFilters = mutableMapOf<Int, PageFilter>()
+
+    /** Returns the filter applied to [pageIndex], or ORIGINAL if none applied yet. */
+    fun getAppliedFilter(pageIndex: Int): PageFilter = appliedPageFilters[pageIndex] ?: PageFilter.ORIGINAL
 
     /** Returns the original (pre-filter) path for a page, or the current page path. */
     fun getPreFilterPath(pageIndex: Int): String? = preFilterPagePaths[pageIndex]
@@ -487,11 +492,11 @@ class DocumentViewModel @Inject constructor(
 
         if (filter == PageFilter.ORIGINAL) {
             // Revert to the original.
-            pageFilters[pageIndex] = PageFilter.ORIGINAL
             val updated = paths.toMutableList()
             updated[pageIndex] = sourcePath
             document = loaded.copy(pagePaths = updated)
-            _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
+            appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+            _uiState.update { it.copy(pagePaths = updated) }
             viewModelScope.launch {
                 documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
                 onDone()
@@ -507,11 +512,11 @@ class DocumentViewModel @Inject constructor(
                 is AppResult.Success -> {
                     // Remember the pristine source for future filter switches.
                     preFilterPagePaths[pageIndex] = sourcePath
-                    pageFilters[pageIndex] = filter
+                    appliedPageFilters[pageIndex] = filter
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
                     document = loaded.copy(pagePaths = updated)
-                    _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
+                    _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
                     onDone()
                 }
@@ -532,8 +537,8 @@ class DocumentViewModel @Inject constructor(
                 val sourcePath = preFilterPagePaths[i] ?: paths[i]
 
                 if (filter == PageFilter.ORIGINAL) {
-                    pageFilters[i] = PageFilter.ORIGINAL
                     updatedPaths[i] = sourcePath
+                    appliedPageFilters[i] = PageFilter.ORIGINAL
                     continue
                 }
 
@@ -543,14 +548,14 @@ class DocumentViewModel @Inject constructor(
                 when (val result = applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
                     is AppResult.Success -> {
                         preFilterPagePaths[i] = sourcePath
-                        pageFilters[i] = filter
+                        appliedPageFilters[i] = filter
                         updatedPaths[i] = result.value
                     }
                     else -> { /* skip failed pages */ }
                 }
             }
             document = loaded.copy(pagePaths = updatedPaths)
-            _uiState.update { it.copy(pagePaths = updatedPaths, pageFilters = pageFilters.toMap()) }
+            _uiState.update { it.copy(pagePaths = updatedPaths) }
             documentRepository?.updateDocument(currentDocumentId, loaded.title, updatedPaths.size, updatedPaths)
             onDone()
         }
@@ -609,14 +614,13 @@ class DocumentViewModel @Inject constructor(
         preFilterPagePaths.clear()
         preFilterPagePaths.putAll(newPreFilter)
 
-        val newFilters = mutableMapOf<Int, PageFilter>()
-        pageFilters.entries.forEach { (key, value) ->
+        val newAppliedFilters = mutableMapOf<Int, PageFilter>()
+        appliedPageFilters.entries.forEach { (key, value) ->
             val newKey = if (key == index) null else if (key > index) key - 1 else key
-            if (newKey != null) newFilters[newKey] = value
+            if (newKey != null) newAppliedFilters[newKey] = value
         }
-        pageFilters.clear()
-        pageFilters.putAll(newFilters)
-        _uiState.update { it.copy(pagePaths = updated, pageFilters = pageFilters.toMap()) }
+        appliedPageFilters.clear()
+        appliedPageFilters.putAll(newAppliedFilters)
 
         viewModelScope.launch {
             if (updated.isEmpty()) {
