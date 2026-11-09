@@ -4,7 +4,9 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -133,177 +136,228 @@ fun HomeContent(
 
     LaunchedEffect(listState) {
         snapshotFlow {
-            listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        }.distinctUntilChanged().collect { isAtTop ->
+            controlsVisible = isAtTop
         }
-            .distinctUntilChanged()
-            .collect { isAtTop ->
-                controlsVisible = isAtTop
-            }
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            HeaderSection(onScanNowClick = onStartScan)
-        },
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = modifier, topBar = {
+                HeaderSection(onScanNowClick = onStartScan)
+            },
 
-        bottomBar = {
-            AnimatedVisibility(
-                visible = controlsVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { it }
-                ) + fadeIn(),
-                exit = slideOutVertically(
-                    targetOffsetY = { it }
-                ) + fadeOut()
-            ) {
-                BottomNavigationBar(
-                    selectedIndex = selectedNavIndex,
-                    onItemSelected = onNavItemSelected,
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp,
-                        vertical = 14.dp
-                    )
+//        bottomBar = {
+//            AnimatedVisibility(
+//                visible = controlsVisible, enter = slideInVertically(
+//                initialOffsetY = { it }) + fadeIn(), exit = slideOutVertically(
+//                targetOffsetY = { it }) + fadeOut()) {
+//                Box(
+//                    modifier = Modifier
+//                        .fillMaxWidth()
+//                        .background(Color.Transparent)
+//                ) {
+//                    BottomNavigationBar(
+//                        selectedIndex = selectedNavIndex,
+//                        onItemSelected = onNavItemSelected,
+//                        modifier = Modifier.padding(
+//                            horizontal = 16.dp, vertical = 14.dp
+//                        )
+//                    )
+//                }
+//            }
+//        },
+
+//            floatingActionButton = {
+//                AnimatedVisibility(
+//                    visible = controlsVisible, enter = slideInVertically(
+//                        initialOffsetY = { it }) + fadeIn(), exit = slideOutVertically(
+//                        targetOffsetY = { it }) + fadeOut()
+//                ) {
+//                    Column(
+//                        verticalArrangement = Arrangement.spacedBy(10.dp),
+//                        horizontalAlignment = Alignment.CenterHorizontally
+//                    ) {
+//                        FloatingActionButtonItem(
+//                            iconRes = R.drawable.ic_upload, onClick = onUpload
+//                        )
+//
+//                        FloatingActionButtonItem(
+//                            iconRes = R.drawable.ic_scan, onClick = onStartScan
+//                        )
+//                    }
+//                }
+//            },
+//
+//            floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
+        ) { innerPadding ->
+            SnackbarHost(hostState = snackbarHostState)
+            LazyColumn(
+                state = listState, modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+
+                contentPadding = PaddingValues(
+                    top = 10.dp, bottom = 20.dp
                 )
-            }
-        },
-
-        floatingActionButton = {
-            AnimatedVisibility(
-                visible = controlsVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { it }
-                ) + fadeIn(),
-                exit = slideOutVertically(
-                    targetOffsetY = { it }
-                ) + fadeOut()
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    FloatingActionButtonItem(
-                        iconRes = R.drawable.ic_upload,
-                        onClick = onUpload
-                    )
-
-                    FloatingActionButtonItem(
-                        iconRes = R.drawable.ic_scan,
-                        onClick = onStartScan
-                    )
-                }
-            }
-        },
-
-        floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
-    ) { innerPadding ->
-        SnackbarHost(hostState = snackbarHostState)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-
-            contentPadding = PaddingValues(
-                top = 10.dp, bottom = 20.dp
-            )
-        ) {
-            // Tools Section
-            item {
-                ToolsSection(tools = tools, onToolClick = { tool ->
-                    when (tool.title) {
-                        "Scan" -> onStartScan()
-                        "Upload" -> onUpload()
-                    }
-                })
-            }
-
-            // Secondary Banner
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                OpenFileBanner(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 16.dp
-                        ), onUploadClick = onUpload
-                )
-            }
-
-            if (uiState.documents.isNotEmpty()) {
+                // Tools Section
                 item {
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    SectionHeader(
-                        title = "Recent Documents", onActionClick = {})
+                    ToolsSection(tools = tools, onToolClick = { tool ->
+                        when (tool.title) {
+                            "Scan" -> onStartScan()
+                            "Upload" -> onUpload()
+                        }
+                    })
                 }
 
-                // Recent Documents
-                items(uiState.documents) { doc ->
-                    val docId = doc.id.toLongOrNull() ?: 0L
-                    val expanded = expandedMenuDocId == docId
-
-                    Box(
+                // Secondary Banner
+                item {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OpenFileBanner(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
+                            .padding(
+                                horizontal = 16.dp
+                            ), onUploadClick = onUpload
+                    )
+                }
+
+                if (uiState.documents.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SectionHeader(
+                            title = "Recent Documents", onActionClick = {})
+                    }
+                    items(uiState.documents.take(4)) { doc ->
+                        val docId = doc.id.toLongOrNull() ?: 0L
+
                         DocumentCard(
                             document = doc,
                             onClick = { onDocumentClick(docId) },
                             onMenuClick = {
                                 expandedMenuDocId = docId
+                            },
+                            menuExpanded = expandedMenuDocId == docId,
+                            onMenuDismiss = {
+                                expandedMenuDocId = null
+                            },
+                            onShare = {
+                                expandedMenuDocId = null
+                                onDocumentShare(docId)
+                            },
+                            onDelete = {
+                                expandedMenuDocId = null
+                                onDocumentDelete(docId)
                             }
                         )
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = {
-                                expandedMenuDocId = null
-                            }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Share") },
-                                onClick = {
-                                    expandedMenuDocId = null
-                                    onDocumentShare(docId)
-                                }
-                            )
+                    }
+                    // Recent Documents (show only the last 4)
+//                    items(uiState.documents.take(4)) { doc ->
+//                        val docId = doc.id.toLongOrNull() ?: 0L
+//                        val expanded = expandedMenuDocId == docId
+//
+//                        Box(
+//                            modifier = Modifier
+//                                .fillMaxWidth()
+//                                .padding(horizontal = 16.dp, vertical = 6.dp)
+//                        ) {
+//                            DocumentCard(
+//                                document = doc,
+//                                onClick = { onDocumentClick(docId) },
+//                                onMenuClick = {
+//                                    expandedMenuDocId = docId
+//                                })
+//                            DropdownMenu(
+//                                expanded = expanded, onDismissRequest = {
+//                                    expandedMenuDocId = null
+//                                }) {
+//                                DropdownMenuItem(text = { Text("Share") }, onClick = {
+//                                    expandedMenuDocId = null
+//                                    onDocumentShare(docId)
+//                                })
+//
+//                                DropdownMenuItem(text = { Text("Delete") }, onClick = {
+//                                    expandedMenuDocId = null
+//                                    onDocumentDelete(docId)
+//                                })
+//                            }
+//                        }
+//                    }
+                }
 
-                            DropdownMenuItem(
-                                text = { Text("Delete") },
-                                onClick = {
-                                    expandedMenuDocId = null
-                                    onDocumentDelete(docId)
-                                }
-                            )
-                        }
+                // Favourite Documents - hidden until feature is implemented
+                if (false) {
+                    item {
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        SectionHeader(
+                            title = "Favourite Doc", actionText = null, onActionClick = null
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Favourite Documents
+                    items(favoriteDocs) { doc ->
+                        DocumentCard(
+                            document = doc,
+                            modifier = Modifier.padding(
+                                horizontal = 16.dp, vertical = 6.dp
+                            ),
+                            onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
+                        )
                     }
                 }
             }
+        }
+// Floating Action Buttons
+        AnimatedVisibility(
+            visible = controlsVisible,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = 16.dp,
+                    bottom = 100.dp
+                ),
+            enter = slideInHorizontally(
+                initialOffsetX = { it }
+            ) + fadeIn(),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it }
+            ) + fadeOut()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                FloatingActionButtonItem(
+                    iconRes = R.drawable.ic_upload,
+                    onClick = onUpload
+                )
 
-            // Favourite Documents - hidden until feature is implemented
-            if (false) {
-                item {
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    SectionHeader(
-                        title = "Favourite Doc", actionText = null, onActionClick = null
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // Favourite Documents
-                items(favoriteDocs) { doc ->
-                    DocumentCard(
-                        document = doc,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp, vertical = 6.dp
-                        ),
-                        onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
-                    )
-                }
+                FloatingActionButtonItem(
+                    iconRes = R.drawable.ic_scan,
+                    onClick = onStartScan
+                )
             }
+        }
+        // Floating bottom navigation
+        AnimatedVisibility(
+            visible = controlsVisible,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 36.dp),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+
+        ) {
+            BottomNavigationBar(
+                selectedIndex = selectedNavIndex,
+                onItemSelected = onNavItemSelected,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -361,7 +415,8 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
             AiSmartTagsBanner(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp), onScanNowClick = onScanNowClick
+                    .padding(top = 8.dp),
+                onScanNowClick = onScanNowClick
             )
         }
     }
@@ -436,7 +491,8 @@ fun ToolCard(item: ToolItem, onClick: () -> Unit) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = PrimaryBlue,
-                maxLines = 1, lineHeight = 12.sp
+                maxLines = 1,
+                lineHeight = 12.sp
             )
         }
     }

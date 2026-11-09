@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -42,6 +45,10 @@ fun DocumentCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     onMenuClick: () -> Unit = {},
+    menuExpanded: Boolean = false,
+    onMenuDismiss: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onDelete: () -> Unit = {}
 ) {
     Card(
         modifier = modifier
@@ -123,29 +130,51 @@ fun DocumentCard(
                 }
             }
 
-            IconButton(
-                onClick = onMenuClick) {
-                Canvas(
-                    modifier = Modifier.size(16.dp)
+            Box {
+                IconButton(
+                    onClick = onMenuClick
                 ) {
-                    val r = 2.2f
+                    Canvas(
+                        modifier = Modifier.size(16.dp)
+                    ) {
+                        val r = 2.2f
 
-                    drawCircle(
-                        color = TextGray, radius = r, center = Offset(
-                            size.width / 2, size.height * 0.2f
+                        drawCircle(
+                            color = TextGray,
+                            radius = r,
+                            center = Offset(size.width / 2, size.height * 0.2f)
                         )
+
+                        drawCircle(
+                            color = TextGray,
+                            radius = r,
+                            center = Offset(size.width / 2, size.height * 0.5f)
+                        )
+
+                        drawCircle(
+                            color = TextGray,
+                            radius = r,
+                            center = Offset(size.width / 2, size.height * 0.8f)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = onMenuDismiss,
+                    offset = DpOffset(
+                        x = (-64).dp,
+                        y = 0.dp
+                    )
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        onClick = onShare
                     )
 
-                    drawCircle(
-                        color = TextGray, radius = r, center = Offset(
-                            size.width / 2, size.height * 0.5f
-                        )
-                    )
-
-                    drawCircle(
-                        color = TextGray, radius = r, center = Offset(
-                            size.width / 2, size.height * 0.8f
-                        )
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        onClick = onDelete
                     )
                 }
             }
