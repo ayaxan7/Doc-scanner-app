@@ -101,7 +101,9 @@ class HomeViewModel @Inject constructor(
                 return@launch
             }
             val fileName = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_") + ".csv"
-            val target = File(context.cacheDir, "share_${System.currentTimeMillis()}.csv")
+            val target = File(context.cacheDir, "exports/share_${System.currentTimeMillis()}.csv").apply {
+                parentFile?.mkdirs()
+            }
             source.inputStream().use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }

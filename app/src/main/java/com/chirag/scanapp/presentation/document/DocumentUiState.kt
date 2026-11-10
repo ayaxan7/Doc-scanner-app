@@ -1,6 +1,5 @@
 package com.chirag.scanapp.presentation.document
 
-import com.chirag.scanapp.core.csv.CsvDocument
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentType
 
@@ -21,8 +20,8 @@ data class DocumentUiState(
     val documentType: DocumentType = DocumentType.SCANNED,
     /** For CSV documents, the path of the stored source file. */
     val sourcePath: String? = null,
-    /** The parsed (and in-session edited) CSV document. Null for scanned documents. */
-    val csvDocument: CsvDocument? = null,
+    /** The raw CSV text being edited in-session. Null for scanned documents. */
+    val csvText: String? = null,
     /** True when the in-session CSV edits have not been downloaded/saved yet. */
     val csvDirty: Boolean = false,
 ) {

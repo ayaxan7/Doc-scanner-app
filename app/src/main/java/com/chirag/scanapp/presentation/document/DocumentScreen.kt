@@ -206,7 +206,7 @@ fun DocumentScreen(
         onApplyFilter = viewModel::applyFilter,
         onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
         onGetAppliedFilter = viewModel::getAppliedFilter,
-        onCellChanged = viewModel::updateCsvCell,
+        onCsvTextChanged = viewModel::updateCsvText,
     )
 }
 
@@ -232,7 +232,7 @@ fun DocumentScreen(
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
-    onCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    onCsvTextChanged: (String) -> Unit = {},
 ) {
     DocumentContent(
         uiState = uiState,
@@ -256,7 +256,7 @@ fun DocumentScreen(
         onApplyFilter = onApplyFilter,
         onApplyFilterToAllPages = onApplyFilterToAllPages,
         onGetAppliedFilter = onGetAppliedFilter,
-        onCellChanged = onCellChanged,
+        onCsvTextChanged = onCsvTextChanged,
     )
 }
 
@@ -285,7 +285,7 @@ fun DocumentContent(
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
-    onCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    onCsvTextChanged: (String) -> Unit = {},
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -313,9 +313,9 @@ fun DocumentContent(
             )
 
             when {
-                uiState.isCsv -> CsvEditor(
+                uiState.isCsv -> CsvTabs(
                     uiState = uiState,
-                    onCellChanged = onCellChanged,
+                    onCsvTextChanged = onCsvTextChanged,
                     onDownload = onDownload,
                     onShare = onShare,
                     isExporting = isExporting,
@@ -364,55 +364,153 @@ fun DocumentContent(
 }
 
 @Composable
-private fun CsvEditor(
+private fun CsvEditPage(
     uiState: DocumentUiState,
-    onCellChanged: (Int, Int, String) -> Unit,
+    onCsvTextChanged: (String) -> Unit,
+) {
+    val csvText = uiState.csvText ?: return
+
+    var text by remember(csvText) { mutableStateOf(csvText) }
+
+    val containerShape = RoundedCornerShape(20.dp)
+
+    val containerModifier = Modifier
+        .fillMaxWidth()
+        .height(600.dp)
+        .padding(horizontal = 16.dp)
+        .clip(containerShape)
+        .navigationBarsPadding()
+        .background(Color.White)
+        .border(2.dp, PrimaryBlue, containerShape)
+    Box(
+        modifier = containerModifier,
+        contentAlignment = Alignment.TopStart
+    ) {
+        TextField(
+            value = text,
+            onValueChange = {
+                text = it
+                onCsvTextChanged(it)
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            singleLine = false,
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Done
+            ),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                disabledContainerColor = Color.White,
+                errorContainerColor = Color.White,
+                focusedTextColor = Color.Black,
+                unfocusedTextColor = Color.Black,
+                cursorColor = PrimaryBlue,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent
+            )
+        )
+    }
+}
+
+@Composable
+private fun CsvTabs(
+    uiState: DocumentUiState,
+    onCsvTextChanged: (String) -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit,
     isExporting: Boolean,
 ) {
-    val document = uiState.csvDocument ?: return
+    var selectedTab by remember { mutableStateOf(0) }
+    val scrollState = rememberScrollState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        Spacer(modifier = Modifier.height(12.dp))
+        SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it })
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .weight(1f)
+                .verticalScroll(scrollState),
         ) {
-            document.headers.forEachIndexed { index, header ->
-                Text(
-                    text = header,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 4.dp),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E2229),
+            when (selectedTab) {
+                0 -> CsvEditPage(uiState = uiState, onCsvTextChanged = onCsvTextChanged)
+                1 -> CsvSummaryPage(
+                    uiState = uiState,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                    isExporting = isExporting,
                 )
             }
         }
+    }
+}
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+@Composable
+private fun CsvSummaryPage(
+    uiState: DocumentUiState,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    isExporting: Boolean,
+) {
+    val csvText = uiState.csvText.orEmpty()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         ) {
-            itemsIndexed(document.rows) { rowIndex, row ->
-                Row(
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Read-only CSV document preview card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(400.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(2.dp, PrimaryBlue, RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .padding(10.dp),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                Text(
+                    text = csvText.ifBlank { "No content" },
+                    color = Color(0xFF1E2229),
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                ) {
-                    (0 until document.columnCount).forEach { colIndex ->
-                        val cell = row.getOrElse(colIndex) { "" }
-                        var text by remember(cell) { mutableStateOf(cell) }
-                        TextField(
-                            value = text,
-                            onValueChange = {
-                                text = it
-                                onCellChanged(rowIndex, colIndex, it)
-                            },
-                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
-                            singleLine = false,
-                        )
-                    }
-                }
+                        .verticalScroll(rememberScrollState()),
+                )
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = uiState.title.ifBlank { "CSV Document" },
+                color = Color(0xFF1E2229),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            if (uiState.hashtags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SummaryHashtagRow(hashtags = uiState.hashtags)
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            DocumentSummaryGradientCard(summary = uiState.summary)
+
+            if (uiState.keyPoints.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                KeyPointsGradientCard(keyPoints = uiState.keyPoints)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
         CsvBottomBar(

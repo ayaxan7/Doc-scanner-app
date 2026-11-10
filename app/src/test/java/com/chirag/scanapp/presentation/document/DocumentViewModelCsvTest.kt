@@ -93,7 +93,7 @@ class DocumentViewModelCsvTest {
     )
 
     @Test
-    fun `csv document loads the source file into an editable grid without analysing`() =
+    fun `csv document loads the source file as editable text without analysing`() =
         runTest(dispatcher) {
             val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100\nBob,200")
             val viewModel = createViewModel(csvDetail(source.absolutePath))
@@ -103,27 +103,23 @@ class DocumentViewModelCsvTest {
             assertEquals(DocumentType.CSV, state.documentType)
             assertEquals(source.absolutePath, state.sourcePath)
             assertEquals(false, state.isAnalysing)
-            assertNotNull(state.csvDocument)
-            assertEquals(listOf("Name", "Amount"), state.csvDocument!!.headers)
-            assertEquals(
-                listOf(listOf("Alice", "100"), listOf("Bob", "200")),
-                state.csvDocument!!.rows,
-            )
+            assertNotNull(state.csvText)
+            assertEquals("Name,Amount\nAlice,100\nBob,200", state.csvText)
             assertTrue(repository.analysisUpdates.isEmpty())
         }
 
     @Test
-    fun `updating a csv cell marks the document dirty`() = runTest(dispatcher) {
+    fun `updating csv text marks the document dirty`() = runTest(dispatcher) {
         val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100")
         val viewModel = createViewModel(csvDetail(source.absolutePath))
         advanceUntilIdle()
 
-        viewModel.updateCsvCell(0, 1, "999")
+        viewModel.updateCsvText("Name,Amount\nAlice,999")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertTrue(state.csvDirty)
-        assertEquals("999", state.csvDocument!!.rows[0][1])
+        assertEquals("Name,Amount\nAlice,999", state.csvText)
     }
 
     @Test
@@ -144,8 +140,8 @@ class DocumentViewModelCsvTest {
         }
 
         assertEquals(listOf(ExportTarget.Downloads), exporter.calls)
-        // The edited CSV is written back to the stored source path.
-        assertEquals("Name,Amount\nAlice,100\n", source.readText())
+        // The edited CSV is written back to the stored source path (raw text preserved as-is).
+        assertEquals("Name,Amount\nAlice,100", source.readText())
         assertFalse(viewModel.uiState.value.csvDirty)
     }
 

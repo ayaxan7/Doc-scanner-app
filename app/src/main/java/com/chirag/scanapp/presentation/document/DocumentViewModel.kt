@@ -3,9 +3,6 @@ package com.chirag.scanapp.presentation.document
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chirag.scanapp.core.csv.CsvDocument
-import com.chirag.scanapp.core.csv.CsvParser
-import com.chirag.scanapp.core.csv.CsvSerializer
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.notification.NotificationHelper
 import com.chirag.scanapp.core.result.AppResult
@@ -15,6 +12,7 @@ import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.model.PageFilter
+import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import com.chirag.scanapp.domain.usecase.AddTextSignatureUseCase
@@ -28,6 +26,7 @@ import com.chirag.scanapp.domain.usecase.SaveDocumentAnalysisUseCase
 import com.chirag.scanapp.domain.usecase.SaveDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.ProcessCaptureUseCase
 import com.chirag.scanapp.domain.usecase.RotatePageUseCase
+import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.presentation.navigation.Routes
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
@@ -63,7 +62,13 @@ class DocumentViewModel @Inject constructor(
     private val pendingScanPages: PendingScanPagesHolder? = null,
     private val notificationHelper: NotificationHelper? = null,
     private val documentCsvExporter: DocumentCsvExporter? = null,
+    private val documentAnalyzer: DocumentAnalyzer? = null,
 ) : ViewModel() {
+
+    companion object {
+        /** How many leading CSV rows to send to the AI analyser for a summary. */
+        const val MAX_CSV_ANALYSIS_ROWS = 30
+    }
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
         ?: savedStateHandle.get<String>(Routes.ARG_DOCUMENT_ID)?.toLongOrNull()
@@ -125,12 +130,11 @@ class DocumentViewModel @Inject constructor(
         export(ExportTarget.Share)
     }
 
-    /** Serialises the in-session CSV edits to text. */
+    /** Returns the raw in-session CSV text (null when not a CSV document). */
     private fun csvText(): String? {
         val loaded = document ?: return null
         if (loaded.documentType != DocumentType.CSV) return null
-        val current = uiState.value.csvDocument
-        return if (current == null) null else CsvSerializer().serialize(current)
+        return uiState.value.csvText
     }
 
     /** Persists edited CSV back to the stored source path, then exports a copy to Downloads. */
@@ -373,46 +377,85 @@ class DocumentViewModel @Inject constructor(
                 isSaved = true
             }
             val isCsv = loaded.documentType == DocumentType.CSV
-            _uiState.update {
-                it.copy(
-                    title = loaded.title,
-                    pagePaths = loaded.pagePaths,
-                    documentType = loaded.documentType,
-                    sourcePath = loaded.sourcePath,
-                    summary = if (isCsv) "" else loaded.analysis?.summary.orEmpty(),
-                    keyPoints = if (isCsv) emptyList() else loaded.analysis?.keyPoints.orEmpty(),
-                    hashtags = if (isCsv) emptyList() else loaded.analysis?.hashtags.orEmpty(),
-                    isAnalysing = false,
-                    csvDocument = if (isCsv) loadCsvDocument(loaded.sourcePath) else null,
-                )
-            }
-            if (!isCsv) {
+            if (isCsv) {
+                val csvText = loadCsvText(loaded.sourcePath)
+                _uiState.update {
+                    it.copy(
+                        title = loaded.title,
+                        pagePaths = loaded.pagePaths,
+                        documentType = loaded.documentType,
+                        sourcePath = loaded.sourcePath,
+                        summary = "",
+                        keyPoints = emptyList(),
+                        hashtags = emptyList(),
+                        isAnalysing = true,
+                        csvText = csvText,
+                    )
+                }
+                analyseCsvText(loaded, csvText ?: "")
+            } else {
+                _uiState.update {
+                    it.copy(
+                        title = loaded.title,
+                        pagePaths = loaded.pagePaths,
+                        documentType = loaded.documentType,
+                        sourcePath = loaded.sourcePath,
+                        summary = loaded.analysis?.summary.orEmpty(),
+                        keyPoints = loaded.analysis?.keyPoints.orEmpty(),
+                        hashtags = loaded.analysis?.hashtags.orEmpty(),
+                        isAnalysing = false,
+                        csvText = null,
+                    )
+                }
                 analysePages(loaded)
             }
         }
     }
 
-    /** Parses the stored CSV source file into an editable document (session-only, not persisted). */
-    private fun loadCsvDocument(sourcePath: String?): CsvDocument? =
-        sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
-            CsvParser.parse(java.io.File(path).readText())
-        } ?: null
+    /** Reads the stored CSV source file into editable text (session-only, not persisted). */
+    private fun loadCsvText(sourcePath: String?): String? =
+        sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readText() } ?: null
 
-    /** Updates a single CSV cell in the in-session document and marks it dirty. */
-    fun updateCsvCell(rowIndex: Int, colIndex: Int, text: String) {
+    /** Summarises the first N rows of a CSV document with the AI analyser. */
+    private fun analyseCsvText(loaded: DocumentDetail, csvText: String) {
+        viewModelScope.launch {
+            val analyzer = documentAnalyzer
+            if (analyzer == null) {
+                _uiState.update { it.copy(isAnalysing = false) }
+                return@launch
+            }
+            val rows = csvText.lines().take(MAX_CSV_ANALYSIS_ROWS).joinToString("\n")
+            try {
+                val analysis = analyzer.analyse(AnalysisInput.Text(rows))
+                saveDocumentAnalysis(currentDocumentId, analysis)
+                val title = analysis.title.ifBlank { loaded.title }
+                document = loaded.copy(title = title, analysis = analysis)
+                _uiState.update {
+                    it.copy(
+                        isAnalysing = false,
+                        title = title,
+                        summary = analysis.summary,
+                        keyPoints = analysis.keyPoints,
+                        hashtags = analysis.hashtags,
+                        analysisError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalysing = false,
+                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse CSV")),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Replaces the in-session CSV text and marks it dirty. */
+    fun updateCsvText(text: String) {
         val loaded = document ?: return
         if (loaded.documentType != DocumentType.CSV) return
-        val current = uiState.value.csvDocument ?: return
-        if (rowIndex < 0 || rowIndex >= current.rows.size) return
-        val row = current.rows[rowIndex]
-        if (colIndex < 0 || colIndex >= row.size) return
-        val updatedRow = row.toMutableList()
-        updatedRow[colIndex] = text
-        val updatedRows = current.rows.toMutableList()
-        updatedRows[rowIndex] = updatedRow
-        _uiState.update {
-            it.copy(csvDocument = current.copy(rows = updatedRows), csvDirty = true)
-        }
+        _uiState.update { it.copy(csvText = text, csvDirty = true) }
     }
 
     private suspend fun analysePages(loaded: DocumentDetail) {
