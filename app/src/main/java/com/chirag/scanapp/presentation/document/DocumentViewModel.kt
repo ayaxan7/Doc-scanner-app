@@ -385,14 +385,16 @@ class DocumentViewModel @Inject constructor(
                         pagePaths = loaded.pagePaths,
                         documentType = loaded.documentType,
                         sourcePath = loaded.sourcePath,
-                        summary = "",
-                        keyPoints = emptyList(),
-                        hashtags = emptyList(),
-                        isAnalysing = true,
+                        summary = loaded.analysis?.summary.orEmpty(),
+                        keyPoints = loaded.analysis?.keyPoints.orEmpty(),
+                        hashtags = loaded.analysis?.hashtags.orEmpty(),
+                        isAnalysing = loaded.analysis == null,
                         csvText = csvText,
                     )
                 }
-                analyseCsvText(loaded, csvText ?: "")
+                if (loaded.analysis == null) {
+                    analyseCsvText(loaded, csvText ?: "")
+                }
             } else {
                 _uiState.update {
                     it.copy(
