@@ -4,6 +4,7 @@ import com.chirag.scanapp.data.local.DocumentEntity
 import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.repository.PageSizeProvider
 
 fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Document(
@@ -12,8 +13,9 @@ fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Docu
     createdAt = createdAt,
     pageCount = pageCount,
     totalSizeBytes = pagePaths.sumOf { path -> pageSizeProvider.sizeOf(path) },
-    thumbnailPath = pagePaths.firstOrNull(),
+    thumbnailPath = if (DocumentType.fromStoredValue(documentType) == DocumentType.CSV) null else pagePaths.firstOrNull(),
     hashtags = hashtags.orEmpty(),
+    documentType = DocumentType.fromStoredValue(documentType),
 )
 
 fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(
@@ -29,4 +31,6 @@ fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(
             hashtags = hashtags.orEmpty(),
         )
     },
+    documentType = DocumentType.fromStoredValue(documentType),
+    sourcePath = sourcePath,
 )

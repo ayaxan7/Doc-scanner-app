@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.chirag.scanapp.data.local.DocumentDao
 import com.chirag.scanapp.data.local.MIGRATION_1_2
 import com.chirag.scanapp.data.local.MIGRATION_2_3
+import com.chirag.scanapp.data.local.MIGRATION_3_4
 import com.chirag.scanapp.data.local.ScanDatabase
 import dagger.Module
 import dagger.Provides
@@ -21,7 +22,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ScanDatabase =
         Room.databaseBuilder(context, ScanDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
 
     @Provides

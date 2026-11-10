@@ -98,8 +98,9 @@ fun HomeScreen(
         onDocumentShare = { docId ->
             homeViewModel.shareDocument(docId) { exported ->
                 coroutineScope.launch {
+                    val mime = if (exported.fileName.endsWith(".csv", ignoreCase = true)) "text/csv" else "application/pdf"
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/pdf"
+                        type = mime
                         putExtra(Intent.EXTRA_STREAM, exported.uri.toUri())
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
@@ -146,7 +147,7 @@ fun HomeContent(
             modifier = modifier, topBar = {
                 HeaderSection(onScanNowClick = onStartScan)
             },
-
+            containerColor = Color.White
 //        bottomBar = {
 //            AnimatedVisibility(
 //                visible = controlsVisible, enter = slideInVertically(

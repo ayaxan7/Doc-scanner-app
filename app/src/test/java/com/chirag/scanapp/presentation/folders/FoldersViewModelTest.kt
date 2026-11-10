@@ -103,6 +103,8 @@ class FoldersViewModelTest {
                 title: String,
                 createdAt: Long,
                 pagePaths: List<String>,
+                documentType: Int,
+                sourcePath: String?,
             ) = 0L
 
             override suspend fun getDocumentDetail(documentId: Long) = null
@@ -116,6 +118,8 @@ class FoldersViewModelTest {
                 title: String,
                 pageCount: Int,
                 pagePaths: List<String>,
+                documentType: Int,
+                sourcePath: String?,
             ) = 1
 
             override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.theme.TextDark
 import com.chirag.scanapp.presentation.theme.TextGray
@@ -70,19 +72,22 @@ fun DocumentCard(
         ) {
 
             val thumbPath = document.thumbnailPath
-            if (thumbPath != null && thumbPath.isNotEmpty()) {
-                AsyncImage(
-                    model = File(thumbPath),
-                    contentDescription = document.title,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier
-                        .size(width = 86.dp, height = 56.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1E242B)),
-                )
-                Log.d("DocumentCard", "thumbPath: $thumbPath")
-            } else {
-                ReceiptThumbnail()
+            when {
+                document.documentType == DocumentType.CSV -> CsvThumbnail()
+                thumbPath != null && thumbPath.isNotEmpty() -> {
+                    AsyncImage(
+                        model = File(thumbPath),
+                        contentDescription = document.title,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .size(width = 86.dp, height = 56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF1E242B)),
+                    )
+                    Log.d("DocumentCard", "thumbPath: $thumbPath")
+                }
+
+                else -> ReceiptThumbnail()
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -110,23 +115,24 @@ fun DocumentCard(
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(document.tagBg)
-                        .padding(
-                            horizontal = 10.dp, vertical = 2.dp
+                if (!document.tag.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(document.tagBg)
+                            .padding(
+                                horizontal = 10.dp, vertical = 2.dp
+                            )
+                    ) {
+                        Log.d("DocumentCard", "tag: ${document.tag}")
+                        Text(
+                            text = document.tag,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = document.tagColor,
+                            lineHeight = 10.sp
                         )
-                ) {
-                    Log.d("DocumentCard", "tag: ${document.tag}")
-                    Text(
-                        text = document.tag,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = document.tagColor,
-                        lineHeight = 10.sp
-                    )
+                    }
                 }
             }
 
@@ -160,21 +166,16 @@ fun DocumentCard(
                 }
 
                 DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = onMenuDismiss,
-                    offset = DpOffset(
-                        x = (-64).dp,
-                        y = 0.dp
+                    expanded = menuExpanded, onDismissRequest = onMenuDismiss, offset = DpOffset(
+                        x = (-64).dp, y = 0.dp
                     )
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Share") },
-                        onClick = onShare
+                        text = { Text("Share") }, onClick = onShare
                     )
 
                     DropdownMenuItem(
-                        text = { Text("Delete") },
-                        onClick = onDelete
+                        text = { Text("Delete") }, onClick = onDelete
                     )
                 }
             }
@@ -251,6 +252,46 @@ fun ReceiptThumbnail() {
                 Offset(w * 0.48f, h * 0.66f),
                 strokeWidth = 2f
             )
+        }
+    }
+}
+
+@Composable
+private fun CsvThumbnail() {
+    Box(
+        modifier = Modifier
+            .size(
+                width = 86.dp, height = 56.dp
+            )
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1E242B)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.size(54.dp, 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "CSV",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.size(width = 44.dp, height = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Box(modifier = Modifier
+                    .size(6.dp, 4.dp)
+                    .background(Color(0xFFCFD8DC)))
+                Box(modifier = Modifier
+                    .size(6.dp, 4.dp)
+                    .background(Color(0xFFCFD8DC)))
+                Box(modifier = Modifier
+                    .size(6.dp, 4.dp)
+                    .background(Color(0xFFCFD8DC)))
+            }
         }
     }
 }

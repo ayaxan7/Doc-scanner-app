@@ -3,6 +3,7 @@ package com.chirag.scanapp.data.local
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.chirag.scanapp.domain.model.DocumentType
 
 @Entity(tableName = "documents")
 data class DocumentEntity(
@@ -17,4 +18,8 @@ data class DocumentEntity(
     val summary: String? = null,
     val keyPoints: List<String>? = null,
     val hashtags: List<String>? = null,
+    /** How the document's contents are stored/presented; defaults to SCANNED for old rows. */
+    @ColumnInfo(name = "document_type") val documentType: Int = DocumentType.SCANNED.storedValue,
+    /** For non-image documents (e.g. CSV), the path of the stored source file. */
+    @ColumnInfo(name = "source_path") val sourcePath: String? = null,
 )

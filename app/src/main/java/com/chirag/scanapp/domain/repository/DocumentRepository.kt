@@ -4,6 +4,7 @@ import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
+import com.chirag.scanapp.domain.model.DocumentType
 import kotlinx.coroutines.flow.Flow
 
 interface DocumentRepository {
@@ -16,7 +17,13 @@ interface DocumentRepository {
 
     suspend fun getDocumentStats(): DocumentStats
 
-    suspend fun saveDocument(title: String, createdAt: Long, pagePaths: List<String>): Long
+    suspend fun saveDocument(
+        title: String,
+        createdAt: Long,
+        pagePaths: List<String>,
+        documentType: Int = DocumentType.SCANNED.storedValue,
+        sourcePath: String? = null,
+    ): Long
 
     /** Pages plus any persisted analysis, or null when [documentId] is unknown. */
     suspend fun getDocumentDetail(documentId: Long): DocumentDetail?
@@ -30,11 +37,13 @@ interface DocumentRepository {
         title: String,
         pageCount: Int,
         pagePaths: List<String>,
+        documentType: Int = DocumentType.SCANNED.storedValue,
+        sourcePath: String? = null,
     ): Int
 
     /** Stores the path of a saved PDF rendition for a document. */
     suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
 
-    /** Removes a document record (and its page image files) from app storage. */
+    /** Removes a document record (and its page image files, plus its source file) from app storage. */
     suspend fun deleteDocument(documentId: Long) {}
 }

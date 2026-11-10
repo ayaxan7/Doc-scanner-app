@@ -25,8 +25,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import androidx.test.core.app.ApplicationProvider
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class HomeViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
@@ -53,6 +57,7 @@ class HomeViewModelTest {
                 documentExporter = FakeDocumentExporter(),
             ),
             getDocumentDetail = GetDocumentDetailUseCase(repository),
+            context = ApplicationProvider.getApplicationContext(),
         )
 
     @Test
@@ -117,6 +122,8 @@ class HomeViewModelTest {
                 title: String,
                 createdAt: Long,
                 pagePaths: List<String>,
+                documentType: Int,
+                sourcePath: String?,
             ) = 0L
 
             override suspend fun getDocumentDetail(documentId: Long) = null
@@ -130,6 +137,8 @@ class HomeViewModelTest {
                 title: String,
                 pageCount: Int,
                 pagePaths: List<String>,
+                documentType: Int,
+                sourcePath: String?,
             ) = 1
 
             override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
@@ -145,6 +154,7 @@ class HomeViewModelTest {
                 documentExporter = FakeDocumentExporter(),
             ),
             getDocumentDetail = GetDocumentDetailUseCase(broken),
+            context = ApplicationProvider.getApplicationContext(),
         )
         advanceUntilIdle()
 

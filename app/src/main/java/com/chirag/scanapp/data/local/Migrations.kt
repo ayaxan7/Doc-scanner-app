@@ -18,3 +18,11 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE documents ADD COLUMN pdf_path TEXT")
     }
 }
+
+/** Adds document_type and source_path columns so non-image documents (CSV) can be stored. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN document_type INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE documents ADD COLUMN source_path TEXT")
+    }
+}

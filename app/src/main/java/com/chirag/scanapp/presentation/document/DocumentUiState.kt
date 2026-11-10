@@ -1,6 +1,8 @@
 package com.chirag.scanapp.presentation.document
 
+import com.chirag.scanapp.core.csv.CsvDocument
 import com.chirag.scanapp.core.ui.UiText
+import com.chirag.scanapp.domain.model.DocumentType
 
 data class DocumentUiState(
     val documentId: Long = 0L,
@@ -15,18 +17,28 @@ data class DocumentUiState(
     val originalPagePaths: Map<Int, String> = emptyMap(),
     /** Set when analysis failed and the user can still inspect the pages. */
     val analysisError: UiText? = null,
+    /** The kind of document; drives which editor is shown. */
+    val documentType: DocumentType = DocumentType.SCANNED,
+    /** For CSV documents, the path of the stored source file. */
+    val sourcePath: String? = null,
+    /** The parsed (and in-session edited) CSV document. Null for scanned documents. */
+    val csvDocument: CsvDocument? = null,
+    /** True when the in-session CSV edits have not been downloaded/saved yet. */
+    val csvDirty: Boolean = false,
 ) {
     val hasAnalysis: Boolean get() = summary.isNotBlank() || keyPoints.isNotEmpty()
 
     /** Tab index inside the review pager. */
     val pageCount: Int get() = 2
+
+    val isCsv: Boolean get() = documentType == DocumentType.CSV
 }
 
 sealed interface DocumentEvent {
 
     data class Saved(val fileName: String) : DocumentEvent
 
-    data class Downloaded(val fileName: String, val uri: String) : DocumentEvent
+    data class Downloaded(val fileName: String, val uri: String, val mimeType: String = "application/pdf") : DocumentEvent
 
     data class ShareReady(val uri: String, val fileName: String) : DocumentEvent
 

@@ -3,11 +3,16 @@ package com.chirag.scanapp.presentation.document
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chirag.scanapp.core.csv.CsvDocument
+import com.chirag.scanapp.core.csv.CsvParser
+import com.chirag.scanapp.core.csv.CsvSerializer
 import com.chirag.scanapp.core.error.AppError
-import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.notification.NotificationHelper
+import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.ui.UiText
+import com.chirag.scanapp.data.file.DocumentCsvExporter
 import com.chirag.scanapp.domain.model.DocumentDetail
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.repository.DocumentRepository
@@ -57,6 +62,7 @@ class DocumentViewModel @Inject constructor(
     private val scanSessionRepository: ScanSessionRepository? = null,
     private val pendingScanPages: PendingScanPagesHolder? = null,
     private val notificationHelper: NotificationHelper? = null,
+    private val documentCsvExporter: DocumentCsvExporter? = null,
 ) : ViewModel() {
 
     private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
@@ -76,6 +82,10 @@ class DocumentViewModel @Inject constructor(
     val events: Flow<DocumentEvent> = _events.receiveAsFlow()
 
     private var document: DocumentDetail? = null
+
+    /** True while the loaded document is a CSV (image tools are disabled for it). */
+    private val isCsvDocument: Boolean
+        get() = document?.documentType == DocumentType.CSV
 
     /** Crop session state — in-memory only, not persisted to Room. */
     private val originalPagePaths = mutableMapOf<Int, String>()
@@ -97,16 +107,87 @@ class DocumentViewModel @Inject constructor(
 
     fun retry() = loadAndAnalyse()
 
-    fun download() = export(ExportTarget.Downloads)
+    fun download() {
+        val loaded = document ?: return
+        if (loaded.documentType == DocumentType.CSV) {
+            downloadCsv()
+            return
+        }
+        export(ExportTarget.Downloads)
+    }
+
+    fun share() {
+        val loaded = document ?: return
+        if (loaded.documentType == DocumentType.CSV) {
+            shareCsv()
+            return
+        }
+        export(ExportTarget.Share)
+    }
+
+    /** Serialises the in-session CSV edits to text. */
+    private fun csvText(): String? {
+        val loaded = document ?: return null
+        if (loaded.documentType != DocumentType.CSV) return null
+        val current = uiState.value.csvDocument
+        return if (current == null) null else CsvSerializer().serialize(current)
+    }
+
+    /** Persists edited CSV back to the stored source path, then exports a copy to Downloads. */
+    private fun downloadCsv() {
+        val loaded = document ?: return
+        val sourcePath = loaded.sourcePath ?: return
+        val text = csvText() ?: return
+        val exporter = documentCsvExporter ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            try {
+                java.io.File(sourcePath).outputStream().use { out ->
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                }
+                val exported = exporter.exportCsv(loaded.title, text, ExportTarget.Downloads)
+                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "text/csv"))
+                _uiState.update { it.copy(isExporting = false, csvDirty = false) }
+            } catch (e: Exception) {
+                _events.send(DocumentEvent.Failed(errorText(AppError.from(e))))
+                _uiState.update { it.copy(isExporting = false) }
+            }
+        }
+    }
+
+    /** Exports the edited CSV to a temp/share file without mutating the stored source path. */
+    private fun shareCsv() {
+        val loaded = document ?: return
+        val text = csvText() ?: return
+        val exporter = documentCsvExporter ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+                val exported = exporter.exportCsv(loaded.title, text, ExportTarget.Share)
+                _events.send(DocumentEvent.ShareReady(exported.uri, exported.fileName))
+                _uiState.update { it.copy(isExporting = false) }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // CSV edits are not persisted on exit: leaving without Download discards them.
+        if (document?.documentType == DocumentType.CSV) return
+        // Persist the latest state when the user leaves the page
+        val loaded = document ?: return
+        viewModelScope.launch {
+            documentRepository?.updateDocument(currentDocumentId, loaded.title, loaded.pagePaths.size, loaded.pagePaths)
+            loaded.analysis?.let { analysis ->
+                documentRepository?.updateAnalysis(currentDocumentId, analysis)
+            }
+        }
+    }
 
     val hasNotificationPermission: Boolean
         get() = notificationHelper?.hasNotificationPermission() == true
 
-    fun showDownloadNotification(fileName: String, uri: String) {
-        notificationHelper?.showDownloadNotification(fileName, uri)
+    fun showDownloadNotification(fileName: String, uri: String, mimeType: String = "application/pdf") {
+        notificationHelper?.showDownloadNotification(fileName, uri, mimeType)
     }
-
-    fun share() = export(ExportTarget.Share)
 
     /** Persists the current document (possibly cropped) to Room and renders it as a PDF. */
     fun savePdf() {
@@ -152,6 +233,7 @@ class DocumentViewModel @Inject constructor(
         onDone: () -> Unit = {},
     ) {
         val loaded = document ?: return
+        if (isCsvDocument) return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
         val path = paths[pageIndex]
@@ -182,6 +264,10 @@ class DocumentViewModel @Inject constructor(
         signs: List<TextSignState>,
         onDone: () -> Unit = {},
     ) {
+        if (isCsvDocument) {
+            onDone()
+            return
+        }
         if (signs.isEmpty()) {
             onDone()
             return
@@ -256,15 +342,19 @@ class DocumentViewModel @Inject constructor(
                     }
                 }
                 else -> {
-                    // Unsaved document built from the pages carried by the scan session.
+                    // Unsaved document built from the pages carried by the scan session (or an import).
                     val pages = pendingScanPages?.paths?.value ?: emptyList()
+                    val type = pendingScanPages?.documentType?.value ?: DocumentType.SCANNED
+                    val source = pendingScanPages?.sourcePath?.value
                     pendingScanPages?.clear()
                     DocumentDetail(
                         id = 0L,
-                        title = "Scanned document",
+                        title = if (type == DocumentType.CSV) "CSV document" else "Scanned document",
                         createdAt = System.currentTimeMillis(),
                         pagePaths = pages,
                         analysis = null,
+                        documentType = type,
+                        sourcePath = source,
                     )
                 }
             }
@@ -272,20 +362,56 @@ class DocumentViewModel @Inject constructor(
             // Auto-persist new unsaved documents to Room immediately (no Save button needed)
             if (documentId == 0L) {
                 scanSessionRepository?.commitSession()
-                val newId = documentRepository?.saveDocument(loaded.title, loaded.createdAt, loaded.pagePaths) ?: return@launch
+                val newId = documentRepository?.saveDocument(
+                    loaded.title,
+                    loaded.createdAt,
+                    loaded.pagePaths,
+                    loaded.documentType.storedValue,
+                    loaded.sourcePath,
+                ) ?: return@launch
                 currentDocumentId = newId
                 isSaved = true
             }
+            val isCsv = loaded.documentType == DocumentType.CSV
             _uiState.update {
                 it.copy(
                     title = loaded.title,
                     pagePaths = loaded.pagePaths,
-                    summary = loaded.analysis?.summary.orEmpty(),
-                    keyPoints = loaded.analysis?.keyPoints.orEmpty(),
-                    hashtags = loaded.analysis?.hashtags.orEmpty(),
+                    documentType = loaded.documentType,
+                    sourcePath = loaded.sourcePath,
+                    summary = if (isCsv) "" else loaded.analysis?.summary.orEmpty(),
+                    keyPoints = if (isCsv) emptyList() else loaded.analysis?.keyPoints.orEmpty(),
+                    hashtags = if (isCsv) emptyList() else loaded.analysis?.hashtags.orEmpty(),
+                    isAnalysing = false,
+                    csvDocument = if (isCsv) loadCsvDocument(loaded.sourcePath) else null,
                 )
             }
-            analysePages(loaded)
+            if (!isCsv) {
+                analysePages(loaded)
+            }
+        }
+    }
+
+    /** Parses the stored CSV source file into an editable document (session-only, not persisted). */
+    private fun loadCsvDocument(sourcePath: String?): CsvDocument? =
+        sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
+            CsvParser.parse(java.io.File(path).readText())
+        } ?: null
+
+    /** Updates a single CSV cell in the in-session document and marks it dirty. */
+    fun updateCsvCell(rowIndex: Int, colIndex: Int, text: String) {
+        val loaded = document ?: return
+        if (loaded.documentType != DocumentType.CSV) return
+        val current = uiState.value.csvDocument ?: return
+        if (rowIndex < 0 || rowIndex >= current.rows.size) return
+        val row = current.rows[rowIndex]
+        if (colIndex < 0 || colIndex >= row.size) return
+        val updatedRow = row.toMutableList()
+        updatedRow[colIndex] = text
+        val updatedRows = current.rows.toMutableList()
+        updatedRows[rowIndex] = updatedRow
+        _uiState.update {
+            it.copy(csvDocument = current.copy(rows = updatedRows), csvDirty = true)
         }
     }
 
@@ -321,6 +447,7 @@ class DocumentViewModel @Inject constructor(
 
     fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, aspectRatioName: String? = null, onDone: () -> Unit = {}) {
         val loaded = document ?: return
+        if (isCsvDocument) return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
         val basePath = originalPagePaths[pageIndex] ?: paths[pageIndex]
@@ -355,6 +482,7 @@ class DocumentViewModel @Inject constructor(
     /** Rotates the page at [pageIndex] 90° clockwise and replaces its path in the document. */
     fun rotatePage(pageIndex: Int, onDone: (() -> Unit) = {}) {
         val loaded = document ?: return
+        if (isCsvDocument) return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
 
@@ -420,6 +548,7 @@ class DocumentViewModel @Inject constructor(
     /** Flips the page at [pageIndex] horizontally (mirror) and replaces its path in the document. */
     fun flipPage(pageIndex: Int, onDone: (() -> Unit) = {}) {
         val loaded = document ?: return
+        if (isCsvDocument) return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
 
@@ -445,6 +574,7 @@ class DocumentViewModel @Inject constructor(
     /** Transforms the page at [pageIndex] with [degrees] and [zoomScale] and replaces its path in the document. */
     fun transformPage(pageIndex: Int, degrees: Float, zoomScale: Float, onDone: (() -> Unit) = {}) {
         val loaded = document ?: return
+        if (isCsvDocument) return
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
         if (degrees == 0f && zoomScale == 1f) return
@@ -484,6 +614,7 @@ class DocumentViewModel @Inject constructor(
     /** Applies [filter] to the page at [pageIndex]. [onDone] is called on the main thread once finished. */
     fun applyFilter(pageIndex: Int, filter: PageFilter, onDone: () -> Unit = {}) {
         val loaded = document ?: return
+        if (isCsvDocument) { onDone(); return }
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
 
@@ -528,6 +659,7 @@ class DocumentViewModel @Inject constructor(
     /** Applies [filter] to **all** pages in the document. [onDone] is called when the batch finishes. */
     fun applyFilterToAllPages(filter: PageFilter, onDone: () -> Unit = {}) {
         val loaded = document ?: run { onDone(); return }
+        if (isCsvDocument) { onDone(); return }
         val paths = loaded.pagePaths
         if (paths.isEmpty()) { onDone(); return }
 
@@ -563,6 +695,7 @@ class DocumentViewModel @Inject constructor(
 
     /** Appends scanned pages to the current document and persists to Room. */
     fun appendPages(pagePaths: List<String>) {
+        if (isCsvDocument) return
         if (pagePaths.isEmpty()) return
         val loaded = document ?: return
         val updated = loaded.pagePaths + pagePaths
@@ -575,6 +708,7 @@ class DocumentViewModel @Inject constructor(
 
     /** Removes the page at [index] and persists to Room. */
     fun deletePage(index: Int) {
+        if (isCsvDocument) return
         val loaded = document ?: return
         val paths = loaded.pagePaths
         if (index < 0 || index >= paths.size) return
@@ -654,16 +788,4 @@ class DocumentViewModel @Inject constructor(
 
     private fun errorText(error: AppError): UiText =
         UiText.Literal(error.message.orEmpty())
-
-    override fun onCleared() {
-        super.onCleared()
-        // Persist the latest state when the user leaves the page
-        val loaded = document ?: return
-        viewModelScope.launch {
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, loaded.pagePaths.size, loaded.pagePaths)
-            loaded.analysis?.let { analysis ->
-                documentRepository?.updateAnalysis(currentDocumentId, analysis)
-            }
-        }
-    }
 }

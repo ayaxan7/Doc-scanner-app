@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import com.chirag.scanapp.domain.model.PageFilter
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
@@ -145,7 +148,7 @@ fun DocumentScreen(
 
                     is DocumentEvent.Downloaded -> {
                         if (viewModel.hasNotificationPermission) {
-                            viewModel.showDownloadNotification(event.fileName, event.uri)
+                            viewModel.showDownloadNotification(event.fileName, event.uri, event.mimeType)
                         } else {
                             snackbarHostState.showSnackbar("Download successful!!! View the document in your device's files")
                         }
@@ -203,6 +206,7 @@ fun DocumentScreen(
         onApplyFilter = viewModel::applyFilter,
         onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
         onGetAppliedFilter = viewModel::getAppliedFilter,
+        onCellChanged = viewModel::updateCsvCell,
     )
 }
 
@@ -228,6 +232,7 @@ fun DocumentScreen(
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
+    onCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -251,6 +256,7 @@ fun DocumentScreen(
         onApplyFilter = onApplyFilter,
         onApplyFilterToAllPages = onApplyFilterToAllPages,
         onGetAppliedFilter = onGetAppliedFilter,
+        onCellChanged = onCellChanged,
     )
 }
 
@@ -279,6 +285,7 @@ fun DocumentContent(
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
+    onCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -306,6 +313,14 @@ fun DocumentContent(
             )
 
             when {
+                uiState.isCsv -> CsvEditor(
+                    uiState = uiState,
+                    onCellChanged = onCellChanged,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                    isExporting = isExporting,
+                )
+
                 uiState.isAnalysing -> AnalysingBody()
 
                 uiState.analysisError != null && !uiState.hasAnalysis -> AnalysisFailedBody(
@@ -345,6 +360,151 @@ fun DocumentContent(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp)
         )
+    }
+}
+
+@Composable
+private fun CsvEditor(
+    uiState: DocumentUiState,
+    onCellChanged: (Int, Int, String) -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    isExporting: Boolean,
+) {
+    val document = uiState.csvDocument ?: return
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            document.headers.forEachIndexed { index, header ->
+                Text(
+                    text = header,
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 4.dp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1E2229),
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+        ) {
+            itemsIndexed(document.rows) { rowIndex, row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                ) {
+                    (0 until document.columnCount).forEach { colIndex ->
+                        val cell = row.getOrElse(colIndex) { "" }
+                        var text by remember(cell) { mutableStateOf(cell) }
+                        TextField(
+                            value = text,
+                            onValueChange = {
+                                text = it
+                                onCellChanged(rowIndex, colIndex, it)
+                            },
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                            singleLine = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        CsvBottomBar(
+            isExporting = isExporting,
+            onDownload = onDownload,
+            onShare = onShare,
+        )
+    }
+}
+
+@Composable
+private fun CsvBottomBar(
+    isExporting: Boolean,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(60.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(PrimaryBlue)
+                .clickable(enabled = !isExporting, onClick = onDownload)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_download),
+                contentDescription = "Download",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = "Download",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Save as CSV",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.5.sp,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(60.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .border(
+                    width = 1.5.dp,
+                    color = PrimaryBlue,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .clickable(enabled = !isExporting, onClick = onShare)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = "Share",
+                tint = PrimaryBlue,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = "Share",
+                    color = PrimaryBlue,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Send file",
+                    color = PrimaryBlue.copy(alpha = 0.85f),
+                    fontSize = 11.5.sp,
+                )
+            }
+        }
     }
 }
 

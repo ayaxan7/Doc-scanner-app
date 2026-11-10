@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +38,7 @@ import com.chirag.scanapp.presentation.home.HomeScreen
 import com.chirag.scanapp.presentation.home.ImportViewModel
 import com.chirag.scanapp.presentation.home.buildImportFilePickerIntent
 import com.chirag.scanapp.presentation.profile.ProfileScreen
+import com.chirag.scanapp.presentation.scanner.ExternalOpenIntentHolder
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.scanner.CameraScreen
 import com.chirag.scanapp.presentation.scanner.CropScreen
@@ -45,13 +47,41 @@ import com.chirag.scanapp.presentation.scanner.ScannerEvent
 import com.chirag.scanapp.presentation.search.SearchScreen
 
 @Composable
-fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
+fun AppNavGraph(
+    pendingScanPages: PendingScanPagesHolder,
+    externalOpenIntentHolder: ExternalOpenIntentHolder
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val importViewModel = hiltViewModel<ImportViewModel>()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val selectedNavIndex = Routes.navIndexFor(currentRoute)
+
+    // Collect import events (from upload picker and external file opens) and open the document screen.
+    LaunchedEffect(importViewModel) {
+        importViewModel.events.collect { event ->
+            when (event) {
+                is ImportViewModel.ImportEvent.Ready -> {
+                    navController.navigate(Routes.document(0L))
+                }
+                is ImportViewModel.ImportEvent.Failed -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
+            }
+        }
+    }
+
+    // Handle external "open with" intents (PDF/CSV from other apps). Lives at graph level so it runs
+    // no matter which screen is visible when the intent arrives (cold or warm start).
+    val externalIntent by externalOpenIntentHolder.intent.collectAsState()
+    LaunchedEffect(externalIntent) {
+        val intent = externalIntent ?: return@LaunchedEffect
+        importViewModel.onFilesPicked(intent)
+        externalOpenIntentHolder.consume()
+    }
 
     val onNavItemSelected: (Int) -> Unit = { index ->
         val target = Routes.tabs[index]
@@ -72,9 +102,7 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
     ) {
         composable(Routes.HOME) {
             val context = LocalContext.current
-            val snackbarHostState = remember { SnackbarHostState() }
             val scope = rememberCoroutineScope()
-            val importViewModel = hiltViewModel<ImportViewModel>()
 
             // Full system file picker (PDFs, office documents and images), multi-select allowed.
             val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
@@ -101,20 +129,6 @@ fun AppNavGraph(pendingScanPages: PendingScanPagesHolder) {
                         snackbarHostState.showSnackbar(
                             "Storage permission is required, please try again"
                         )
-                    }
-                }
-            }
-
-            // Convert the imported file(s) into document pages and open the document screen.
-            LaunchedEffect(importViewModel) {
-                importViewModel.events.collect { event ->
-                    when (event) {
-                        is ImportViewModel.ImportEvent.Ready -> {
-                            navController.navigate(Routes.document(0L))
-                        }
-                        is ImportViewModel.ImportEvent.Failed -> {
-                            snackbarHostState.showSnackbar(event.message)
-                        }
                     }
                 }
             }

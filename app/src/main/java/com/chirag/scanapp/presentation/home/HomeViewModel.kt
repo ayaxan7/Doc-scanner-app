@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.ui.UiText
+import com.chirag.scanapp.domain.model.DocumentDetail
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.repository.DocumentRepository
@@ -11,6 +13,7 @@ import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.GetDocumentDetailUseCase
 import com.chirag.scanapp.domain.usecase.ObserveDocumentsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import android.content.Context
+import androidx.core.content.FileProvider
+import java.io.File
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -26,6 +32,7 @@ class HomeViewModel @Inject constructor(
     private val documentRepository: DocumentRepository,
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
     private val getDocumentDetail: GetDocumentDetailUseCase,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -68,6 +75,11 @@ class HomeViewModel @Inject constructor(
                 is AppResult.Failure -> return@launch
                 is AppResult.Success -> {
                     val detail = detailResult.value
+                    // CSV documents share their (edited) source text, not a PDF rendition.
+                    if (detail.documentType == DocumentType.CSV && detail.sourcePath != null) {
+                        shareCsv(detail, onShareReady)
+                        return@launch
+                    }
                     when (val result = exportDocumentPdf(detail, null, ExportTarget.Share)) {
                         is AppResult.Success -> onShareReady(result.value)
                         is AppResult.Failure -> {
@@ -78,5 +90,22 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
+        }
+
+    /** Shares the CSV source file (as it exists on disk) without mutating the stored path. */
+    private fun shareCsv(detail: DocumentDetail, onShareReady: (ExportedFile) -> Unit) =
+        viewModelScope.launch {
+            val source = File(detail.sourcePath ?: return@launch)
+            if (!source.exists()) {
+                _uiState.update { it.copy(error = UiText.Literal("Could not share document")) }
+                return@launch
+            }
+            val fileName = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_") + ".csv"
+            val target = File(context.cacheDir, "share_${System.currentTimeMillis()}.csv")
+            source.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target).toString()
+            onShareReady(ExportedFile(fileName, uri))
         }
 }

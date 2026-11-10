@@ -9,6 +9,7 @@ import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.PageSizeProvider
 import java.io.File
@@ -59,6 +60,8 @@ class DocumentRepositoryImpl @Inject constructor(
         title: String,
         createdAt: Long,
         pagePaths: List<String>,
+        documentType: Int,
+        sourcePath: String?,
     ): Long = withContext(dispatchers.io) {
         documentDao.insert(
             DocumentEntity(
@@ -66,6 +69,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 createdAt = createdAt,
                 pageCount = pagePaths.size,
                 pagePaths = pagePaths,
+                documentType = documentType,
+                sourcePath = sourcePath,
             ),
         )
     }
@@ -94,8 +99,10 @@ class DocumentRepositoryImpl @Inject constructor(
         title: String,
         pageCount: Int,
         pagePaths: List<String>,
+        documentType: Int,
+        sourcePath: String?,
     ): Int = withContext(dispatchers.io) {
-        documentDao.updateDocument(documentId, title, pageCount, pagePaths)
+        documentDao.updateDocument(documentId, title, pageCount, pagePaths, documentType, sourcePath)
     }
 
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
@@ -106,6 +113,7 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
         entity.pagePaths.forEach { path -> File(path).delete() }
+        entity.sourcePath?.let { File(it).delete() }
         documentDao.deleteDocumentById(documentId)
     }
 }

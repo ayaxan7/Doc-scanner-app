@@ -51,11 +51,15 @@ class NotificationHelper @Inject constructor(
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun showDownloadNotification(fileName: String, uri: String) {
+    fun showDownloadNotification(
+        fileName: String,
+        uri: String,
+        mimeType: String = "application/pdf",
+    ) {
         ensureChannel()
         val contentUri = uri.toUri()
         val openIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(contentUri, "application/pdf")
+            setDataAndType(contentUri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -64,9 +68,6 @@ class NotificationHelper @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT
         }
         val pendingIntent = PendingIntent.getActivity(context, 0, openIntent, flags)
-
-        // 1. Render the PDF preview bitmap
-        val pdfPreviewBitmap = renderPdfFirstPage(contentUri)
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -78,14 +79,17 @@ class NotificationHelper @Inject constructor(
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
 
-        // 2. Apply BigPictureStyle if the preview bitmap was successfully generated
-        if (pdfPreviewBitmap != null) {
-            builder.setStyle(
-                NotificationCompat.BigPictureStyle()
-                    .bigPicture(pdfPreviewBitmap)
-                    .bigLargeIcon(null as Bitmap?) // Hides thumbnail icon in expanded state
-                    .setSummaryText("Tap here to open $fileName")
-            )
+        // Only PDFs get a page preview; other file types (e.g. CSV) show the plain notification.
+        if (mimeType.equals("application/pdf", ignoreCase = true)) {
+            val pdfPreviewBitmap = renderPdfFirstPage(contentUri)
+            if (pdfPreviewBitmap != null) {
+                builder.setStyle(
+                    NotificationCompat.BigPictureStyle()
+                        .bigPicture(pdfPreviewBitmap)
+                        .bigLargeIcon(null as Bitmap?) // Hides thumbnail icon in expanded state
+                        .setSummaryText("Tap here to open $fileName")
+                )
+            }
         }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

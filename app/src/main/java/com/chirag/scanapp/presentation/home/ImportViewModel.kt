@@ -10,13 +10,13 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.util.*
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -45,12 +45,21 @@ class ImportViewModel @Inject constructor(
                 _events.send(ImportEvent.Failed("No file was selected."))
                 return@launch
             }
-            val pagePaths = convertUrisToPages(uris)
-            if (pagePaths.isEmpty()) {
+            val result = convertUris(uris)
+            if (result.failure != null) {
+                _events.send(ImportEvent.Failed(result.failure))
+                return@launch
+            }
+            if (result.pagePaths.isEmpty() && result.sourcePath == null) {
                 _events.send(ImportEvent.Failed("Could not create any pages from the selected file(s)."))
                 return@launch
             }
-            pendingScanPages.set(pagePaths, null)
+            pendingScanPages.set(
+                paths = result.pagePaths,
+                appendToDocumentId = null,
+                documentType = result.documentType,
+                sourcePath = result.sourcePath,
+            )
             _events.send(ImportEvent.Ready)
         }
     }
@@ -67,19 +76,33 @@ class ImportViewModel @Inject constructor(
         return data?.data?.let { listOf(it) }.orEmpty()
     }
 
-    /** Converts each picked URI into one or more page image files in the app cache dir. */
-    private suspend fun convertUrisToPages(uris: List<Uri>): List<String> = withContext(
+    /**
+     * Converts each picked URI into page image files (images/PDF) or a stored source file (CSV).
+     * A CSV is imported on its own: multiple CSVs, or a CSV mixed with images/PDFs, is rejected.
+     */
+    private suspend fun convertUris(uris: List<Uri>): ImportResult = withContext(
         kotlinx.coroutines.Dispatchers.IO
     ) {
         val pagePaths = mutableListOf<String>()
+        var sourcePath: String? = null
+        var csvCount = 0
         for (uri in uris) {
             val mime = context.contentResolver.getType(uri) ?: ""
             when {
                 mime.startsWith("image/") || isImageExtension(uri) -> {
-                    copyContentUriToFile(uri)?.let { pagePaths.add(it) }
+                    copyContentUriToFile(uri, context.cacheDir)?.let { pagePaths.add(it) }
                 }
                 mime == "application/pdf" -> {
                     pagePaths.addAll(renderPdfPages(uri))
+                }
+                mime == "text/csv" || isCsvExtension(uri) -> {
+                    csvCount++
+                    if (csvCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one CSV can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir)
                 }
                 else -> {
                     // Office formats (DOC, DOCX, XLS, XLSX, PPT, ...) cannot be rendered to
@@ -89,7 +112,18 @@ class ImportViewModel @Inject constructor(
                 }
             }
         }
-        pagePaths
+        val isCsvImport = sourcePath != null
+        val failure = if (csvCount > 1) {
+            "Only one CSV can be imported at a time."
+        } else if (isCsvImport && pagePaths.isNotEmpty()) {
+            "Import a CSV on its own; it cannot be combined with images or PDFs."
+        } else null
+        ImportResult(
+            pagePaths = if (failure != null) emptyList() else pagePaths,
+            sourcePath = sourcePath,
+            documentType = if (isCsvImport) DocumentType.CSV else DocumentType.SCANNED,
+            failure = failure,
+        )
     }
 
     private fun isImageExtension(uri: Uri): Boolean =
@@ -97,8 +131,11 @@ class ImportViewModel @Inject constructor(
             uri.lastPathSegment?.endsWith(ext, ignoreCase = true) == true
         }
 
-    /** Copies a content URI into a file in the app cache dir and returns its absolute path. */
-    private suspend fun copyContentUriToFile(uri: Uri): String? = withContext(
+    private fun isCsvExtension(uri: Uri): Boolean =
+        uri.lastPathSegment?.endsWith("csv", ignoreCase = true) == true
+
+    /** Copies a content URI into [dir] and returns its absolute path. */
+    private suspend fun copyContentUriToFile(uri: Uri, dir: File): String? = withContext(
         kotlinx.coroutines.Dispatchers.IO
     ) {
         val input: InputStream?
@@ -109,7 +146,7 @@ class ImportViewModel @Inject constructor(
         }
         if (input == null) return@withContext null
         val ext = uri.lastPathSegment?.substringAfterLast('.') ?: "bin"
-        val dest = File(context.cacheDir, "import_${System.currentTimeMillis()}.$ext")
+        val dest = File(dir, "import_${System.currentTimeMillis()}.$ext")
         input.use { inputStream ->
             FileOutputStream(dest).use { out ->
                 val buffer = ByteArray(8192)
@@ -163,10 +200,18 @@ class ImportViewModel @Inject constructor(
             }
         }
     }
+
+    data class ImportResult(
+        val pagePaths: List<String> = emptyList(),
+        val sourcePath: String? = null,
+        val documentType: DocumentType = DocumentType.SCANNED,
+        val failure: String? = null,
+    )
 }
 
-/** MIME types the system file picker should offer: PDFs, office documents and images. */
+/** MIME types the system file picker should offer: PDFs, office documents, CSV and images. */
 val ImportDocumentMimeTypes: Array<String> = arrayOf(
+    "text/csv",
     "application/pdf",
     "application/msword",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

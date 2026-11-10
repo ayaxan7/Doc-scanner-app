@@ -2,6 +2,7 @@ package com.chirag.scanapp.presentation.home
 
 import com.chirag.scanapp.core.util.DocumentFormatters
 import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.presentation.home.model.DocumentUiModel
 import com.chirag.scanapp.presentation.theme.TagBlueBg
 import com.chirag.scanapp.presentation.theme.TagBlueText
@@ -29,7 +30,8 @@ class HomeUiMapper @Inject constructor() {
             } ?: "",
         tagColor = TagBlueText,
         tagBg = TagBlueBg,
-        thumbnailPath = document.thumbnailPath,
+        thumbnailPath = if (document.documentType == DocumentType.CSV) null else document.thumbnailPath,
+        documentType = document.documentType,
     )
 
     fun mapAll(documents: List<Document>): List<DocumentUiModel> = documents.map(::map)

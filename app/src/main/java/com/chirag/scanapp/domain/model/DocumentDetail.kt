@@ -10,4 +10,8 @@ data class DocumentDetail(
     val createdAt: Long,
     val pagePaths: List<String>,
     val analysis: DocumentAnalysis? = null,
+    /** The kind of document this is; drives which editor is shown. */
+    val documentType: DocumentType = DocumentType.SCANNED,
+    /** For non-image documents (e.g. CSV), the path of the stored source file. */
+    val sourcePath: String? = null,
 )

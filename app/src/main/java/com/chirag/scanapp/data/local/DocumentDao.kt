@@ -3,6 +3,7 @@ package com.chirag.scanapp.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import com.chirag.scanapp.domain.model.DocumentType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -48,7 +49,8 @@ interface DocumentDao {
     @Query(
         """
         UPDATE documents
-        SET title = :title, pageCount = :pageCount, pagePaths = :pagePaths
+        SET title = :title, pageCount = :pageCount, pagePaths = :pagePaths,
+            document_type = :documentType, source_path = :sourcePath
         WHERE id = :documentId
         """,
     )
@@ -57,6 +59,8 @@ interface DocumentDao {
         title: String,
         pageCount: Int,
         pagePaths: List<String>,
+        documentType: Int = DocumentType.SCANNED.storedValue,
+        sourcePath: String? = null,
     ): Int
 
     @Query(

@@ -5,6 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import android.content.Context
 import java.util.concurrent.Executor
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -14,6 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.chirag.scanapp.domain.model.DocumentType
 
 /**
  * Builds a real v1 database with raw SQL, then opens it with Room v2 so the
@@ -34,7 +36,7 @@ class MigrationTest {
             ScanDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .setQueryExecutor(directExecutor)
             .setTransactionExecutor(directExecutor)
@@ -73,6 +75,47 @@ class MigrationTest {
         assertNull(entity.keyPoints)
         assertNull(entity.hashtags)
         assertNull(entity.pdfPath)
+        assertEquals(DocumentType.SCANNED.storedValue, entity.documentType)
+        assertNull(entity.sourcePath)
+    }
+
+    @Test
+    fun `a v3 database migrates to v4 adding document_type and source_path`() = runTest {
+        // setUp opened a v1 database migrated to v4; close and reset it so this test owns the file.
+        database.close()
+        val context: android.content.Context = ApplicationProvider.getApplicationContext()
+        context.deleteDatabase(DATABASE_NAME)
+        createVersion3Database()
+        database = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            ScanDatabase::class.java,
+            DATABASE_NAME,
+        )
+            .addMigrations(MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .setQueryExecutor(directExecutor)
+            .setTransactionExecutor(directExecutor)
+            .build()
+
+        val entities = database.documentDao().getAllDocuments()
+        assertEquals(1, entities.size)
+        val entity = entities.first()
+        assertEquals("Legacy Scan", entity.title)
+        assertEquals(DocumentType.SCANNED.storedValue, entity.documentType)
+        assertNull(entity.sourcePath)
+
+        // The migrated database accepts writes to the new columns.
+        database.documentDao().updateDocument(
+            documentId = entity.id,
+            title = "Legacy Scan",
+            pageCount = entity.pageCount,
+            pagePaths = entity.pagePaths,
+            documentType = DocumentType.CSV.storedValue,
+            sourcePath = "/data/user/0/com.chirag.scanapp/files/import.csv",
+        )
+        val updated = database.documentDao().getById(entity.id)!!
+        assertEquals(DocumentType.CSV, DocumentType.fromStoredValue(updated.documentType))
+        assertEquals("/data/user/0/com.chirag.scanapp/files/import.csv", updated.sourcePath)
     }
 
     @Test
@@ -94,7 +137,43 @@ class MigrationTest {
         assertEquals(listOf("invoice"), entity.hashtags)
     }
 
-    /** Creates a v1 `documents` table and inserts two rows, bypassing Room. */
+    /** Creates a v3 `documents` table (with pdf_path and analysis columns) and inserts one row. */
+    private fun createVersion3Database() {
+        val callback = object : SupportSQLiteOpenHelper.Callback(3) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `documents` (
+                      `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `title` TEXT NOT NULL,
+                      `createdAt` INTEGER NOT NULL,
+                      `pageCount` INTEGER NOT NULL,
+                      `pagePaths` TEXT NOT NULL,
+                      `pdf_path` TEXT,
+                      `summary` TEXT,
+                      `keyPoints` TEXT,
+                      `hashtags` TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "INSERT INTO `documents` (`title`,`createdAt`,`pageCount`,`pagePaths`,`pdf_path`,`summary`,`keyPoints`,`hashtags`) VALUES ('Legacy Scan', 1_000, 1, '/p/1.jpg', NULL, NULL, NULL, NULL)",
+                )
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(
+            ApplicationProvider.getApplicationContext(),
+        )
+            .name(DATABASE_NAME)
+            .callback(callback)
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        helper.writableDatabase.close()
+        helper.close()
+    }
+
     private fun createVersion1Database() {
         val separator = Char(1).toString()
         val callback = object : SupportSQLiteOpenHelper.Callback(1) {

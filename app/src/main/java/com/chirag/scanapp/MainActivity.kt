@@ -1,6 +1,7 @@
 package com.chirag.scanapp
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import com.chirag.scanapp.presentation.navigation.AppNavGraph
 import com.chirag.scanapp.presentation.home.HomeScreen
+import com.chirag.scanapp.presentation.scanner.ExternalOpenIntentHolder
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 import com.chirag.scanapp.presentation.theme.ScanAppTheme
@@ -30,9 +32,13 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var pendingScanPages: PendingScanPagesHolder
+    @Inject lateinit var externalOpenIntentHolder: ExternalOpenIntentHolder
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Capture an external "open with" (PDF/CSV) intent before composing so AppNavGraph can
+        // import and open it exactly once, even on a warm start (onNewIntent).
+        externalOpenIntentHolder.submit(intent?.takeIf { isExternalOpenIntent(it) })
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(
                 PrimaryBlue.toArgb()
@@ -41,10 +47,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             ScanAppTheme(darkTheme = false) {
                 NotificationPermissionRequest()
-                AppNavGraph(pendingScanPages = pendingScanPages)
+                AppNavGraph(
+                    pendingScanPages = pendingScanPages,
+                    externalOpenIntentHolder = externalOpenIntentHolder,
+                )
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        externalOpenIntentHolder.submit(intent.takeIf { isExternalOpenIntent(it) })
+    }
+
+    private fun isExternalOpenIntent(intent: Intent?): Boolean =
+        intent?.action == Intent.ACTION_VIEW && intent.data != null
 }
 
 @Composable

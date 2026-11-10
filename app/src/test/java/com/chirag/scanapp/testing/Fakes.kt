@@ -9,6 +9,7 @@ import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentStats
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
 import com.chirag.scanapp.domain.model.ImageSize
@@ -66,6 +67,9 @@ class FakeDocumentRepository : DocumentRepository {
     var updatedPageCount: Int? = null
     var updatedPagePaths: List<String>? = null
 
+    var savedDocumentType: Int? = null
+    var savedSourcePath: String? = null
+
     fun emitDocuments(documents: List<Document>) {
         this.documents.value = documents
         allDocuments = documents
@@ -91,11 +95,15 @@ class FakeDocumentRepository : DocumentRepository {
         title: String,
         createdAt: Long,
         pagePaths: List<String>,
+        documentType: Int,
+        sourcePath: String?,
     ): Long {
         failSave?.let { throw it }
         savedTitle = title
         savedCreatedAt = createdAt
         savedPagePaths = pagePaths
+        savedDocumentType = documentType
+        savedSourcePath = sourcePath
         return saveDocumentId
     }
 
@@ -108,16 +116,23 @@ class FakeDocumentRepository : DocumentRepository {
         analysisUpdates += documentId to analysis
     }
 
+    var updatedDocumentType: Int? = null
+    var updatedSourcePath: String? = null
+
     override suspend fun updateDocument(
         documentId: Long,
         title: String,
         pageCount: Int,
         pagePaths: List<String>,
+        documentType: Int,
+        sourcePath: String?,
     ): Int {
         updatedDocumentId = documentId
         updatedTitle = title
         updatedPageCount = pageCount
         updatedPagePaths = pagePaths
+        updatedDocumentType = documentType
+        updatedSourcePath = sourcePath
         return 1
     }
 
