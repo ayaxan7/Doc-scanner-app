@@ -12,7 +12,11 @@ fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Docu
     title = title,
     createdAt = createdAt,
     pageCount = pageCount,
-    totalSizeBytes = pagePaths.sumOf { path -> pageSizeProvider.sizeOf(path) },
+    totalSizeBytes = if (pagePaths.isNotEmpty()) {
+        pagePaths.sumOf { path -> pageSizeProvider.sizeOf(path) }
+    } else {
+        sourcePath?.let { pageSizeProvider.sizeOf(it) } ?: 0L
+    },
     thumbnailPath = if (DocumentType.fromStoredValue(documentType) == DocumentType.CSV) null else pagePaths.firstOrNull(),
     hashtags = hashtags.orEmpty(),
     documentType = DocumentType.fromStoredValue(documentType),

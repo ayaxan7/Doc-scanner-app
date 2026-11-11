@@ -182,7 +182,7 @@ class DocumentContentTest {
         }
 
         composeRule.onNodeWithText("Summarise Doc").performClick()
-        composeRule.onNodeWithText("Download").performClick()
+        composeRule.onNodeWithText("Save as PDF").performClick()
         composeRule.onNodeWithText("Share").performClick()
 
         assertEquals(1, downloads)

@@ -101,6 +101,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
+import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
 import com.chirag.scanapp.presentation.document.components.FilterEditBar
@@ -536,6 +537,7 @@ private fun CsvSummaryPage(
         }
 
         CsvBottomBar(
+            uiState = uiState,
             isExporting = isExporting,
             onDownload = onDownload,
             onShare = onShare,
@@ -545,10 +547,16 @@ private fun CsvSummaryPage(
 
 @Composable
 private fun CsvBottomBar(
+    uiState: DocumentUiState,
     isExporting: Boolean,
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val downloadLabel = when (uiState.documentType) {
+        DocumentType.CSV -> "Save as CSV"
+        DocumentType.XLSX -> "Save as XLSX"
+        else -> "Save as PDF"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -582,7 +590,7 @@ private fun CsvBottomBar(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Save as CSV",
+                    text = downloadLabel,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
                 )
@@ -845,10 +853,15 @@ private fun XlsxSummaryPage(
 ) {
     val doc = uiState.xlsxDocument
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        // Scrollable content
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -872,43 +885,61 @@ private fun XlsxSummaryPage(
                     ) {
                         // Header row
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState()),
                         ) {
                             xlsxDoc.headers.forEach { header ->
                                 Box(
                                     modifier = Modifier
                                         .width(120.dp)
-                                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                                        .padding(
+                                            horizontal = 2.dp,
+                                            vertical = 4.dp
+                                        ),
                                 ) {
                                     Text(
                                         text = header,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF1E2229),
+                                        lineHeight = 12.sp,
+                                        maxLines = 1,
                                     )
                                 }
                             }
                         }
+
                         Spacer(modifier = Modifier.height(4.dp))
+
                         // Data rows
-                        xlsxDoc.rows.forEachIndexed { rowIndex, row ->
+                        xlsxDoc.rows.forEach { row ->
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
                                     .padding(vertical = 2.dp),
                             ) {
                                 (0 until xlsxDoc.columnCount).forEach { colIndex ->
                                     val value = row.getOrElse(colIndex) { "" }
+
                                     Box(
                                         modifier = Modifier
                                             .width(120.dp)
-                                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                                            .padding(
+                                                horizontal = 2.dp,
+                                                vertical = 2.dp
+                                            ),
                                     ) {
                                         Text(
                                             text = value.ifEmpty { "—" },
                                             fontSize = 12.sp,
-                                            color = if (value.isEmpty()) Color.Gray else Color(0xFF1E2229),
+                                            lineHeight = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                            color = if (value.isEmpty()) {
+                                                Color.Gray
+                                            } else {
+                                                Color(0xFF1E2229)
+                                            },
                                         )
                                     }
                                 }
@@ -944,7 +975,9 @@ private fun XlsxSummaryPage(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
+        // Fixed bottom bar
         CsvBottomBar(
+            uiState = uiState,
             isExporting = isExporting,
             onDownload = onDownload,
             onShare = onShare,
@@ -2266,6 +2299,7 @@ private fun SummaryPage(
         }
 
         SummaryBottomBar(
+            uiState = uiState,
             isExporting = uiState.isExporting,
             onDownload = onDownload,
             onShare = onShare,
@@ -2396,10 +2430,16 @@ private fun SummaryHashtagRow(hashtags: List<String>) {
 
 @Composable
 private fun SummaryBottomBar(
+    uiState: DocumentUiState,
     isExporting: Boolean,
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val downloadLabel = when (uiState.documentType) {
+        DocumentType.CSV -> "Save as CSV"
+        DocumentType.XLSX -> "Save as XLSX"
+        else -> "Save as PDF"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2435,7 +2475,7 @@ private fun SummaryBottomBar(
                     lineHeight = 15.sp
                 )
                 Text(
-                    text = "Save as PDF",
+                    text = downloadLabel,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
                 )
