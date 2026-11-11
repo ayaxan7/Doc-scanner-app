@@ -32,6 +32,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import kotlinx.coroutines.launch
 import com.chirag.scanapp.presentation.document.DocumentScreen
+import com.chirag.scanapp.presentation.document.DocumentViewModel
 import com.chirag.scanapp.presentation.folders.FolderDetailScreen
 import com.chirag.scanapp.presentation.folders.FoldersScreen
 import com.chirag.scanapp.presentation.home.HomeScreen
@@ -54,6 +55,7 @@ fun AppNavGraph(
     val navController = rememberNavController()
     val context = LocalContext.current
     val importViewModel = hiltViewModel<ImportViewModel>()
+    val documentViewModel = hiltViewModel<DocumentViewModel>()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -209,6 +211,8 @@ fun AppNavGraph(
                     navController.navigate(Routes.SCAN_GRAPH)
                 },
                 pendingScanPages = pendingScanPages,
+                onCsvTextChanged = documentViewModel::updateCsvText,
+                onXlsxCellChanged = documentViewModel::updateXlsxCell,
             )
         }
 

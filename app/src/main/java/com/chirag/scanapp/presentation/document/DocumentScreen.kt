@@ -126,6 +126,8 @@ fun DocumentScreen(
     onBack: () -> Unit,
     onAddPage: () -> Unit,
     pendingScanPages: PendingScanPagesHolder,
+    onCsvTextChanged: (String) -> Unit = { _ -> },
+    onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -171,6 +173,7 @@ fun DocumentScreen(
                     is DocumentEvent.ShareReady -> {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/pdf"
+
                             putExtra(Intent.EXTRA_STREAM, event.uri.toUri())
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
@@ -214,6 +217,7 @@ fun DocumentScreen(
         onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
         onGetAppliedFilter = viewModel::getAppliedFilter,
         onCsvTextChanged = viewModel::updateCsvText,
+        onXlsxCellChanged = viewModel::updateXlsxCell,
     )
 }
 
@@ -687,7 +691,9 @@ private fun XlsxEditPage(
             fontSize = 13.sp,
             modifier = Modifier.padding(bottom = 4.dp),
         )
-        BasicTextField(
+        val keyboardController = LocalSoftwareKeyboardController.current
+
+        TextField(
             value = editText,
             onValueChange = { newText ->
                 editText = newText
@@ -695,6 +701,11 @@ private fun XlsxEditPage(
                     onCellChanged(r, c, newText)
                 }
             },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                selectedCell?.let { (r, c) -> onCellChanged(r, c, editText) }
+                keyboardController?.hide()
+            }),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -714,15 +725,15 @@ private fun XlsxEditPage(
                 textAlign = TextAlign.Start
             ),
             singleLine = true,
-            cursorBrush = SolidColor(Color.Black),
-            decorationBox = { innerTextField ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    innerTextField()
-                }
-            }
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                focusedTextColor = Color.Black,
+                unfocusedTextColor = Color.Black,
+                cursorColor = PrimaryBlue,
+                disabledContainerColor = Color.White,
+                errorContainerColor = Color.White,
+            ),
         )
     }
 
@@ -783,27 +794,38 @@ private fun XlsxEditPage(
                         (0 until doc.columnCount).forEach { colIndex ->
                             val value = row.getOrElse(colIndex) { "" }
                             val isSelected = selectedCell == Pair(rowIndex, colIndex)
+                            val scrollState = rememberScrollState()
                             Box(
                                 modifier = Modifier
                                     .width(120.dp)
                                     .height(40.dp)
                                     .padding(horizontal = 2.dp)
-                                    .background(if (isSelected) Color.LightGray else Color.White)
+                                    .background(
+                                        if (isSelected) Color.LightGray else Color.White
+                                    )
                                     .border(
                                         if (isSelected) 1.5.dp else 0.5.dp,
                                         if (isSelected) PrimaryBlue else Color.Gray,
-                                        RoundedCornerShape(4.dp),
+                                        RoundedCornerShape(4.dp)
                                     )
                                     .clickable {
                                         selectedCell = Pair(rowIndex, colIndex)
                                         editText = value
-                                    },
-                                contentAlignment = Alignment.Center,
+                                    }
+                                    .padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
                                     text = value.ifEmpty { "—" },
                                     fontSize = 13.sp,
+                                    lineHeight = 13.sp,
                                     color = if (value.isEmpty()) Color.Gray else Color(0xFF1E2229),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(scrollState)
                                 )
                             }
                         }

@@ -209,6 +209,15 @@ class DocumentViewModel @Inject constructor(
                     out.write(editedBytes)
                 }
                 xlsxOriginalBytes = editedBytes
+                // Persist the document record to Room so it shows correctly in Home screen.
+                documentRepository?.updateDocument(
+                    loaded.id,
+                    loaded.title,
+                    0,
+                    emptyList(),
+                    loaded.documentType.storedValue,
+                    loaded.sourcePath,
+                )
                 val exported = exporter.exportXlsx(loaded.title, editedBytes, ExportTarget.Downloads)
                 _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 _uiState.update { it.copy(isExporting = false, xlsxDirty = false) }
@@ -237,6 +246,9 @@ class DocumentViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        // Always clear the pending scan pages holder so stale state (empty paths, SCANNED type)
+        // doesn't leak into a newly opened document and create ghost "Scanned document" entries.
+        pendingScanPages?.clear()
         // CSV/XLSX edits are not persisted on exit: leaving without Download discards them.
         if (document?.documentType == DocumentType.CSV || document?.documentType == DocumentType.XLSX) return
         // Persist the latest state when the user leaves the page
@@ -416,7 +428,11 @@ class DocumentViewModel @Inject constructor(
                     pendingScanPages?.clear()
                     DocumentDetail(
                         id = 0L,
-                        title = if (type == DocumentType.CSV) "CSV document" else "Scanned document",
+                        title = when (type) {
+                            DocumentType.XLSX -> "XLSX document"
+                            DocumentType.CSV -> "CSV document"
+                            else -> "Scanned document"
+                        },
                         createdAt = System.currentTimeMillis(),
                         pagePaths = pages,
                         analysis = null,
@@ -426,8 +442,9 @@ class DocumentViewModel @Inject constructor(
                 }
             }
             document = loaded
-            // Auto-persist new unsaved documents to Room immediately (no Save button needed)
-            if (documentId == 0L) {
+            // Auto-persist new unsaved documents to Room immediately (no Save button needed),
+            // but only if there is actual content to persist (pages or a source path).
+            if (documentId == 0L && (loaded.pagePaths.isNotEmpty() || loaded.sourcePath != null)) {
                 scanSessionRepository?.commitSession()
                 val newId = documentRepository?.saveDocument(
                     loaded.title,
@@ -441,28 +458,46 @@ class DocumentViewModel @Inject constructor(
             }
             val isCsv = loaded.documentType == DocumentType.CSV
             val isXlsx = loaded.documentType == DocumentType.XLSX
-            if (isCsv || isXlsx) {
-                val title = if (isXlsx) "XLSX document" else if (isCsv) "CSV document" else loaded.title
+            // Older documents may have been stored with document_type=SCANNED but a .xlsx/.csv
+            // source path; infer the true type from the file extension so legacy imports are
+            // handled correctly.
+            val effectiveType = when {
+                loaded.sourcePath?.endsWith(".xlsx", ignoreCase = true) == true ->
+                    DocumentType.XLSX
+                loaded.sourcePath?.endsWith(".csv", ignoreCase = true) == true ->
+                    DocumentType.CSV
+                else -> loaded.documentType
+            }
+            val effectiveIsCsv = effectiveType == DocumentType.CSV
+            val effectiveIsXlsx = effectiveType == DocumentType.XLSX
+            if (effectiveIsCsv || effectiveIsXlsx) {
+                val title = loaded.title.ifBlank {
+                    when (effectiveType) {
+                        DocumentType.XLSX -> "XLSX document"
+                        DocumentType.CSV -> "CSV document"
+                        else -> "Scanned document"
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         title = title,
                         pagePaths = loaded.pagePaths,
-                        documentType = loaded.documentType,
+                        documentType = effectiveType,
                         sourcePath = loaded.sourcePath,
                         summary = loaded.analysis?.summary.orEmpty(),
                         keyPoints = loaded.analysis?.keyPoints.orEmpty(),
                         hashtags = loaded.analysis?.hashtags.orEmpty(),
                         isAnalysing = loaded.analysis == null,
-                        csvText = if (isCsv) loadCsvText(loaded.sourcePath) else null,
-                        xlsxDocument = if (isXlsx) loadXlsxDocument(loaded.sourcePath) else null,
+                        csvText = if (effectiveIsCsv) loadCsvText(loaded.sourcePath) else null,
+                        xlsxDocument = if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null,
                     )
                 }
                 // Keep original bytes as base for ZIP-preserving write-back.
-                if (isXlsx) {
+                if (effectiveIsXlsx) {
                     xlsxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
                 if (loaded.analysis == null) {
-                    if (isCsv) {
+                    if (effectiveIsCsv) {
                         analyseCsvText(loaded, loadCsvText(loaded.sourcePath) ?: "")
                     } else {
                         analyseXlsxText(loaded)
@@ -584,7 +619,7 @@ class DocumentViewModel @Inject constructor(
         _uiState.update { it.copy(csvText = text, csvDirty = true) }
     }
 
-    /** Replaces a single XLSX cell value in the in-session document and marks it dirty. */
+    /** Replaces a single XLSX cell value in the in-session document, marks it dirty, and auto-saves to sourcePath. */
     fun updateXlsxCell(rowIndex: Int, colIndex: Int, text: String) {
         val loaded = document ?: return
         if (loaded.documentType != DocumentType.XLSX) return
@@ -596,12 +631,39 @@ class DocumentViewModel @Inject constructor(
             set(colIndex, text)
         }
         val updatedRows = current.rows.toMutableList().apply { set(rowIndex, updatedRow) }
+        val updatedDoc = current.copy(rows = updatedRows)
         _uiState.update {
             it.copy(
-                xlsxDocument = current.copy(rows = updatedRows),
+                xlsxDocument = updatedDoc,
                 xlsxDirty = true,
             )
         }
+        // Auto-save: persist edits to sourcePath immediately so reopening preserves them.
+        viewModelScope.launch {
+            persistXlsxEdits(updatedDoc)
+        }
+    }
+
+    /** Serialises the edited XLSX grid into the original ZIP and writes it back to sourcePath. */
+    private suspend fun persistXlsxEdits(doc: XlsxDocument) {
+        val loaded = document ?: return
+        val sourcePath = loaded.sourcePath ?: return
+        val serializer = xlsxSerializer ?: return
+        val originalBytes = xlsxOriginalBytes ?: return
+        val editedBytes = serializer.serialize(originalBytes, doc)
+        java.io.File(sourcePath).outputStream().use { out ->
+            out.write(editedBytes)
+        }
+        xlsxOriginalBytes = editedBytes
+        // Persist the document record to Room so it shows correctly in Home screen.
+        documentRepository?.updateDocument(
+            loaded.id,
+            loaded.title,
+            0,
+            emptyList(),
+            loaded.documentType.storedValue,
+            loaded.sourcePath,
+        )
     }
 
     private suspend fun analysePages(loaded: DocumentDetail) {

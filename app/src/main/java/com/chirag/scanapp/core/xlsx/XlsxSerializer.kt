@@ -44,10 +44,10 @@ class XlsxSerializer @Inject constructor() {
                             zos.write(buildWorksheetXml(document).toByteArray(Charsets.UTF_8))
                             zos.closeEntry()
                         } else {
-                            // Copy the entry verbatim.
+                            // Copy the entry verbatim. ZipOutputStream recalculates size,
+                            // compressedSize, and crc from the actual bytes written — do not
+                            // copy them from the original entry or they may mismatch.
                             zip.getInputStream(entry).use { input ->
-                                // Do NOT copy size/compressedSize/crc from the original entry;
-                                // ZipOutputStream recalculates them from the actual bytes written.
                                 val newEntry = ZipEntry(entry.name).apply {
                                     this.comment = entry.comment
                                     this.method = entry.method
