@@ -19,8 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,6 +84,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -98,11 +97,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.chirag.scanapp.R
 import com.chirag.scanapp.domain.model.PageFilter
-import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.presentation.document.components.DrawSignatureDialog
+import com.chirag.scanapp.presentation.document.components.FilterEditBar
 import com.chirag.scanapp.presentation.document.components.RotateControl
 import com.chirag.scanapp.presentation.document.components.RotateEditBar
-import com.chirag.scanapp.presentation.document.components.FilterEditBar
 import com.chirag.scanapp.presentation.document.components.SignOptionBottomSheet
 import com.chirag.scanapp.presentation.document.components.TextSignatureItem
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
@@ -148,7 +146,11 @@ fun DocumentScreen(
 
                     is DocumentEvent.Downloaded -> {
                         if (viewModel.hasNotificationPermission) {
-                            viewModel.showDownloadNotification(event.fileName, event.uri, event.mimeType)
+                            viewModel.showDownloadNotification(
+                                event.fileName,
+                                event.uri,
+                                event.mimeType
+                            )
                         } else {
                             snackbarHostState.showSnackbar("Download successful!!! View the document in your device's files")
                         }
@@ -597,9 +599,11 @@ private fun CsvBottomBar(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Send file",
+                    text = "Send to others",
                     color = PrimaryBlue.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -886,7 +890,14 @@ private fun ReviewPager(
     }
 
     LaunchedEffect(
-        isRotating, rotateAngle, rotateZoom, isCropping, cropModified, isFiltering, currentPage, sessionTextSigns
+        isRotating,
+        rotateAngle,
+        rotateZoom,
+        isCropping,
+        cropModified,
+        isFiltering,
+        currentPage,
+        sessionTextSigns
     ) {
         onRegisterBackAction {
             if (isFiltering) {
@@ -1134,7 +1145,11 @@ private fun ReviewPager(
                     },
                     onApplyToAllPages = {
                         onApplyFilterToAllPages(selectedFilter) {
-                            Toast.makeText(context, "Filter applied to all pages", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                "Filter applied to all pages",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     },
                 )
@@ -1576,7 +1591,8 @@ private fun EditPage(
             .clipToBounds()
             .then(
                 if (isRotating) {
-                    Modifier.background(Color(0xFFF8FAFC))
+                    Modifier
+                        .background(Color(0xFFF8FAFC))
                         .border(1.dp, Color(0xFFE2E8F0), containerShape)
                 } else {
                     Modifier
@@ -2118,6 +2134,8 @@ private fun SummaryBottomBar(
                     text = "Send to others",
                     color = PrimaryBlue.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -2130,16 +2148,16 @@ fun DocumentScreenPreview() {
     ScanAppTheme {
         DocumentScreen(
             uiState = DocumentUiState(
-            isAnalysing = false,
-            title = "Sample Document.pdf",
-            summary = "This is a sample summary of the scanned document containing important details and key insights.",
-            keyPoints = listOf(
-                "First key point extracted from document",
-                "Second key point with important info",
-                "Third key point regarding terms"
-            ),
-            hashtags = listOf("sample", "invoice", "document"),
-        ), onBack = {}, onRetry = {}, onToolClick = {}, onDownload = {}, onShare = {})
+                isAnalysing = false,
+                title = "Sample Document.pdf",
+                summary = "This is a sample summary of the scanned document containing important details and key insights.",
+                keyPoints = listOf(
+                    "First key point extracted from document",
+                    "Second key point with important info",
+                    "Third key point regarding terms"
+                ),
+                hashtags = listOf("sample", "invoice", "document"),
+            ), onBack = {}, onRetry = {}, onToolClick = {}, onDownload = {}, onShare = {})
     }
 }
 
