@@ -77,15 +77,18 @@ class ImportViewModel @Inject constructor(
     }
 
     /**
-     * Converts each picked URI into page image files (images/PDF) or a stored source file (CSV).
-     * A CSV is imported on its own: multiple CSVs, or a CSV mixed with images/PDFs, is rejected.
+     * Converts each picked URI into page image files (images/PDF) or a stored source file (CSV/XLSX).
+     * A tabular document (CSV/XLSX) is imported on its own: multiple tabular files, or a tabular
+     * file mixed with images/PDFs, is rejected.
      */
     private suspend fun convertUris(uris: List<Uri>): ImportResult = withContext(
         kotlinx.coroutines.Dispatchers.IO
     ) {
         val pagePaths = mutableListOf<String>()
         var sourcePath: String? = null
+        var documentType: DocumentType = DocumentType.SCANNED
         var csvCount = 0
+        var xlsxCount = 0
         for (uri in uris) {
             val mime = context.contentResolver.getType(uri) ?: ""
             when {
@@ -103,25 +106,39 @@ class ImportViewModel @Inject constructor(
                         )
                     }
                     sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    documentType = DocumentType.CSV
+                }
+                mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+                    isXlsxExtension(uri) -> {
+                    xlsxCount++
+                    if (xlsxCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one XLSX can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    documentType = DocumentType.XLSX
                 }
                 else -> {
-                    // Office formats (DOC, DOCX, XLS, XLSX, PPT, ...) cannot be rendered to
+                    // Office formats (DOC, DOCX, XLS, PPT, ...) cannot be rendered to
                     // page images with the Android framework alone; they need a document
                     // rendering library. They are still selectable in the picker but are not
                     // converted here.
                 }
             }
         }
-        val isCsvImport = sourcePath != null
-        val failure = if (csvCount > 1) {
-            "Only one CSV can be imported at a time."
-        } else if (isCsvImport && pagePaths.isNotEmpty()) {
-            "Import a CSV on its own; it cannot be combined with images or PDFs."
+        val isTabularImport = sourcePath != null
+        val failure = if (csvCount > 1 || xlsxCount > 1) {
+            "Only one tabular document can be imported at a time."
+        } else if (csvCount > 0 && xlsxCount > 0) {
+            "Import a CSV or XLSX on its own; they cannot be combined."
+        } else if (isTabularImport && pagePaths.isNotEmpty()) {
+            "Import a CSV or XLSX on its own; it cannot be combined with images or PDFs."
         } else null
         ImportResult(
             pagePaths = if (failure != null) emptyList() else pagePaths,
             sourcePath = sourcePath,
-            documentType = if (isCsvImport) DocumentType.CSV else DocumentType.SCANNED,
+            documentType = documentType,
             failure = failure,
         )
     }
@@ -133,6 +150,9 @@ class ImportViewModel @Inject constructor(
 
     private fun isCsvExtension(uri: Uri): Boolean =
         uri.lastPathSegment?.endsWith("csv", ignoreCase = true) == true
+
+    private fun isXlsxExtension(uri: Uri): Boolean =
+        uri.lastPathSegment?.endsWith("xlsx", ignoreCase = true) == true
 
     /** Copies a content URI into [dir] and returns its absolute path. */
     private suspend fun copyContentUriToFile(uri: Uri, dir: File): String? = withContext(

@@ -32,11 +32,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -73,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -81,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -235,6 +240,7 @@ fun DocumentScreen(
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     onCsvTextChanged: (String) -> Unit = {},
+    onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
     DocumentContent(
         uiState = uiState,
@@ -259,6 +265,7 @@ fun DocumentScreen(
         onApplyFilterToAllPages = onApplyFilterToAllPages,
         onGetAppliedFilter = onGetAppliedFilter,
         onCsvTextChanged = onCsvTextChanged,
+        onXlsxCellChanged = onXlsxCellChanged,
     )
 }
 
@@ -288,6 +295,7 @@ fun DocumentContent(
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     onCsvTextChanged: (String) -> Unit = {},
+    onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -318,6 +326,14 @@ fun DocumentContent(
                 uiState.isCsv -> CsvTabs(
                     uiState = uiState,
                     onCsvTextChanged = onCsvTextChanged,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                    isExporting = isExporting,
+                )
+
+                uiState.isXlsx -> XlsxTabs(
+                    uiState = uiState,
+                    onXlsxCellChanged = onXlsxCellChanged,
                     onDownload = onDownload,
                     onShare = onShare,
                     isExporting = isExporting,
@@ -607,6 +623,310 @@ private fun CsvBottomBar(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun XlsxTabs(
+    uiState: DocumentUiState,
+    onXlsxCellChanged: (Int, Int, String) -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    isExporting: Boolean,
+) {
+    var selectedTab by remember { mutableStateOf(0) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(modifier = Modifier.height(12.dp))
+        SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it })
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f),
+        ) {
+            when (selectedTab) {
+                0 -> XlsxEditPage(
+                    uiState = uiState,
+                    onCellChanged = onXlsxCellChanged,
+                )
+                1 -> XlsxSummaryPage(
+                    uiState = uiState,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                    isExporting = isExporting,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun XlsxEditPage(
+    uiState: DocumentUiState,
+    onCellChanged: (Int, Int, String) -> Unit,
+) {
+    val doc = uiState.xlsxDocument ?: return
+
+    var selectedCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var editText by remember { mutableStateOf("") }
+
+    val containerShape = RoundedCornerShape(20.dp)
+
+    // Dedicated edit field above the grid
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val cellLabel = selectedCell?.let { "(${it.first + 1}, ${it.second + 1})" } ?: ""
+        Text(
+            text = if (selectedCell == null) "Tap a cell to edit" else "Editing $cellLabel",
+            color = Color.Gray,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        BasicTextField(
+            value = editText,
+            onValueChange = { newText ->
+                editText = newText
+                selectedCell?.let { (r, c) ->
+                    onCellChanged(r, c, newText)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(
+                    color = Color.White,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color.Gray,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                .padding(horizontal = 10.dp),
+            textStyle = TextStyle(
+                fontSize = 14.sp,
+                color = Color.Black,
+                textAlign = TextAlign.Start
+            ),
+            singleLine = true,
+            cursorBrush = SolidColor(Color.Black),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    innerTextField()
+                }
+            }
+        )
+    }
+
+    // Grid container
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(containerShape)
+            .background(Color.White)
+            .border(2.dp, PrimaryBlue, containerShape),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+        ) {
+            itemsIndexed(doc.rows) { rowIndex, row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 2.dp),
+                ) {
+                    // Header cell for first row
+                    if (rowIndex == 0) {
+                        doc.headers.forEachIndexed { colIndex, header ->
+                            val isSelected = selectedCell == Pair(rowIndex, colIndex)
+                            Box(
+                                modifier = Modifier
+                                    .width(120.dp)
+                                    .height(40.dp)
+                                    .padding(horizontal = 2.dp)
+                                    .background(if (isSelected) Color.LightGray else Color.White)
+                                    .border(
+                                        if (isSelected) 1.5.dp else 0.5.dp,
+                                        if (isSelected) PrimaryBlue else Color.Gray,
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .clickable { selectedCell = Pair(rowIndex, colIndex); editText = header },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = header,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E2229),
+                                    lineHeight = 13.sp,
+                                    modifier = Modifier.padding(
+                                        horizontal = 4.dp
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        // Data cells
+                        (0 until doc.columnCount).forEach { colIndex ->
+                            val value = row.getOrElse(colIndex) { "" }
+                            val isSelected = selectedCell == Pair(rowIndex, colIndex)
+                            Box(
+                                modifier = Modifier
+                                    .width(120.dp)
+                                    .height(40.dp)
+                                    .padding(horizontal = 2.dp)
+                                    .background(if (isSelected) Color.LightGray else Color.White)
+                                    .border(
+                                        if (isSelected) 1.5.dp else 0.5.dp,
+                                        if (isSelected) PrimaryBlue else Color.Gray,
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .clickable {
+                                        selectedCell = Pair(rowIndex, colIndex)
+                                        editText = value
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = value.ifEmpty { "—" },
+                                    fontSize = 13.sp,
+                                    color = if (value.isEmpty()) Color.Gray else Color(0xFF1E2229),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun XlsxSummaryPage(
+    uiState: DocumentUiState,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    isExporting: Boolean,
+) {
+    val doc = uiState.xlsxDocument
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Read-only XLSX preview card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(400.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(2.dp, PrimaryBlue, RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .padding(10.dp),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                doc?.let { xlsxDoc ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        // Header row
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        ) {
+                            xlsxDoc.headers.forEach { header ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = header,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E2229),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        // Data rows
+                        xlsxDoc.rows.forEachIndexed { rowIndex, row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(vertical = 2.dp),
+                            ) {
+                                (0 until xlsxDoc.columnCount).forEach { colIndex ->
+                                    val value = row.getOrElse(colIndex) { "" }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(120.dp)
+                                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = value.ifEmpty { "—" },
+                                            fontSize = 12.sp,
+                                            color = if (value.isEmpty()) Color.Gray else Color(0xFF1E2229),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = uiState.title.ifBlank { "XLSX Document" },
+                color = Color(0xFF1E2229),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            if (uiState.hashtags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SummaryHashtagRow(hashtags = uiState.hashtags)
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            DocumentSummaryGradientCard(summary = uiState.summary)
+
+            if (uiState.keyPoints.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                KeyPointsGradientCard(keyPoints = uiState.keyPoints)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        CsvBottomBar(
+            isExporting = isExporting,
+            onDownload = onDownload,
+            onShare = onShare,
+        )
     }
 }
 

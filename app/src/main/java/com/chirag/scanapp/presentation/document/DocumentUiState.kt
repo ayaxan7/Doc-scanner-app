@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.document
 
+import com.chirag.scanapp.core.xlsx.XlsxDocument
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentType
 
@@ -24,6 +25,10 @@ data class DocumentUiState(
     val csvText: String? = null,
     /** True when the in-session CSV edits have not been downloaded/saved yet. */
     val csvDirty: Boolean = false,
+    /** The parsed first-sheet XLSX document being edited in-session. Null for scanned documents. */
+    val xlsxDocument: XlsxDocument? = null,
+    /** True when the in-session XLSX edits have not been downloaded/saved yet. */
+    val xlsxDirty: Boolean = false,
 ) {
     val hasAnalysis: Boolean get() = summary.isNotBlank() || keyPoints.isNotEmpty()
 
@@ -31,6 +36,7 @@ data class DocumentUiState(
     val pageCount: Int get() = 2
 
     val isCsv: Boolean get() = documentType == DocumentType.CSV
+    val isXlsx: Boolean get() = documentType == DocumentType.XLSX
 }
 
 sealed interface DocumentEvent {

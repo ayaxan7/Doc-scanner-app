@@ -75,9 +75,13 @@ class HomeViewModel @Inject constructor(
                 is AppResult.Failure -> return@launch
                 is AppResult.Success -> {
                     val detail = detailResult.value
-                    // CSV documents share their (edited) source text, not a PDF rendition.
+                    // CSV/XLSX documents share their source file, not a PDF rendition.
                     if (detail.documentType == DocumentType.CSV && detail.sourcePath != null) {
                         shareCsv(detail, onShareReady)
+                        return@launch
+                    }
+                    if (detail.documentType == DocumentType.XLSX && detail.sourcePath != null) {
+                        shareXlsx(detail, onShareReady)
                         return@launch
                     }
                     when (val result = exportDocumentPdf(detail, null, ExportTarget.Share)) {
@@ -102,6 +106,25 @@ class HomeViewModel @Inject constructor(
             }
             val fileName = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_") + ".csv"
             val target = File(context.cacheDir, "exports/share_${System.currentTimeMillis()}.csv").apply {
+                parentFile?.mkdirs()
+            }
+            source.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target).toString()
+            onShareReady(ExportedFile(fileName, uri))
+        }
+
+    /** Shares the XLSX source file (as it exists on disk) without mutating the stored path. */
+    private fun shareXlsx(detail: DocumentDetail, onShareReady: (ExportedFile) -> Unit) =
+        viewModelScope.launch {
+            val source = File(detail.sourcePath ?: return@launch)
+            if (!source.exists()) {
+                _uiState.update { it.copy(error = UiText.Literal("Could not share document")) }
+                return@launch
+            }
+            val fileName = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_") + ".xlsx"
+            val target = File(context.cacheDir, "exports/share_${System.currentTimeMillis()}.xlsx").apply {
                 parentFile?.mkdirs()
             }
             source.inputStream().use { input ->
