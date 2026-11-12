@@ -21,6 +21,8 @@ data class DocumentUiState(
     val documentType: DocumentType = DocumentType.SCANNED,
     /** For CSV documents, the path of the stored source file. */
     val sourcePath: String? = null,
+    /** Path of a rendered thumbnail preview image for CSV/XLSX documents. */
+    val thumbnailPath: String? = null,
     /** The raw CSV text being edited in-session. Null for scanned documents. */
     val csvText: String? = null,
     /** True when the in-session CSV edits have not been downloaded/saved yet. */

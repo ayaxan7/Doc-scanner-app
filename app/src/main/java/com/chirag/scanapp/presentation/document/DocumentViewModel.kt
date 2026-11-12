@@ -525,6 +525,29 @@ class DocumentViewModel @Inject constructor(
                         xlsxDocument = if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null,
                     )
                 }
+                // Generate thumbnail for CSV/XLSX documents that don't have one yet
+                if ((effectiveIsCsv || effectiveIsXlsx) && uiState.value.thumbnailPath == null && thumbnailGenerator != null) {
+                    var thumbHeaders: List<String> = emptyList()
+                    var thumbRows: List<List<String>> = emptyList()
+                    if (effectiveIsCsv) {
+                        val csvText = loadCsvText(loaded.sourcePath) ?: ""
+                        val csvDoc = CsvParser.parse(csvText)
+                        thumbHeaders = csvDoc.headers
+                        thumbRows = csvDoc.rows
+                    } else if (effectiveIsXlsx) {
+                        val xlsxDoc = uiState.value.xlsxDocument
+                        if (xlsxDoc != null) {
+                            thumbHeaders = xlsxDoc.headers
+                            thumbRows = xlsxDoc.rows
+                        }
+                    }
+                    if (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty()) {
+                        val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
+                        val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                        documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                        _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                    }
+                }
                 // Keep original bytes as base for ZIP-preserving write-back.
                 if (effectiveIsXlsx) {
                     xlsxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
