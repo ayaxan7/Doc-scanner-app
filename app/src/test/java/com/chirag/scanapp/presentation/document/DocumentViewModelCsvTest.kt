@@ -79,6 +79,7 @@ class DocumentViewModelCsvTest {
             applyFilterUseCase = ApplyFilterUseCase(FakePageImageProcessor(), dispatchers),
             documentRepository = repository,
             documentCsvExporter = exporter,
+            context = ApplicationProvider.getApplicationContext(),
         )
     }
 

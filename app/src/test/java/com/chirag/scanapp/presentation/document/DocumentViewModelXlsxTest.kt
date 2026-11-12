@@ -90,6 +90,7 @@ class DocumentViewModelXlsxTest {
             documentXlsxExporter = exporter,
             xlsxParser = parser,
             xlsxSerializer = serializer,
+            context = ApplicationProvider.getApplicationContext(),
         )
     }
 

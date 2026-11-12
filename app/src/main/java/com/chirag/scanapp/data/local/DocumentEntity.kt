@@ -22,4 +22,6 @@ data class DocumentEntity(
     @ColumnInfo(name = "document_type") val documentType: Int = DocumentType.SCANNED.storedValue,
     /** For non-image documents (e.g. CSV), the path of the stored source file. */
     @ColumnInfo(name = "source_path") val sourcePath: String? = null,
+    /** Path of a rendered thumbnail preview image for CSV/XLSX documents. */
+    @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String? = null,
 )

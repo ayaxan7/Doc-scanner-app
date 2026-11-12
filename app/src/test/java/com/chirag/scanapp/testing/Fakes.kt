@@ -65,10 +65,13 @@ class FakeDocumentRepository : DocumentRepository {
     var updatedDocumentId: Long? = null
     var updatedTitle: String? = null
     var updatedPageCount: Int? = null
+    var updatedDocumentType: Int? = null
+    var updatedSourcePath: String? = null
     var updatedPagePaths: List<String>? = null
 
     var savedDocumentType: Int? = null
     var savedSourcePath: String? = null
+    var savedThumbnailPath: String? = null
 
     fun emitDocuments(documents: List<Document>) {
         this.documents.value = documents
@@ -97,6 +100,7 @@ class FakeDocumentRepository : DocumentRepository {
         pagePaths: List<String>,
         documentType: Int,
         sourcePath: String?,
+        thumbnailPath: String?,
     ): Long {
         failSave?.let { throw it }
         savedTitle = title
@@ -104,6 +108,7 @@ class FakeDocumentRepository : DocumentRepository {
         savedPagePaths = pagePaths
         savedDocumentType = documentType
         savedSourcePath = sourcePath
+        savedThumbnailPath = thumbnailPath
         return saveDocumentId
     }
 
@@ -115,9 +120,6 @@ class FakeDocumentRepository : DocumentRepository {
     ) {
         analysisUpdates += documentId to analysis
     }
-
-    var updatedDocumentType: Int? = null
-    var updatedSourcePath: String? = null
 
     override suspend fun updateDocument(
         documentId: Long,
@@ -136,17 +138,16 @@ class FakeDocumentRepository : DocumentRepository {
         return 1
     }
 
-    override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int {
+    override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
+
+    override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
+
+    override suspend fun deleteDocument(documentId: Long) {
         updatedDocumentId = documentId
-        updatedPagePaths = listOf(pdfPath)
-        return 1
+        deletedDocumentId = documentId
     }
 
     var deletedDocumentId: Long? = null
-
-    override suspend fun deleteDocument(documentId: Long) {
-        deletedDocumentId = documentId
-    }
 }
 
 class FakeScanSessionRepository : ScanSessionRepository {

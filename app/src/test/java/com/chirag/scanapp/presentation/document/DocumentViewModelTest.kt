@@ -1,6 +1,7 @@
 package com.chirag.scanapp.presentation.document
 
 import app.cash.turbine.test
+import androidx.test.core.app.ApplicationProvider
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.domain.model.DocumentAnalysis
 import com.chirag.scanapp.domain.model.DocumentDetail
@@ -25,6 +26,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -34,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class DocumentViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
@@ -86,6 +90,7 @@ class DocumentViewModelTest {
             exportDocumentPdf = ExportDocumentPdfUseCase(exporter),
             applyFilterUseCase = applyFilterUseCase,
             documentRepository = repository,
+            context = ApplicationProvider.getApplicationContext(),
         )
     }
 

@@ -62,6 +62,7 @@ class DocumentRepositoryImpl @Inject constructor(
         pagePaths: List<String>,
         documentType: Int,
         sourcePath: String?,
+        thumbnailPath: String?,
     ): Long = withContext(dispatchers.io) {
         documentDao.insert(
             DocumentEntity(
@@ -71,6 +72,7 @@ class DocumentRepositoryImpl @Inject constructor(
                 pagePaths = pagePaths,
                 documentType = documentType,
                 sourcePath = sourcePath,
+                thumbnailPath = thumbnailPath,
             ),
         )
     }
@@ -108,6 +110,11 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
         withContext(dispatchers.io) {
             documentDao.updateDocumentPdf(documentId, pdfPath)
+        }
+
+    override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int =
+        withContext(dispatchers.io) {
+            documentDao.updateDocumentThumbnail(documentId, thumbnailPath)
         }
 
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {

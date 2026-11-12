@@ -23,6 +23,7 @@ interface DocumentRepository {
         pagePaths: List<String>,
         documentType: Int = DocumentType.SCANNED.storedValue,
         sourcePath: String? = null,
+        thumbnailPath: String? = null,
     ): Long
 
     /** Pages plus any persisted analysis, or null when [documentId] is unknown. */
@@ -43,6 +44,9 @@ interface DocumentRepository {
 
     /** Stores the path of a saved PDF rendition for a document. */
     suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
+
+    /** Stores the path of a rendered thumbnail for CSV/XLSX documents. */
+    suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int
 
     /** Removes a document record (and its page image files, plus its source file) from app storage. */
     suspend fun deleteDocument(documentId: Long) {}

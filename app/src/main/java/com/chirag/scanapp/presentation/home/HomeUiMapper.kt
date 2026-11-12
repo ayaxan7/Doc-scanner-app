@@ -30,7 +30,7 @@ class HomeUiMapper @Inject constructor() {
             } ?: "",
         tagColor = TagBlueText,
         tagBg = TagBlueBg,
-        thumbnailPath = if (document.documentType == DocumentType.CSV) null else document.thumbnailPath,
+        thumbnailPath = document.thumbnailPath,
         documentType = document.documentType,
     )
 

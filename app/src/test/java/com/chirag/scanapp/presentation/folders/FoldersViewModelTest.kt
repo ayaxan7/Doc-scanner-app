@@ -105,6 +105,7 @@ class FoldersViewModelTest {
                 pagePaths: List<String>,
                 documentType: Int,
                 sourcePath: String?,
+                thumbnailPath: String?,
             ) = 0L
 
             override suspend fun getDocumentDetail(documentId: Long) = null
@@ -123,6 +124,8 @@ class FoldersViewModelTest {
             ) = 1
 
             override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
+
+            override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
         }
 
         val viewModel = FoldersViewModel(

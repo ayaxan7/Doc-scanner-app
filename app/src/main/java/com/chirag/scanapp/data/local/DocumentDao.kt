@@ -68,7 +68,16 @@ interface DocumentDao {
         UPDATE documents
         SET pdf_path = :pdfPath
         WHERE id = :documentId
-        """,
+        """
     )
     suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
+
+    @Query(
+        """
+        UPDATE documents
+        SET thumbnail_path = :thumbnailPath
+        WHERE id = :documentId
+        """
+    )
+    suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int
 }

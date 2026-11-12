@@ -23,35 +23,35 @@ object HomeDefaults {
         ToolItem("Convert Files", R.drawable.ic_convert_files),
     )
 
-    val sampleDocuments: List<DocumentUiModel> = listOf(
-        DocumentUiModel(
-            id = "1",
-            title = "Starbucks Seattle",
-            date = "May 12, 2024",
-            size = "2.4 MB",
-            tag = "Bill",
-            tagColor = TagBlueText,
-            tagBg = TagBlueBg,
-        ),
-        DocumentUiModel(
-            id = "2",
-            title = "Passport Scan",
-            date = "May 12, 2024",
-            size = "2.4 MB",
-            tag = "Docs",
-            tagColor = TagYellowText,
-            tagBg = TagYellowBg,
-        ),
-        DocumentUiModel(
-            id = "3",
-            title = "Passport Scan",
-            date = "May 12, 2024",
-            size = "2.4 MB",
-            tag = "Docs",
-            tagColor = TagYellowText,
-            tagBg = TagYellowBg,
-        ),
-    )
+//    val sampleDocuments: List<DocumentUiModel> = listOf(
+//        DocumentUiModel(
+//            id = "1",
+//            title = "Starbucks Seattle",
+//            date = "May 12, 2024",
+//            size = "2.4 MB",
+//            tag = "Bill",
+//            tagColor = TagBlueText,
+//            tagBg = TagBlueBg,
+//        ),
+//        DocumentUiModel(
+//            id = "2",
+//            title = "Passport Scan",
+//            date = "May 12, 2024",
+//            size = "2.4 MB",
+//            tag = "Docs",
+//            tagColor = TagYellowText,
+//            tagBg = TagYellowBg,
+//        ),
+//        DocumentUiModel(
+//            id = "3",
+//            title = "Passport Scan",
+//            date = "May 12, 2024",
+//            size = "2.4 MB",
+//            tag = "Docs",
+//            tagColor = TagYellowText,
+//            tagBg = TagYellowBg,
+//        ),
+//    )
 
     val favoriteDocuments: List<DocumentUiModel> = listOf(
         DocumentUiModel(

@@ -7,6 +7,10 @@ import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.notification.NotificationHelper
 import com.chirag.scanapp.core.result.AppResult
 import com.chirag.scanapp.core.ui.UiText
+import com.chirag.scanapp.core.csv.CsvDocument
+import com.chirag.scanapp.core.csv.CsvParser
+import com.chirag.scanapp.core.csv.CsvSerializer
+import com.chirag.scanapp.core.xlsx.DocumentThumbnailGenerator
 import com.chirag.scanapp.core.xlsx.XlsxDocument
 import com.chirag.scanapp.core.xlsx.XlsxParser
 import com.chirag.scanapp.core.xlsx.XlsxSerializer
@@ -35,6 +39,10 @@ import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.presentation.navigation.Routes
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -50,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 @HiltViewModel
 class DocumentViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
+    @ApplicationContext private val context: Context,
     private val getDocumentDetail: GetDocumentDetailUseCase,
     private val analyseDocument: AnalyseDocumentUseCase,
     private val saveDocumentAnalysis: SaveDocumentAnalysisUseCase,
@@ -70,6 +79,7 @@ class DocumentViewModel @Inject constructor(
     private val documentXlsxExporter: DocumentXlsxExporter? = null,
     private val xlsxParser: XlsxParser? = null,
     private val xlsxSerializer: XlsxSerializer? = null,
+    private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
 ) : ViewModel() {
 
     companion object {
@@ -442,22 +452,6 @@ class DocumentViewModel @Inject constructor(
                 }
             }
             document = loaded
-            // Auto-persist new unsaved documents to Room immediately (no Save button needed),
-            // but only if there is actual content to persist (pages or a source path).
-            if (documentId == 0L && (loaded.pagePaths.isNotEmpty() || loaded.sourcePath != null)) {
-                scanSessionRepository?.commitSession()
-                val newId = documentRepository?.saveDocument(
-                    loaded.title,
-                    loaded.createdAt,
-                    loaded.pagePaths,
-                    loaded.documentType.storedValue,
-                    loaded.sourcePath,
-                ) ?: return@launch
-                currentDocumentId = newId
-                isSaved = true
-            }
-            val isCsv = loaded.documentType == DocumentType.CSV
-            val isXlsx = loaded.documentType == DocumentType.XLSX
             // Older documents may have been stored with document_type=SCANNED but a .xlsx/.csv
             // source path; infer the true type from the file extension so legacy imports are
             // handled correctly.
@@ -470,6 +464,45 @@ class DocumentViewModel @Inject constructor(
             }
             val effectiveIsCsv = effectiveType == DocumentType.CSV
             val effectiveIsXlsx = effectiveType == DocumentType.XLSX
+            // Auto-persist new unsaved documents to Room immediately (no Save button needed),
+            // but only if there is actual content to persist (pages or a source path).
+            if (documentId == 0L && (loaded.pagePaths.isNotEmpty() || loaded.sourcePath != null)) {
+                scanSessionRepository?.commitSession()
+                // Generate thumbnail for CSV/XLSX documents
+                var thumbnailPath: String? = null
+                if (effectiveIsCsv || effectiveIsXlsx) {
+                    var thumbHeaders: List<String> = emptyList()
+                    var thumbRows: List<List<String>> = emptyList()
+                    if (effectiveIsCsv) {
+                        val csvText = loadCsvText(loaded.sourcePath) ?: ""
+                        val csvDoc = CsvParser.parse(csvText)
+                        thumbHeaders = csvDoc.headers
+                        thumbRows = csvDoc.rows
+                    } else if (effectiveIsXlsx) {
+                        val xlsxDoc = uiState.value.xlsxDocument
+                        if (xlsxDoc != null) {
+                            thumbHeaders = xlsxDoc.headers
+                            thumbRows = xlsxDoc.rows
+                        }
+                    }
+                    if (thumbnailGenerator != null && (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty())) {
+                        val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
+                        thumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                    }
+                }
+                val newId = documentRepository?.saveDocument(
+                    loaded.title,
+                    loaded.createdAt,
+                    loaded.pagePaths,
+                    loaded.documentType.storedValue,
+                    loaded.sourcePath,
+                    thumbnailPath,
+                ) ?: return@launch
+                currentDocumentId = newId
+                isSaved = true
+            }
+            val isCsv = loaded.documentType == DocumentType.CSV
+            val isXlsx = loaded.documentType == DocumentType.XLSX
             if (effectiveIsCsv || effectiveIsXlsx) {
                 val title = loaded.title.ifBlank {
                     when (effectiveType) {
@@ -664,6 +697,18 @@ class DocumentViewModel @Inject constructor(
             loaded.documentType.storedValue,
             loaded.sourcePath,
         )
+    }
+
+    /** Saves a thumbnail bitmap to the app cache dir and returns its path. */
+    private suspend fun saveThumbnailBitmap(bitmap: Bitmap, title: String): String? {
+        val fileName = "${title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_")}_thumb.png"
+        val file = File(context.cacheDir, "thumbnails/$fileName").apply {
+            parentFile?.mkdirs()
+        }
+        return file.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 80, out)
+            file.absolutePath
+        }
     }
 
     private suspend fun analysePages(loaded: DocumentDetail) {

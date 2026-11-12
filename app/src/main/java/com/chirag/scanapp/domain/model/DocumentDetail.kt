@@ -14,4 +14,6 @@ data class DocumentDetail(
     val documentType: DocumentType = DocumentType.SCANNED,
     /** For non-image documents (e.g. CSV), the path of the stored source file. */
     val sourcePath: String? = null,
+    /** Path of a rendered thumbnail preview image for CSV/XLSX documents. */
+    val thumbnailPath: String? = null,
 )
