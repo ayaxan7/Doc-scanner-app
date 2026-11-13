@@ -60,14 +60,14 @@ fun AppNavGraph(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val selectedNavIndex = Routes.navIndexFor(currentRoute)
+    val selectedNavIndex = Routes.navIndexFor(Routes.fromString(currentRoute))
 
     // Collect import events (from upload picker and external file opens) and open the document screen.
     LaunchedEffect(importViewModel) {
         importViewModel.events.collect { event ->
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
-                    navController.navigate(Routes.document(0L))
+                    navController.navigate(Routes.Document(0L).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
                     snackbarHostState.showSnackbar(event.message)
@@ -86,7 +86,7 @@ fun AppNavGraph(
     }
 
     val onNavItemSelected: (Int) -> Unit = { index ->
-        val target = Routes.tabs[index]
+        val target = Routes.tabs[index].path
         if (currentRoute == target) {
             navController.popBackStack(target, inclusive = false)
         } else {
@@ -100,9 +100,9 @@ fun AppNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.HOME,
+        startDestination = Routes.Home.path,
     ) {
-        composable(Routes.HOME) {
+        composable(Routes.Home.path) {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
 
@@ -136,7 +136,7 @@ fun AppNavGraph(
             }
 
             HomeScreen(
-                onStartScan = { navController.navigate(Routes.SCAN_GRAPH) },
+                onStartScan = { navController.navigate(Routes.ScanGraph.path) },
                 onUpload = {
                     if (ContextCompat.checkSelfPermission(
                             context,
@@ -151,33 +151,33 @@ fun AppNavGraph(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
-                    navController.navigate(Routes.document(docId))
+                    navController.navigate(Routes.Document(docId).path)
                 },
                 snackbarHostState = snackbarHostState,
             )
         }
 
-        composable(Routes.SEARCH) {
+        composable(Routes.Search.path) {
             SearchScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
             )
         }
 
-        composable(Routes.FOLDERS) {
+        composable(Routes.Folders.path) {
             FoldersScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onFolderClick = { folderId ->
-                    navController.navigate(Routes.folderDetail(folderId))
+                    navController.navigate(Routes.FolderDetail(folderId).path)
                 },
             )
         }
 
         composable(
-            route = Routes.FOLDER_DETAIL,
+            route = Routes.FolderDetail("").template,
             arguments = listOf(
-                navArgument(Routes.ARG_FOLDER_ID) { type = NavType.StringType },
+                navArgument(ARG_FOLDER_ID) { type = NavType.StringType },
             ),
         ) {
             FolderDetailScreen(
@@ -187,7 +187,7 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.PROFILE) {
+        composable(Routes.Profile.path) {
             ProfileScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
@@ -195,20 +195,20 @@ fun AppNavGraph(
         }
 
         composable(
-            route = Routes.DOCUMENT,
+            route = Routes.Document(0L).template,
             arguments = listOf(
-                navArgument(Routes.ARG_DOCUMENT_ID) {
+                navArgument(ARG_DOCUMENT_ID) {
                     type = NavType.LongType
                     defaultValue = 0L
                 },
             ),
         ) { backStackEntry ->
-            val docId = backStackEntry.arguments?.getLong(Routes.ARG_DOCUMENT_ID) ?: 0L
+            val docId = backStackEntry.arguments?.getLong(ARG_DOCUMENT_ID) ?: 0L
             DocumentScreen(
-                onBack = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
                 onAddPage = {
                     pendingScanPages.appendToDocumentId.value = docId
-                    navController.navigate(Routes.SCAN_GRAPH)
+                    navController.navigate(Routes.ScanGraph.path)
                 },
                 pendingScanPages = pendingScanPages,
                 onCsvTextChanged = documentViewModel::updateCsvText,
@@ -217,36 +217,36 @@ fun AppNavGraph(
         }
 
         navigation(
-            startDestination = Routes.CAMERA,
-            route = Routes.SCAN_GRAPH,
+            startDestination = Routes.Camera.path,
+            route = Routes.ScanGraph.path,
         ) {
-            composable(Routes.CAMERA) { backStackEntry ->
+            composable(Routes.Camera.path) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
                 ScanEventEffects(scanViewModel, navController, context)
                 CameraScreen(
                     viewModel = scanViewModel,
                     onCaptured = { encodedPath ->
-                        navController.navigate(Routes.crop(encodedPath))
+                        navController.navigate(Routes.Crop(encodedPath).path)
                     },
                     onDone = { scanViewModel.saveSession() },
                     onClose = {
                         scanViewModel.clearSession()
-                        navController.popBackStack(Routes.HOME, inclusive = false)
+                        navController.popBackStack(Routes.Home.path, inclusive = false)
                     },
                 )
             }
 
             composable(
-                route = Routes.CROP,
+                route = Routes.Crop("").template,
                 arguments = listOf(
-                    navArgument(Routes.ARG_IMAGE_PATH) { type = NavType.StringType },
+                    navArgument(ARG_IMAGE_PATH) { type = NavType.StringType },
                 ),
             ) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
                 ScanEventEffects(scanViewModel, navController, context)
                 CropScreen(
                     encodedPath = backStackEntry.arguments
-                        ?.getString(Routes.ARG_IMAGE_PATH)
+                        ?.getString(ARG_IMAGE_PATH)
                         .orEmpty(),
                     viewModel = scanViewModel,
                     onRetake = { navController.popBackStack() },
@@ -273,7 +273,7 @@ private fun scanViewModel(
     currentEntry: NavBackStackEntry,
 ): ScanViewModel {
     val graphEntry = remember(currentEntry) {
-        navController.getBackStackEntry(Routes.SCAN_GRAPH)
+        navController.getBackStackEntry(Routes.ScanGraph.path)
     }
     return hiltViewModel(viewModelStoreOwner = graphEntry)
 }
@@ -291,8 +291,8 @@ private fun ScanEventEffects(
                     val id = event.existingDocumentId
                     if (id == null) {
                         // Fresh document: open the (unsaved) document screen with the cached pages.
-                        navController.navigate(Routes.document(0L)) {
-                            popUpTo(Routes.SCAN_GRAPH) { inclusive = true }
+                        navController.navigate(Routes.Document(0L).path) {
+                            popUpTo(Routes.ScanGraph.path) { inclusive = true }
                         }
                     } else {
                         // Append to an existing document: pop the scan graph back to it so the

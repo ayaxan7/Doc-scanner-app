@@ -19,6 +19,7 @@ import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.FakeOcrEngine
 import com.chirag.scanapp.testing.FakePageImageProcessor
 import com.chirag.scanapp.testing.TestDispatchers
+import com.chirag.scanapp.presentation.navigation.ARG_DOCUMENT_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -82,7 +83,7 @@ class DocumentViewModelTest {
         repository.details = stored?.let { mapOf(documentId to it) } ?: emptyMap()
         return DocumentViewModel(
             savedStateHandle = androidx.lifecycle.SavedStateHandle(
-                mapOf(com.chirag.scanapp.presentation.navigation.Routes.ARG_DOCUMENT_ID to documentId),
+                mapOf(ARG_DOCUMENT_ID to documentId),
             ),
             getDocumentDetail = GetDocumentDetailUseCase(repository),
             analyseDocument = AnalyseDocumentUseCase(ocr, analyzer, dispatchers),

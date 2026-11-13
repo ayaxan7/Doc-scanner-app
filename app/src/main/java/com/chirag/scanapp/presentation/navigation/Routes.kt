@@ -1,41 +1,104 @@
 package com.chirag.scanapp.presentation.navigation
 
-/** Central registry of navigation routes. */
-object Routes {
+/**
+ * Central registry of navigation routes as a sealed class.
+ *
+ * Each route knows its own path string for Navigation Compose.
+ * Parameterized routes carry their arguments as typed properties,
+ * eliminating magic string concatenation.
+ *
+ * [ARG_*] constants remain as package-level const vals because they
+ * are used as string keys for navArgument() / getLong() / getString().
+ */
 
-    const val HOME = "home"
-    const val SEARCH = "search"
-    const val FOLDERS = "folders"
-    const val PROFILE = "profile"
+/** Argument keys used in navArgument() and SavedStateHandle. */
+const val ARG_IMAGE_PATH = "imagePath"
+const val ARG_FOLDER_ID = "folderId"
+const val ARG_DOCUMENT_ID = "documentId"
 
-    const val SCAN_GRAPH = "scan_graph"
-    const val CAMERA = "camera"
-    const val CROP = "crop/{imagePath}"
-    const val FOLDER_DETAIL = "folder/{folderId}"
+sealed class Routes {
 
-    /** Analysis + edit/summary review for one saved document. */
-    const val DOCUMENT = "document/{documentId}"
+    abstract val path: String
+    abstract val template: String
 
-    const val ARG_IMAGE_PATH = "imagePath"
-    const val ARG_FOLDER_ID = "folderId"
-    const val ARG_DOCUMENT_ID = "documentId"
+    // ── Bottom navigation tabs ─────────────────────────────────────
+    object Home : Routes() {
+        override val path = "home"
+        override val template = "home"
+    }
+    object Search : Routes() {
+        override val path = "search"
+        override val template = "search"
+    }
+    object Folders : Routes() {
+        override val path = "folders"
+        override val template = "folders"
+    }
+    object Profile : Routes() {
+        override val path = "profile"
+        override val template = "profile"
+    }
 
-    /** The capture path is already URL encoded by the camera screen. */
-    fun crop(encodedImagePath: String): String = "crop/$encodedImagePath"
+    // ── Parameterized destinations ────────────────────────────────
+    data class Crop(val imagePath: String) : Routes() {
+        override val path = "crop/$imagePath"
+        override val template = "crop/{imagePath}"
+    }
+    data class FolderDetail(val folderId: String) : Routes() {
+        override val path = "folder/$folderId"
+        override val template = "folder/{folderId}"
+    }
+    data class Document(val documentId: Long) : Routes() {
+        override val path = "document/$documentId"
+        override val template = "document/{documentId}"
+    }
 
-    fun folderDetail(folderId: String): String = "folder/$folderId"
+    // ── Scan graph destinations ────────────────────────────────────
+    object ScanGraph : Routes() {
+        override val path = "scan_graph"
+        override val template = "scan_graph"
+    }
+    object Camera : Routes() {
+        override val path = "camera"
+        override val template = "camera"
+    }
 
-    fun document(documentId: Long): String = "document/$documentId"
+    // ── Helpers ────────────────────────────────────────────────────
 
-    /** Bottom navigation tab routes, in bar order. */
-    val tabs: List<String> = listOf(HOME, SEARCH, FOLDERS, PROFILE)
+    companion object {
 
-    /** Maps a destination route onto the highlighted bottom nav index. */
-    fun navIndexFor(route: String?): Int = when {
-        route == null || route == HOME -> 0
-        route == SEARCH -> 1
-        route == FOLDERS || route.startsWith("folder/") -> 2
-        route == PROFILE -> 3
-        else -> 0
+        /** Bottom navigation tab routes, in bar order. */
+        val tabs: List<Routes> = listOf(Home, Search, Folders, Profile)
+
+        /** Maps a [Routes] to the highlighted bottom nav index. */
+        fun navIndexFor(route: Routes?): Int = when (route) {
+            null, Home -> 0
+            Search -> 1
+            Folders -> 2
+            Profile -> 3
+            else -> 0
+        }
+
+        /**
+         * Parses a navigation path string back into a [Routes].
+         * Used to match the current back stack entry's route against known types.
+         */
+        fun fromString(path: String?): Routes? = when (path) {
+            "home" -> Home
+            "search" -> Search
+            "folders" -> Folders
+            "profile" -> Profile
+            "scan_graph" -> ScanGraph
+            "camera" -> Camera
+            else -> {
+                path?.let { p ->
+                    if (p.startsWith("crop/")) Crop(p.removePrefix("crop/"))
+                    else if (p.startsWith("folder/")) FolderDetail(p.removePrefix("folder/"))
+                    else if (p.startsWith("document/")) {
+                        p.removePrefix("document/").toLongOrNull()?.let { Document(it) }
+                    } else null
+                } ?: null
+            }
+        }
     }
 }

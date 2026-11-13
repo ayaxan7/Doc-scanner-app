@@ -10,6 +10,7 @@ import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.core.csv.CsvDocument
 import com.chirag.scanapp.core.csv.CsvParser
 import com.chirag.scanapp.core.csv.CsvSerializer
+import com.chirag.scanapp.core.docx.DocxPageRenderer
 import com.chirag.scanapp.core.docx.DocxParser
 import com.chirag.scanapp.core.docx.DocxThumbnailGenerator
 import com.chirag.scanapp.core.xlsx.DocumentThumbnailGenerator
@@ -40,6 +41,7 @@ import com.chirag.scanapp.domain.usecase.RotatePageUseCase
 import com.chirag.scanapp.domain.model.AnalysisInput
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.presentation.navigation.Routes
+import com.chirag.scanapp.presentation.navigation.ARG_DOCUMENT_ID
 import com.chirag.scanapp.presentation.scanner.PendingScanPagesHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -85,6 +87,7 @@ class DocumentViewModel @Inject constructor(
     private val xlsxSerializer: XlsxSerializer? = null,
     private val docxParser: DocxParser? = null,
     private val docxThumbnailGenerator: DocxThumbnailGenerator? = null,
+    private val docxPageRenderer: DocxPageRenderer? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
 ) : ViewModel() {
 
@@ -93,8 +96,8 @@ class DocumentViewModel @Inject constructor(
         const val MAX_CSV_ANALYSIS_ROWS = 30
     }
 
-    private val documentId: Long = savedStateHandle.get<Long>(Routes.ARG_DOCUMENT_ID)
-        ?: savedStateHandle.get<String>(Routes.ARG_DOCUMENT_ID)?.toLongOrNull()
+    private val documentId: Long = savedStateHandle.get<Long>(ARG_DOCUMENT_ID)
+        ?: savedStateHandle.get<String>(ARG_DOCUMENT_ID)?.toLongOrNull()
         ?: 0L
 
     /** True once a Room record exists for this document (i.e. the user tapped Save). */
@@ -573,10 +576,23 @@ class DocumentViewModel @Inject constructor(
                         else -> "Scanned document"
                     }
                 }
+                // Render DOCX to page images for the page-based viewer (like PDF/scanned docs).
+                val docxPagePaths = if (effectiveIsDocx) {
+                    loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { source ->
+                        val bytes = File(source).readBytes()
+                        if (bytes.isNotEmpty() && docxPageRenderer != null) {
+                            docxPageRenderer.renderPages(bytes, context.cacheDir, "docx_$currentDocumentId")
+                        } else {
+                            loaded.pagePaths
+                        }
+                    } ?: loaded.pagePaths
+                } else {
+                    loaded.pagePaths
+                }
                 _uiState.update {
                     it.copy(
                         title = title,
-                        pagePaths = loaded.pagePaths,
+                        pagePaths = docxPagePaths,
                         documentType = effectiveType,
                         sourcePath = loaded.sourcePath,
                         summary = loaded.analysis?.summary.orEmpty(),
