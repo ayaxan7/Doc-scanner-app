@@ -89,6 +89,7 @@ class ImportViewModel @Inject constructor(
         var documentType: DocumentType = DocumentType.SCANNED
         var csvCount = 0
         var xlsxCount = 0
+        var docxCount = 0
         for (uri in uris) {
             val mime = context.contentResolver.getType(uri) ?: ""
             when {
@@ -119,6 +120,17 @@ class ImportViewModel @Inject constructor(
                     sourcePath = copyContentUriToFile(uri, context.filesDir)
                     documentType = DocumentType.XLSX
                 }
+                mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+                    isDocxExtension(uri) -> {
+                    docxCount++
+                    if (docxCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one DOCX can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    documentType = DocumentType.DOCX
+                }
                 else -> {
                     // Office formats (DOC, DOCX, XLS, PPT, ...) cannot be rendered to
                     // page images with the Android framework alone; they need a document
@@ -128,12 +140,16 @@ class ImportViewModel @Inject constructor(
             }
         }
         val isTabularImport = sourcePath != null
-        val failure = if (csvCount > 1 || xlsxCount > 1) {
+        val failure = if (csvCount > 1 || xlsxCount > 1 || docxCount > 1) {
             "Only one tabular document can be imported at a time."
         } else if (csvCount > 0 && xlsxCount > 0) {
             "Import a CSV or XLSX on its own; they cannot be combined."
+        } else if (csvCount > 0 && docxCount > 0) {
+            "Import a CSV or DOCX on its own; they cannot be combined."
+        } else if (xlsxCount > 0 && docxCount > 0) {
+            "Import an XLSX or DOCX on its own; they cannot be combined."
         } else if (isTabularImport && pagePaths.isNotEmpty()) {
-            "Import a CSV or XLSX on its own; it cannot be combined with images or PDFs."
+            "Import a CSV, XLSX, or DOCX on its own; it cannot be combined with images or PDFs."
         } else null
         ImportResult(
             pagePaths = if (failure != null) emptyList() else pagePaths,
@@ -153,6 +169,9 @@ class ImportViewModel @Inject constructor(
 
     private fun isXlsxExtension(uri: Uri): Boolean =
         uri.lastPathSegment?.endsWith("xlsx", ignoreCase = true) == true
+
+    private fun isDocxExtension(uri: Uri): Boolean =
+        uri.lastPathSegment?.endsWith("docx", ignoreCase = true) == true
 
     /** Copies a content URI into [dir] and returns its absolute path. */
     private suspend fun copyContentUriToFile(uri: Uri, dir: File): String? = withContext(

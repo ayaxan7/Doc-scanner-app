@@ -130,4 +130,6 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     // Real org.json for the AI response parser; android.jar only stubs it.
     testImplementation("org.json:json:20240303")
+    // Apache POI for DOCX text extraction and rendering fidelity.
+    implementation(libs.poi.ooxml)
 }

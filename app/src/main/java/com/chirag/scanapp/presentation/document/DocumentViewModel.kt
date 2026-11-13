@@ -10,11 +10,13 @@ import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.core.csv.CsvDocument
 import com.chirag.scanapp.core.csv.CsvParser
 import com.chirag.scanapp.core.csv.CsvSerializer
+import com.chirag.scanapp.core.docx.DocxParser
 import com.chirag.scanapp.core.xlsx.DocumentThumbnailGenerator
 import com.chirag.scanapp.core.xlsx.XlsxDocument
 import com.chirag.scanapp.core.xlsx.XlsxParser
 import com.chirag.scanapp.core.xlsx.XlsxSerializer
 import com.chirag.scanapp.data.file.DocumentCsvExporter
+import com.chirag.scanapp.data.file.DocumentDocxExporter
 import com.chirag.scanapp.data.file.DocumentXlsxExporter
 import com.chirag.scanapp.domain.model.DocumentDetail
 import com.chirag.scanapp.domain.model.DocumentType
@@ -77,8 +79,10 @@ class DocumentViewModel @Inject constructor(
     private val documentCsvExporter: DocumentCsvExporter? = null,
     private val documentAnalyzer: DocumentAnalyzer? = null,
     private val documentXlsxExporter: DocumentXlsxExporter? = null,
+    private val documentDocxExporter: DocumentDocxExporter? = null,
     private val xlsxParser: XlsxParser? = null,
     private val xlsxSerializer: XlsxSerializer? = null,
+    private val docxParser: DocxParser? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
 ) : ViewModel() {
 
@@ -100,6 +104,9 @@ class DocumentViewModel @Inject constructor(
     /** Original XLSX source bytes, kept as the base for ZIP-preserving write-back. */
     private var xlsxOriginalBytes: ByteArray? = null
 
+    /** Original DOCX source bytes, kept as the base for write-back. */
+    private var docxOriginalBytes: ByteArray? = null
+
     private val _uiState = MutableStateFlow(DocumentUiState(documentId = documentId))
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
 
@@ -115,6 +122,10 @@ class DocumentViewModel @Inject constructor(
     /** True while the loaded document is an XLSX (image tools are disabled for it). */
     private val isXlsxDocument: Boolean
         get() = document?.documentType == DocumentType.XLSX
+
+    /** True while the loaded document is a DOCX (image tools are disabled for it). */
+    private val isDocxDocument: Boolean
+        get() = document?.documentType == DocumentType.DOCX
 
     /** Crop session state — in-memory only, not persisted to Room. */
     private val originalPagePaths = mutableMapOf<Int, String>()
@@ -141,6 +152,7 @@ class DocumentViewModel @Inject constructor(
         when (loaded.documentType) {
             DocumentType.CSV -> downloadCsv()
             DocumentType.XLSX -> downloadXlsx()
+            DocumentType.DOCX -> downloadDocx()
             else -> export(ExportTarget.Downloads)
         }
     }
@@ -150,6 +162,7 @@ class DocumentViewModel @Inject constructor(
         when (loaded.documentType) {
             DocumentType.CSV -> shareCsv()
             DocumentType.XLSX -> shareXlsx()
+            DocumentType.DOCX -> shareDocx()
             else -> export(ExportTarget.Share)
         }
     }
@@ -254,13 +267,48 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
+    /** Persists edited DOCX back to the stored source path, then exports a copy to Downloads. */
+    private fun downloadDocx() {
+        val loaded = document ?: return
+        val sourcePath = loaded.sourcePath ?: return
+        val exporter = documentDocxExporter ?: return
+        val originalBytes = docxOriginalBytes ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            try {
+                java.io.File(sourcePath).outputStream().use { out ->
+                    out.write(originalBytes)
+                }
+                val exported = exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
+                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                _uiState.update { it.copy(isExporting = false) }
+            } catch (e: Exception) {
+                _events.send(DocumentEvent.Failed(UiText.Literal("DOCX download failed: ${e.message}")))
+                _uiState.update { it.copy(isExporting = false) }
+            }
+        }
+    }
+
+    /** Exports the DOCX to a temp/share file without mutating the stored source path. */
+    private fun shareDocx() {
+        val loaded = document ?: return
+        val exporter = documentDocxExporter ?: return
+        val originalBytes = docxOriginalBytes ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            val exported = exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Share)
+            _events.send(DocumentEvent.ShareReady(exported.uri, exported.fileName))
+            _uiState.update { it.copy(isExporting = false) }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         // Always clear the pending scan pages holder so stale state (empty paths, SCANNED type)
         // doesn't leak into a newly opened document and create ghost "Scanned document" entries.
         pendingScanPages?.clear()
-        // CSV/XLSX edits are not persisted on exit: leaving without Download discards them.
-        if (document?.documentType == DocumentType.CSV || document?.documentType == DocumentType.XLSX) return
+        // CSV/XLSX/DOCX edits are not persisted on exit: leaving without Download discards them.
+        if (document?.documentType == DocumentType.CSV || document?.documentType == DocumentType.XLSX || document?.documentType == DocumentType.DOCX) return
         // Persist the latest state when the user leaves the page
         val loaded = document ?: return
         viewModelScope.launch {
@@ -441,6 +489,7 @@ class DocumentViewModel @Inject constructor(
                         title = when (type) {
                             DocumentType.XLSX -> "XLSX document"
                             DocumentType.CSV -> "CSV document"
+                            DocumentType.DOCX -> "DOCX document"
                             else -> "Scanned document"
                         },
                         createdAt = System.currentTimeMillis(),
@@ -458,17 +507,20 @@ class DocumentViewModel @Inject constructor(
             val effectiveType = when {
                 loaded.sourcePath?.endsWith(".xlsx", ignoreCase = true) == true ->
                     DocumentType.XLSX
+                loaded.sourcePath?.endsWith(".docx", ignoreCase = true) == true ->
+                    DocumentType.DOCX
                 loaded.sourcePath?.endsWith(".csv", ignoreCase = true) == true ->
                     DocumentType.CSV
                 else -> loaded.documentType
             }
             val effectiveIsCsv = effectiveType == DocumentType.CSV
             val effectiveIsXlsx = effectiveType == DocumentType.XLSX
+            val effectiveIsDocx = effectiveType == DocumentType.DOCX
             // Auto-persist new unsaved documents to Room immediately (no Save button needed),
             // but only if there is actual content to persist (pages or a source path).
             if (documentId == 0L && (loaded.pagePaths.isNotEmpty() || loaded.sourcePath != null)) {
                 scanSessionRepository?.commitSession()
-                // Generate thumbnail for CSV/XLSX documents
+                // Generate thumbnail for CSV/XLSX documents (DOCX uses page-based preview, no thumbnail needed)
                 var thumbnailPath: String? = null
                 if (effectiveIsCsv || effectiveIsXlsx) {
                     var thumbHeaders: List<String> = emptyList()
@@ -503,11 +555,13 @@ class DocumentViewModel @Inject constructor(
             }
             val isCsv = loaded.documentType == DocumentType.CSV
             val isXlsx = loaded.documentType == DocumentType.XLSX
-            if (effectiveIsCsv || effectiveIsXlsx) {
+            val isDocx = loaded.documentType == DocumentType.DOCX
+            if (effectiveIsCsv || effectiveIsXlsx || effectiveIsDocx) {
                 val title = loaded.title.ifBlank {
                     when (effectiveType) {
                         DocumentType.XLSX -> "XLSX document"
                         DocumentType.CSV -> "CSV document"
+                        DocumentType.DOCX -> "DOCX document"
                         else -> "Scanned document"
                     }
                 }
@@ -523,6 +577,7 @@ class DocumentViewModel @Inject constructor(
                         isAnalysing = loaded.analysis == null,
                         csvText = if (effectiveIsCsv) loadCsvText(loaded.sourcePath) else null,
                         xlsxDocument = if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null,
+                        docxDocument = if (effectiveIsDocx) loadDocxDocument(loaded.sourcePath) else null,
                     )
                 }
                 // Generate thumbnail for CSV/XLSX documents that don't have one yet
@@ -552,11 +607,16 @@ class DocumentViewModel @Inject constructor(
                 if (effectiveIsXlsx) {
                     xlsxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
+                if (effectiveIsDocx) {
+                    docxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                }
                 if (loaded.analysis == null) {
                     if (effectiveIsCsv) {
                         analyseCsvText(loaded, loadCsvText(loaded.sourcePath) ?: "")
-                    } else {
+                    } else if (effectiveIsXlsx) {
                         analyseXlsxText(loaded)
+                    } else if (effectiveIsDocx) {
+                        analyseDocxText(loaded)
                     }
                 }
             } else {
@@ -572,6 +632,7 @@ class DocumentViewModel @Inject constructor(
                         isAnalysing = false,
                         csvText = null,
                         xlsxDocument = null,
+                        docxDocument = null,
                     )
                 }
                 analysePages(loaded)
@@ -588,6 +649,14 @@ class DocumentViewModel @Inject constructor(
         val parser = xlsxParser ?: return null
         return sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
             parser.parse(File(path).readBytes())
+        } ?: null
+    }
+
+    /** Reads the stored DOCX source file into extracted text (session-only, not persisted). */
+    private fun loadDocxDocument(sourcePath: String?): String? {
+        val parser = docxParser ?: return null
+        return sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
+            parser.parseText(File(path).readBytes())
         } ?: null
     }
 
@@ -662,6 +731,42 @@ class DocumentViewModel @Inject constructor(
                     it.copy(
                         isAnalysing = false,
                         analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse XLSX")),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Summarises the DOCX text with the AI analyser. */
+    private fun analyseDocxText(loaded: DocumentDetail) {
+        viewModelScope.launch {
+            val analyzer = documentAnalyzer
+            val docxText = loadDocxDocument(loaded.sourcePath) ?: ""
+            if (analyzer == null) {
+                _uiState.update { it.copy(isAnalysing = false) }
+                return@launch
+            }
+            val rows = docxText.lines().take(MAX_CSV_ANALYSIS_ROWS).joinToString("\n")
+            try {
+                val analysis = analyzer.analyse(AnalysisInput.Text(rows))
+                saveDocumentAnalysis(currentDocumentId, analysis)
+                val title = analysis.title.ifBlank { loaded.title }
+                document = loaded.copy(title = title, analysis = analysis)
+                _uiState.update {
+                    it.copy(
+                        isAnalysing = false,
+                        title = title,
+                        summary = analysis.summary,
+                        keyPoints = analysis.keyPoints,
+                        hashtags = analysis.hashtags,
+                        analysisError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalysing = false,
+                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse DOCX")),
                     )
                 }
             }

@@ -31,6 +31,8 @@ data class DocumentUiState(
     val xlsxDocument: XlsxDocument? = null,
     /** True when the in-session XLSX edits have not been downloaded/saved yet. */
     val xlsxDirty: Boolean = false,
+    /** The extracted DOCX text being viewed in-session. Null for scanned documents. */
+    val docxDocument: String? = null,
 ) {
     val hasAnalysis: Boolean get() = summary.isNotBlank() || keyPoints.isNotEmpty()
 
@@ -39,6 +41,7 @@ data class DocumentUiState(
 
     val isCsv: Boolean get() = documentType == DocumentType.CSV
     val isXlsx: Boolean get() = documentType == DocumentType.XLSX
+    val isDocx: Boolean get() = documentType == DocumentType.DOCX
 }
 
 sealed interface DocumentEvent {
