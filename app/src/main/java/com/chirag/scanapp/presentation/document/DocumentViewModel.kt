@@ -11,6 +11,7 @@ import com.chirag.scanapp.core.csv.CsvDocument
 import com.chirag.scanapp.core.csv.CsvParser
 import com.chirag.scanapp.core.csv.CsvSerializer
 import com.chirag.scanapp.core.docx.DocxParser
+import com.chirag.scanapp.core.docx.DocxThumbnailGenerator
 import com.chirag.scanapp.core.xlsx.DocumentThumbnailGenerator
 import com.chirag.scanapp.core.xlsx.XlsxDocument
 import com.chirag.scanapp.core.xlsx.XlsxParser
@@ -83,6 +84,7 @@ class DocumentViewModel @Inject constructor(
     private val xlsxParser: XlsxParser? = null,
     private val xlsxSerializer: XlsxSerializer? = null,
     private val docxParser: DocxParser? = null,
+    private val docxThumbnailGenerator: DocxThumbnailGenerator? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
 ) : ViewModel() {
 
@@ -520,7 +522,7 @@ class DocumentViewModel @Inject constructor(
             // but only if there is actual content to persist (pages or a source path).
             if (documentId == 0L && (loaded.pagePaths.isNotEmpty() || loaded.sourcePath != null)) {
                 scanSessionRepository?.commitSession()
-                // Generate thumbnail for CSV/XLSX documents (DOCX uses page-based preview, no thumbnail needed)
+                // Generate thumbnail for CSV/XLSX/DOCX documents
                 var thumbnailPath: String? = null
                 if (effectiveIsCsv || effectiveIsXlsx) {
                     var thumbHeaders: List<String> = emptyList()
@@ -539,6 +541,12 @@ class DocumentViewModel @Inject constructor(
                     }
                     if (thumbnailGenerator != null && (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty())) {
                         val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
+                        thumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                    }
+                } else if (effectiveIsDocx) {
+                    val docxBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                    if (docxBytes != null && docxThumbnailGenerator != null) {
+                        val bitmap = docxThumbnailGenerator.generateThumbnail(docxBytes)
                         thumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
                     }
                 }
@@ -580,27 +588,37 @@ class DocumentViewModel @Inject constructor(
                         docxDocument = if (effectiveIsDocx) loadDocxDocument(loaded.sourcePath) else null,
                     )
                 }
-                // Generate thumbnail for CSV/XLSX documents that don't have one yet
-                if ((effectiveIsCsv || effectiveIsXlsx) && uiState.value.thumbnailPath == null && thumbnailGenerator != null) {
-                    var thumbHeaders: List<String> = emptyList()
-                    var thumbRows: List<List<String>> = emptyList()
-                    if (effectiveIsCsv) {
-                        val csvText = loadCsvText(loaded.sourcePath) ?: ""
-                        val csvDoc = CsvParser.parse(csvText)
-                        thumbHeaders = csvDoc.headers
-                        thumbRows = csvDoc.rows
-                    } else if (effectiveIsXlsx) {
-                        val xlsxDoc = uiState.value.xlsxDocument
-                        if (xlsxDoc != null) {
-                            thumbHeaders = xlsxDoc.headers
-                            thumbRows = xlsxDoc.rows
+                // Generate thumbnail for CSV/XLSX/DOCX documents that don't have one yet
+                if ((effectiveIsCsv || effectiveIsXlsx || effectiveIsDocx) && uiState.value.thumbnailPath == null) {
+                    if (effectiveIsCsv || effectiveIsXlsx) {
+                        var thumbHeaders: List<String> = emptyList()
+                        var thumbRows: List<List<String>> = emptyList()
+                        if (effectiveIsCsv) {
+                            val csvText = loadCsvText(loaded.sourcePath) ?: ""
+                            val csvDoc = CsvParser.parse(csvText)
+                            thumbHeaders = csvDoc.headers
+                            thumbRows = csvDoc.rows
+                        } else if (effectiveIsXlsx) {
+                            val xlsxDoc = uiState.value.xlsxDocument
+                            if (xlsxDoc != null) {
+                                thumbHeaders = xlsxDoc.headers
+                                thumbRows = xlsxDoc.rows
+                            }
                         }
-                    }
-                    if (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty()) {
-                        val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
-                        val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
-                        documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
-                        _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                        if (thumbnailGenerator != null && (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty())) {
+                            val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
+                            val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                            documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                            _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                        }
+                    } else if (effectiveIsDocx) {
+                        val docxBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                        if (docxBytes != null && docxThumbnailGenerator != null) {
+                            val bitmap = docxThumbnailGenerator.generateThumbnail(docxBytes)
+                            val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                            documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                            _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                        }
                     }
                 }
                 // Keep original bytes as base for ZIP-preserving write-back.
