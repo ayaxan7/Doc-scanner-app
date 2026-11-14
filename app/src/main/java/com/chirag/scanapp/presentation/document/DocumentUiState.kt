@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.document
 
+import com.chirag.scanapp.core.legacy.XlsDocument
 import com.chirag.scanapp.core.xlsx.XlsxDocument
 import com.chirag.scanapp.core.ui.UiText
 import com.chirag.scanapp.domain.model.DocumentType
@@ -33,6 +34,10 @@ data class DocumentUiState(
     val xlsxDirty: Boolean = false,
     /** The extracted DOCX text being viewed in-session. Null for scanned documents. */
     val docxDocument: String? = null,
+    /** The extracted DOC text being viewed in-session. Null for scanned documents. */
+    val docDocument: String? = null,
+    /** The parsed first-sheet XLS document being viewed in-session. Null for scanned documents. */
+    val xlsDocument: XlsDocument? = null,
 ) {
     val hasAnalysis: Boolean get() = summary.isNotBlank() || keyPoints.isNotEmpty()
 
@@ -42,6 +47,8 @@ data class DocumentUiState(
     val isCsv: Boolean get() = documentType == DocumentType.CSV
     val isXlsx: Boolean get() = documentType == DocumentType.XLSX
     val isDocx: Boolean get() = documentType == DocumentType.DOCX
+    val isDoc: Boolean get() = documentType == DocumentType.DOC
+    val isXls: Boolean get() = documentType == DocumentType.XLS
 }
 
 sealed interface DocumentEvent {

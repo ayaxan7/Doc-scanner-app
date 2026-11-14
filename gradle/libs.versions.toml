@@ -29,6 +29,7 @@ mlkitTextRecognition = "16.0.1"
 mlkitVisionCommon = "17.3.0"
 playServicesMlkitTextRecognitionCommon = "19.1.0"
 poiOoxml = "5.3.0"
+poiScratchpad = "5.3.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -77,6 +78,7 @@ mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition"
 mlkit-vision-common = { group = "com.google.mlkit", name = "vision-common", version.ref = "mlkitVisionCommon" }
 play-services-mlkit-text-recognition-common = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition-common", version.ref = "playServicesMlkitTextRecognitionCommon" }
 poi-ooxml = { group = "org.apache.poi", name = "poi-ooxml", version.ref = "poiOoxml" }
+poi-scratchpad = { group = "org.apache.poi", name = "poi-scratchpad", version.ref = "poiScratchpad" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

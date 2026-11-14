@@ -90,6 +90,8 @@ class ImportViewModel @Inject constructor(
         var csvCount = 0
         var xlsxCount = 0
         var docxCount = 0
+        var docCount = 0
+        var xlsCount = 0
         for (uri in uris) {
             val mime = context.contentResolver.getType(uri) ?: ""
             when {
@@ -131,6 +133,26 @@ class ImportViewModel @Inject constructor(
                     sourcePath = copyContentUriToFile(uri, context.filesDir)
                     documentType = DocumentType.DOCX
                 }
+                mime == "application/msword" || isDocExtension(uri) -> {
+                    docCount++
+                    if (docCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one DOC can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    documentType = DocumentType.DOC
+                }
+                mime == "application/vnd.ms-excel" || isXlsExtension(uri) -> {
+                    xlsCount++
+                    if (xlsCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one XLS can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    documentType = DocumentType.XLS
+                }
                 else -> {
                     // Unsupported file type (DOC, XLS, PPT, ...). These are selectable in the
                     // picker but cannot be rendered to page images or used as a source file.
@@ -138,16 +160,30 @@ class ImportViewModel @Inject constructor(
             }
         }
         val isTabularImport = sourcePath != null
-        val failure = if (csvCount > 1 || xlsxCount > 1 || docxCount > 1) {
+        val failure = if (csvCount > 1 || xlsxCount > 1 || docxCount > 1 || docCount > 1 || xlsCount > 1) {
             "Only one tabular document can be imported at a time."
         } else if (csvCount > 0 && xlsxCount > 0) {
             "Import a CSV or XLSX on its own; they cannot be combined."
         } else if (csvCount > 0 && docxCount > 0) {
             "Import a CSV or DOCX on its own; they cannot be combined."
+        } else if (csvCount > 0 && docCount > 0) {
+            "Import a CSV or DOC on its own; they cannot be combined."
+        } else if (csvCount > 0 && xlsCount > 0) {
+            "Import a CSV or XLS on its own; they cannot be combined."
         } else if (xlsxCount > 0 && docxCount > 0) {
             "Import an XLSX or DOCX on its own; they cannot be combined."
+        } else if (xlsxCount > 0 && docCount > 0) {
+            "Import an XLSX or DOC on its own; they cannot be combined."
+        } else if (xlsxCount > 0 && xlsCount > 0) {
+            "Import an XLSX or XLS on its own; they cannot be combined."
+        } else if (docxCount > 0 && docCount > 0) {
+            "Import a DOCX or DOC on its own; they cannot be combined."
+        } else if (docxCount > 0 && xlsCount > 0) {
+            "Import a DOCX or XLS on its own; they cannot be combined."
+        } else if (docCount > 0 && xlsCount > 0) {
+            "Import a DOC or XLS on its own; they cannot be combined."
         } else if (isTabularImport && pagePaths.isNotEmpty()) {
-            "Import a CSV, XLSX, or DOCX on its own; it cannot be combined with images or PDFs."
+            "Import a CSV, XLSX, DOCX, DOC, or XLS on its own; it cannot be combined with images or PDFs."
         } else null
         ImportResult(
             pagePaths = if (failure != null) emptyList() else pagePaths,
@@ -170,6 +206,12 @@ class ImportViewModel @Inject constructor(
 
     private fun isDocxExtension(uri: Uri): Boolean =
         uri.lastPathSegment?.endsWith("docx", ignoreCase = true) == true
+
+    private fun isDocExtension(uri: Uri): Boolean =
+        uri.lastPathSegment?.endsWith("doc", ignoreCase = true) == true
+
+    private fun isXlsExtension(uri: Uri): Boolean =
+        uri.lastPathSegment?.endsWith("xls", ignoreCase = true) == true
 
     /** Copies a content URI into [dir] and returns its absolute path. */
     private suspend fun copyContentUriToFile(uri: Uri, dir: File): String? = withContext(
