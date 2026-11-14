@@ -87,7 +87,7 @@ class DocumentViewModel @Inject constructor(
     private val xlsxSerializer: XlsxSerializer? = null,
     private val docxParser: DocxParser? = null,
     private val docxThumbnailGenerator: DocxThumbnailGenerator? = null,
-    private val docxPageRenderer: DocxPageRenderer? = null,
+    private val docxPageRenderer: DocxPageRenderer,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
 ) : ViewModel() {
 
@@ -579,10 +579,15 @@ class DocumentViewModel @Inject constructor(
                 // Render DOCX to page images for the page-based viewer (like PDF/scanned docs).
                 val docxPagePaths = if (effectiveIsDocx) {
                     loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { source ->
-                        val bytes = File(source).readBytes()
-                        if (bytes.isNotEmpty() && docxPageRenderer != null) {
-                            docxPageRenderer.renderPages(bytes, context.cacheDir, "docx_$currentDocumentId")
-                        } else {
+                        runCatching {
+                            val bytes = File(source).readBytes()
+                            if (bytes.isNotEmpty()) {
+                                docxPageRenderer.renderPages(bytes, context.cacheDir, "docx_$currentDocumentId")
+                            } else {
+                                loaded.pagePaths
+                            }
+                        }.getOrElse { e ->
+                            _events.send(DocumentEvent.Failed(UiText.Literal("DOCX page rendering failed: ${e.message}")))
                             loaded.pagePaths
                         }
                     } ?: loaded.pagePaths

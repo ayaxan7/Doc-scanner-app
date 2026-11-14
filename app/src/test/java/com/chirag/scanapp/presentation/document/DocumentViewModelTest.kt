@@ -19,6 +19,7 @@ import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.FakeOcrEngine
 import com.chirag.scanapp.testing.FakePageImageProcessor
 import com.chirag.scanapp.testing.TestDispatchers
+import com.chirag.scanapp.core.docx.DocxPageRenderer
 import com.chirag.scanapp.presentation.navigation.ARG_DOCUMENT_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,6 +93,7 @@ class DocumentViewModelTest {
             applyFilterUseCase = applyFilterUseCase,
             documentRepository = repository,
             context = ApplicationProvider.getApplicationContext(),
+            docxPageRenderer = DocxPageRenderer(),
         )
     }
 

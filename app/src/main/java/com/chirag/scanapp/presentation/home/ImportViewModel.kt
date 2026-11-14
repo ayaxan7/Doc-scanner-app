@@ -132,10 +132,8 @@ class ImportViewModel @Inject constructor(
                     documentType = DocumentType.DOCX
                 }
                 else -> {
-                    // Office formats (DOC, DOCX, XLS, PPT, ...) cannot be rendered to
-                    // page images with the Android framework alone; they need a document
-                    // rendering library. They are still selectable in the picker but are not
-                    // converted here.
+                    // Unsupported file type (DOC, XLS, PPT, ...). These are selectable in the
+                    // picker but cannot be rendered to page images or used as a source file.
                 }
             }
         }
