@@ -138,14 +138,19 @@ fun AppNavGraph(
             HomeScreen(
                 onStartScan = { navController.navigate(Routes.ScanGraph.path) },
                 onUpload = {
+                    val readPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        permission.READ_MEDIA_IMAGES
+                    } else {
+                        permission.READ_EXTERNAL_STORAGE
+                    }
                     if (ContextCompat.checkSelfPermission(
                             context,
-                            permission.READ_MEDIA_IMAGES,
+                            readPermission,
                         ) == PackageManager.PERMISSION_GRANTED
                     ) {
                         filePickerLauncher.launch(buildImportFilePickerIntent())
                     } else {
-                        permissionLauncher.launch(permission.READ_MEDIA_IMAGES)
+                        permissionLauncher.launch(readPermission)
                     }
                 },
                 selectedNavIndex = selectedNavIndex,
