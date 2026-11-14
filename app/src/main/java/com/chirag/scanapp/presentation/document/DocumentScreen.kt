@@ -554,7 +554,10 @@ private fun CsvBottomBar(
 ) {
     val downloadLabel = when (uiState.documentType) {
         DocumentType.CSV -> "Save as CSV"
+        DocumentType.DOCX -> "Save as DOCX"
+        DocumentType.DOC -> "Save as DOC"
         DocumentType.XLSX -> "Save as XLSX"
+        DocumentType.XLS -> "Save as XLS"
         else -> "Save as PDF"
     }
     Row(
@@ -588,50 +591,15 @@ private fun CsvBottomBar(
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = downloadLabel,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(60.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White)
-                .border(
-                    width = 1.5.dp,
-                    color = PrimaryBlue,
-                    shape = RoundedCornerShape(14.dp),
-                )
-                .clickable(enabled = !isExporting, onClick = onShare)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = "Share",
-                tint = PrimaryBlue,
-                modifier = Modifier.size(26.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = "Share",
-                    color = PrimaryBlue,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Send to others",
-                    color = PrimaryBlue.copy(alpha = 0.85f),
-                    fontSize = 11.5.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1102,6 +1070,8 @@ private fun AnalysisFailedBody(message: String, onRetry: () -> Unit) {
             color = Color.White,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .clip(RoundedCornerShape(50.dp))
                 .background(PrimaryBlue)
@@ -1547,10 +1517,10 @@ private fun ReviewPager(
                                     onDeletePage(pageIdx)
                                 }
                                 deletingPage = null
-                            }) { Text(text = "Delete") }
+                            }) { Text(text = "Delete", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { deletingPage = null }) { Text(text = "Cancel") }
+                        TextButton(onClick = { deletingPage = null }) { Text(text = "Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     },
                 )
             }
@@ -1859,6 +1829,8 @@ private fun SegmentedTabs(
                     color = if (isEditSelected) PrimaryBlue else Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 // Keep accessible text for existing test compatibility
                 Text(
@@ -1894,6 +1866,8 @@ private fun SegmentedTabs(
                     color = if (isSummarySelected) PrimaryBlue else Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 // Keep accessible text for existing test compatibility
                 Text(
@@ -2214,6 +2188,8 @@ private fun ToolBar(
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = if ((isCrop && isCropping) || (isRotate && isRotating) || (isFilter && isFiltering)) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -2434,7 +2410,10 @@ private fun SummaryBottomBar(
 ) {
     val downloadLabel = when (uiState.documentType) {
         DocumentType.CSV -> "Save as CSV"
+        DocumentType.DOCX -> "Save as DOCX"
+        DocumentType.DOC -> "Save as DOC"
         DocumentType.XLSX -> "Save as XLSX"
+        DocumentType.XLS -> "Save as XLS"
         else -> "Save as PDF"
     }
     Row(
@@ -2469,12 +2448,16 @@ private fun SummaryBottomBar(
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = 15.sp
+                    lineHeight = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = downloadLabel,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -2508,6 +2491,8 @@ private fun SummaryBottomBar(
                     color = PrimaryBlue,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "Send to others",
