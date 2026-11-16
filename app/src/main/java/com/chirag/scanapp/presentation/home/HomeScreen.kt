@@ -231,9 +231,10 @@ fun HomeContent(
                         SectionHeader(
                             title = "Recent Documents", onActionClick = {})
                     }
+
                     items(uiState.documents.take(4)) { doc ->
                         val docId = doc.id.toLongOrNull() ?: 0L
-
+                        Spacer(modifier= Modifier.height(4.dp))
                         DocumentCard(
                             document = doc,
                             onClick = { onDocumentClick(docId) },
@@ -253,6 +254,7 @@ fun HomeContent(
                                 onDocumentDelete(docId)
                             }
                         )
+
                     }
                     // Recent Documents (show only the last 4)
 //                    items(uiState.documents.take(4)) { doc ->

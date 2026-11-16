@@ -54,6 +54,7 @@ fun DocumentCard(
 ) {
     Card(
         modifier = modifier
+            .padding(start = 20.dp, end = 20.dp, bottom =8.dp )
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -61,7 +62,7 @@ fun DocumentCard(
             containerColor = Color.White
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.5.dp
+            defaultElevation = 2.dp
         )
     ) {
         Row(
