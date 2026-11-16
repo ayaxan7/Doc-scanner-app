@@ -170,11 +170,28 @@ fun AppNavGraph(
         }
 
         composable(Routes.Folders.path) {
+            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+                val data = result.data
+                val resultCode = result.resultCode
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    importViewModel.onFilesPicked(data)
+                }
+            }
+
             FoldersScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onFolderClick = { folderId ->
                     navController.navigate(Routes.FolderDetail(folderId).path)
+                },
+                onBack = {
+                    navController.popBackStack(Routes.Home.path, inclusive = false)
+                },
+                onStartScan = {
+                    navController.navigate(Routes.ScanGraph.path)
+                },
+                onUpload = {
+                    filePickerLauncher.launch(buildImportFilePickerIntent())
                 },
             )
         }

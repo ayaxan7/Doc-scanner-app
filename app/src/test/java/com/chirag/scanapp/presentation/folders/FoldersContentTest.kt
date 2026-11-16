@@ -20,6 +20,27 @@ class FoldersContentTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun showsMockFoldersWhenEmpty() {
+        composeRule.setContent {
+            ScanAppTheme {
+                FoldersContent(
+                    uiState = FoldersUiState(isLoading = false),
+                    onFolderClick = {},
+                    selectedNavIndex = 2,
+                    onNavItemSelected = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Notes").assertIsDisplayed()
+        composeRule.onNodeWithText("Bills").assertIsDisplayed()
+        composeRule.onNodeWithText("Documents").assertExists()
+        composeRule.onNodeWithText("IDs").assertExists()
+        composeRule.onNodeWithText("Receipts").assertExists()
+        composeRule.onNodeWithText("Create Folder").assertExists()
+    }
+
+    @Test
     fun listsEveryFolderWithItsCount() {
         composeRule.setContent {
             ScanAppTheme {
@@ -39,27 +60,9 @@ class FoldersContentTest {
         }
 
         composeRule.onNodeWithText("October 2026").assertIsDisplayed()
-        composeRule.onNodeWithText("3 documents").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Files").assertIsDisplayed()
         composeRule.onNodeWithText("September 2026").assertIsDisplayed()
-        composeRule.onNodeWithText("1 document").assertIsDisplayed()
-    }
-
-    @Test
-    fun showsAnEmptyStateWhenThereAreNoFolders() {
-        composeRule.setContent {
-            ScanAppTheme {
-                FoldersContent(
-                    uiState = FoldersUiState(isLoading = false),
-                    onFolderClick = {},
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
-                )
-            }
-        }
-
-        composeRule
-            .onNodeWithText("No folders yet. Scan a document to create one.")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("1 Files").assertIsDisplayed()
     }
 
     @Test
