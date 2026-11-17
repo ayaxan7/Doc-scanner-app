@@ -3,6 +3,7 @@ package com.chirag.scanapp.data.di
 import android.content.Context
 import com.chirag.scanapp.BuildConfig
 import com.chirag.scanapp.data.ai.AzureOpenAiDocumentAnalyzer
+import com.chirag.scanapp.data.ai.AzureOpenAiFolderCategorizer
 import com.chirag.scanapp.data.file.DocumentPdfExporter
 import com.chirag.scanapp.data.file.FilePageSizeProvider
 import com.chirag.scanapp.data.file.FileScanSessionRepository
@@ -10,9 +11,12 @@ import com.chirag.scanapp.data.image.AndroidPageImageEncoder
 import com.chirag.scanapp.data.image.AndroidPageImageProcessor
 import com.chirag.scanapp.data.ocr.MlKitOcrEngine
 import com.chirag.scanapp.data.repository.DocumentRepositoryImpl
+import com.chirag.scanapp.data.repository.FolderRepositoryImpl
 import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.DocumentExporter
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.FolderCategorizer
+import com.chirag.scanapp.domain.repository.FolderRepository
 import com.chirag.scanapp.domain.repository.OcrEngine
 import com.chirag.scanapp.domain.repository.PageSizeProvider
 import com.chirag.scanapp.domain.repository.PageImageEncoder
@@ -47,8 +51,14 @@ abstract class RepositoryModule {
     abstract fun bindDocumentAnalyzer(impl: AzureOpenAiDocumentAnalyzer): DocumentAnalyzer
 
     @Binds
+    abstract fun bindFolderCategorizer(impl: AzureOpenAiFolderCategorizer): FolderCategorizer
+
+    @Binds
     abstract fun bindPageImageEncoder(impl: AndroidPageImageEncoder): PageImageEncoder
 
     @Binds
     abstract fun bindDocumentExporter(impl: DocumentPdfExporter): DocumentExporter
+
+    @Binds
+    abstract fun bindFolderRepository(impl: FolderRepositoryImpl): FolderRepository
 }

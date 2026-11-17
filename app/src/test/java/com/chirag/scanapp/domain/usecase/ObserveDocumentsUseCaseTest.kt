@@ -105,6 +105,8 @@ class ObserveDocumentsUseCaseTest {
             override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
 
             override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
+
+            override suspend fun updateFolderId(documentId: Long, folderId: String?): Int = 1
         }
 
         ObserveDocumentsUseCase(failing, TestDispatchers(dispatcher))().test {

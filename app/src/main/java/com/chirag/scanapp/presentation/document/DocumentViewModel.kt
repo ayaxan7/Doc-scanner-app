@@ -32,6 +32,8 @@ import com.chirag.scanapp.domain.repository.DocumentRepository
 import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import com.chirag.scanapp.domain.usecase.AddTextSignatureUseCase
 import com.chirag.scanapp.domain.usecase.AnalyseDocumentUseCase
+import com.chirag.scanapp.domain.usecase.AssignDocumentToFolderUseCase
+import com.chirag.scanapp.domain.usecase.CategorizeDocumentUseCase
 import com.chirag.scanapp.domain.usecase.ExportDocumentPdfUseCase
 import com.chirag.scanapp.domain.usecase.FlipPageUseCase
 import com.chirag.scanapp.domain.usecase.TransformPageUseCase
@@ -84,6 +86,8 @@ class DocumentViewModel @Inject constructor(
     private val notificationHelper: NotificationHelper? = null,
     private val documentCsvExporter: DocumentCsvExporter? = null,
     private val documentAnalyzer: DocumentAnalyzer? = null,
+    private val categorizeDocumentUseCase: CategorizeDocumentUseCase? = null,
+    private val assignDocumentToFolderUseCase: AssignDocumentToFolderUseCase? = null,
     private val documentXlsxExporter: DocumentXlsxExporter? = null,
     private val documentDocxExporter: DocumentDocxExporter? = null,
     private val xlsxParser: XlsxParser? = null,
@@ -727,6 +731,10 @@ class DocumentViewModel @Inject constructor(
                         xlsDocument = if (effectiveIsXls) loadXlsDocument(loaded.sourcePath) else null,
                     )
                 }
+                // Categorize documents that already have analysis but no folder yet
+                if (loaded.analysis != null && loaded.folderId == null) {
+                    categorizeIfNeeded(loaded)
+                }
                 // Generate thumbnail for CSV/XLSX/DOCX/DOC/XLS documents that don't have one yet
                 if ((effectiveIsCsv || effectiveIsXlsx || effectiveIsDocx || effectiveIsDoc || effectiveIsXls) && uiState.value.thumbnailPath == null) {
                     if (effectiveIsCsv || effectiveIsXlsx) {
@@ -869,6 +877,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+                categorizeIfNeeded(loaded)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -911,6 +920,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+                categorizeIfNeeded(loaded)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -947,6 +957,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+                categorizeIfNeeded(loaded)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -983,6 +994,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+                categorizeIfNeeded(loaded)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -1025,6 +1037,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
+                categorizeIfNeeded(loaded)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -1127,6 +1140,65 @@ class DocumentViewModel @Inject constructor(
                         hashtags = analysis.hashtags,
                         analysisError = null,
                     )
+                }
+                categorizeIfNeeded(loaded)
+            }
+        }
+    }
+
+    /** Categorizes the document into a folder if it hasn't been categorized yet. */
+    private fun categorizeIfNeeded(loaded: DocumentDetail) {
+        viewModelScope.launch {
+            val categorizeUseCase = categorizeDocumentUseCase ?: return@launch
+            val assignUseCase = assignDocumentToFolderUseCase ?: return@launch
+            val repository = documentRepository ?: return@launch
+
+            // Skip if already categorized
+            if (loaded.folderId != null) return@launch
+
+            // Determine the text input for categorization
+            val text = when {
+                loaded.documentType == DocumentType.CSV -> loadCsvText(loaded.sourcePath)
+                loaded.documentType == DocumentType.XLSX -> {
+                    val doc = uiState.value.xlsxDocument
+                    if (doc != null) {
+                        buildString {
+                            append(doc.headers.joinToString("\t"))
+                            doc.rows.take(30).forEach { row ->
+                                append("\n")
+                                append(row.joinToString("\t"))
+                            }
+                        }
+                    } else null
+                }
+                loaded.documentType == DocumentType.DOCX -> loadDocxDocument(loaded.sourcePath)
+                loaded.documentType == DocumentType.DOC -> loadDocDocument(loaded.sourcePath)
+                loaded.documentType == DocumentType.XLS -> {
+                    val doc = uiState.value.xlsDocument
+                    if (doc != null) {
+                        buildString {
+                            append(doc.headers.joinToString("\t"))
+                            doc.rows.take(30).forEach { row ->
+                                append("\n")
+                                append(row.joinToString("\t"))
+                            }
+                        }
+                    } else null
+                }
+                else -> null
+            }
+
+            val imagePaths = if (loaded.documentType == DocumentType.SCANNED) loaded.pagePaths else emptyList()
+
+            when (val result = categorizeUseCase(text, imagePaths)) {
+                is AppResult.Success -> {
+                    assignUseCase(currentDocumentId, result.value.id)
+                    // Update the in-memory document with the folder id
+                    document = loaded.copy(folderId = result.value.id)
+                    _uiState.update { it.copy(folderId = result.value.id) }
+                }
+                is AppResult.Failure -> {
+                    // Categorization failed silently; document stays uncategorized
                 }
             }
         }

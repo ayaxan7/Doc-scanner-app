@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class FoldersViewModel @Inject constructor(
     observeFolders: ObserveFoldersUseCase,
+    private val folderRepository: com.chirag.scanapp.domain.repository.FolderRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FoldersUiState())
@@ -40,5 +41,23 @@ class FoldersViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    /** Creates a new folder with the given name and color. */
+    fun createFolder(name: String, color: Long = 0xFF1E40AF) = viewModelScope.launch {
+        val slug = com.chirag.scanapp.core.util.FolderSlug.normalize(name)
+        val folder = com.chirag.scanapp.domain.model.Folder(
+            id = slug,
+            label = name.trim(),
+            documentCount = 0,
+            color = color,
+            isSeed = false,
+        )
+        folderRepository.saveFolder(folder)
+    }
+
+    /** Deletes a folder by id. Documents assigned to it keep their folder_id. */
+    fun deleteFolder(id: String) = viewModelScope.launch {
+        folderRepository.deleteFolder(id)
     }
 }

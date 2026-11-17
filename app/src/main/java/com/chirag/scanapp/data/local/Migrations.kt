@@ -33,3 +33,20 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE documents ADD COLUMN thumbnail_path TEXT")
     }
 }
+
+/** Adds the folders table and the folder_id column on documents for content-based categorization. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `folders` (
+                `id` TEXT NOT NULL PRIMARY KEY,
+                `label` TEXT NOT NULL,
+                `description` TEXT NOT NULL DEFAULT '',
+                `color` INTEGER NOT NULL DEFAULT 0,
+                `is_seed` INTEGER NOT NULL DEFAULT 1,
+                `created_at` INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent())
+        db.execSQL("ALTER TABLE documents ADD COLUMN folder_id TEXT")
+    }
+}

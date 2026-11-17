@@ -12,12 +12,14 @@ import com.chirag.scanapp.domain.model.DocumentStats
 import com.chirag.scanapp.domain.model.DocumentType
 import com.chirag.scanapp.domain.model.ExportedFile
 import com.chirag.scanapp.domain.model.ExportTarget
+import com.chirag.scanapp.domain.model.Folder
 import com.chirag.scanapp.domain.model.ImageSize
 import com.chirag.scanapp.domain.model.PageFilter
 import com.chirag.scanapp.domain.model.Quad
 import com.chirag.scanapp.domain.repository.DocumentAnalyzer
 import com.chirag.scanapp.domain.repository.DocumentExporter
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.FolderRepository
 import com.chirag.scanapp.domain.repository.OcrEngine
 import com.chirag.scanapp.domain.repository.PageImageEncoder
 import com.chirag.scanapp.domain.repository.PageImageProcessor
@@ -25,6 +27,7 @@ import com.chirag.scanapp.domain.repository.ScanSessionRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Routes every dispatcher onto the test dispatcher so tests control time. */
 class TestDispatchers(dispatcher: CoroutineDispatcher) : AppDispatchers {
@@ -141,6 +144,8 @@ class FakeDocumentRepository : DocumentRepository {
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
 
     override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
+
+    override suspend fun updateFolderId(documentId: Long, folderId: String?): Int = 1
 
     override suspend fun deleteDocument(documentId: Long) {
         updatedDocumentId = documentId
@@ -341,5 +346,68 @@ class FakePageImageEncoder(
     override fun encodeJpeg(imagePath: String, maxDimension: Int): ByteArray? {
         calls += imagePath to maxDimension
         return bytes
+    }
+}
+
+/** Fake folder repository for testing folder-related use cases and view models. */
+class FakeFolderRepository : FolderRepository {
+
+    private val _folders = MutableStateFlow<List<Folder>>(emptyList())
+    val folders: List<Folder>
+        get() = _folders.value
+    var folderDocuments: Map<String, List<Document>> = emptyMap()
+    var failObserve: Throwable? = null
+    var failGetAll: Throwable? = null
+    var failSave: Throwable? = null
+    var failAssign: Throwable? = null
+    var savedFolders: MutableList<Folder> = mutableListOf()
+    var assignedDocumentId: Long? = null
+    var assignedFolderId: String? = null
+
+    fun emitFolders(folders: List<Folder>) {
+        _folders.value = folders
+    }
+
+    override fun observeFolders(): kotlinx.coroutines.flow.Flow<List<Folder>> =
+        _folders.asStateFlow()
+
+    override suspend fun getAllFolders(): List<Folder> =
+        failGetAll?.let { throw it } ?: folders
+
+    override suspend fun getFolder(id: String): Folder? =
+        folders.find { it.id == id }
+
+    override suspend fun saveFolder(folder: Folder): String {
+        failSave?.let { throw it }
+        savedFolders += folder
+        return folder.id
+    }
+
+    override suspend fun deleteFolder(id: String): Int = 1
+
+    override suspend fun assignDocumentToFolder(documentId: Long, folderId: String?): Int {
+        failAssign?.let { throw it }
+        assignedDocumentId = documentId
+        assignedFolderId = folderId
+        return 1
+    }
+
+    override suspend fun getDocumentsInFolder(folderId: String): List<Document> =
+        folderDocuments[folderId] ?: emptyList()
+
+    override suspend fun ensureSeedFoldersExist() {
+        val existing = folders.map { it.id }.toSet()
+        com.chirag.scanapp.domain.model.SeedFolders.categories.forEach { category ->
+            if (category.id !in existing) {
+                savedFolders += com.chirag.scanapp.domain.model.Folder(
+                    id = category.id,
+                    label = category.label,
+                    documentCount = 0,
+                    description = category.description,
+                    color = category.color,
+                    isSeed = true,
+                )
+            }
+        }
     }
 }

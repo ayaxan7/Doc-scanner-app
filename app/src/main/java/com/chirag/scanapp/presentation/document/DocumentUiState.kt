@@ -24,6 +24,8 @@ data class DocumentUiState(
     val sourcePath: String? = null,
     /** Path of a rendered thumbnail preview image for CSV/XLSX documents. */
     val thumbnailPath: String? = null,
+    /** The id of the folder this document is filed under, or null if uncategorized. */
+    val folderId: String? = null,
     /** The raw CSV text being edited in-session. Null for scanned documents. */
     val csvText: String? = null,
     /** True when the in-session CSV edits have not been downloaded/saved yet. */

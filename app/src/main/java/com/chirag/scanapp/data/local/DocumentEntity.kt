@@ -24,4 +24,6 @@ data class DocumentEntity(
     @ColumnInfo(name = "source_path") val sourcePath: String? = null,
     /** Path of a rendered thumbnail preview image for CSV/XLSX documents. */
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String? = null,
+    /** The id of the folder this document is filed under, or null if uncategorized. */
+    @ColumnInfo(name = "folder_id") val folderId: String? = null,
 )

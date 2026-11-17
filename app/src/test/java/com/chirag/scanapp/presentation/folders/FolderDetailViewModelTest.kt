@@ -2,14 +2,18 @@ package com.chirag.scanapp.presentation.folders
 
 import androidx.lifecycle.SavedStateHandle
 import com.chirag.scanapp.domain.model.Document
+import com.chirag.scanapp.domain.model.Folder
 import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.repository.FolderRepository
 import com.chirag.scanapp.domain.usecase.GetFolderDocumentsUseCase
 import com.chirag.scanapp.presentation.home.HomeUiMapper
 import com.chirag.scanapp.testing.FakeDocumentRepository
+import com.chirag.scanapp.testing.FakeFolderRepository
 import com.chirag.scanapp.testing.TestDispatchers
-import java.util.GregorianCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -27,10 +31,8 @@ import org.junit.Test
 class FolderDetailViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val repository = FakeDocumentRepository()
-
-    private val october = GregorianCalendar(2026, 9, 12).timeInMillis
-    private val september = GregorianCalendar(2026, 8, 3).timeInMillis
+    private val documentRepository = FakeDocumentRepository()
+    private val folderRepository = FakeFolderRepository()
 
     @Before
     fun setUp() {
@@ -48,49 +50,59 @@ class FolderDetailViewModelTest {
                 mapOf(FolderDetailViewModel.ARG_FOLDER_ID to folderId),
             ),
             getFolderDocuments = GetFolderDocumentsUseCase(
-                repository,
+                documentRepository,
                 TestDispatchers(dispatcher),
             ),
+            folderRepository = folderRepository,
             uiMapper = HomeUiMapper(),
         )
 
     @Test
-    fun `derives the title from the folder id`() = runTest(dispatcher) {
-        val viewModel = createViewModel("2026-10")
+    fun `derives the title from the folder`() = runTest(dispatcher) {
+        folderRepository.emitFolders(listOf(Folder(id = "bills", label = "Bills", documentCount = 3)))
+        val viewModel = createViewModel("bills")
         advanceUntilIdle()
 
-        assertEquals("October 2026", viewModel.uiState.value.title)
+        assertEquals("Bills", viewModel.uiState.value.title)
+    }
+
+    @Test
+    fun `uses raw folder id when folder not found`() = runTest(dispatcher) {
+        val viewModel = createViewModel("unknown-folder")
+        advanceUntilIdle()
+
+        assertEquals("unknown-folder", viewModel.uiState.value.title)
     }
 
     @Test
     fun `loads only the documents of that folder`() = runTest(dispatcher) {
-        repository.allDocuments = listOf(
-            Document(1, "Oct doc", october, 1, 10L),
-            Document(2, "Sep doc", september, 1, 10L),
+        documentRepository.allDocuments = listOf(
+            Document(1, "Bill doc", 1, 1, 10L, folderId = "bills"),
+            Document(2, "Invoice doc", 1, 1, 10L, folderId = "invoices"),
         )
-        val viewModel = createViewModel("2026-10")
+        val viewModel = createViewModel("bills")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals(false, state.isLoading)
-        assertEquals(listOf("Oct doc"), state.documents.map { it.title })
+        assertEquals(listOf("Bill doc"), state.documents.map { it.title })
         assertNull(state.error)
     }
 
     @Test
     fun `an unknown folder id yields an empty folder`() = runTest(dispatcher) {
-        repository.allDocuments = listOf(Document(1, "Oct doc", october, 1, 10L))
-        val viewModel = createViewModel("2020-01")
+        documentRepository.allDocuments = listOf(Document(1, "Bill doc", 1, 1, 10L, folderId = "bills"))
+        val viewModel = createViewModel("invoices")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("January 2020", state.title)
-        assertTrue(state.documents.isEmpty())
         assertEquals(false, state.isLoading)
+        assertTrue(state.documents.isEmpty())
+        assertNull(state.error)
     }
 
     @Test
-    fun `a missing folder id keeps the raw id as the title`() = runTest(dispatcher) {
+    fun `an empty folder id keeps the raw id as the title`() = runTest(dispatcher) {
         val viewModel = createViewModel("")
         advanceUntilIdle()
 
@@ -99,8 +111,8 @@ class FolderDetailViewModelTest {
 
     @Test
     fun `repository failure is surfaced as an error`() = runTest(dispatcher) {
-        repository.failGetAll = com.chirag.scanapp.core.error.AppError.Database
-        val viewModel = createViewModel("2026-10")
+        documentRepository.failGetAll = com.chirag.scanapp.core.error.AppError.Database
+        val viewModel = createViewModel("bills")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value

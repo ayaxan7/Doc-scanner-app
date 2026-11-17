@@ -146,6 +146,8 @@ class HomeViewModelTest {
 
             override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
 
+            override suspend fun updateFolderId(documentId: Long, folderId: String?): Int = 1
+
             override suspend fun deleteDocument(documentId: Long) {}
         }
 

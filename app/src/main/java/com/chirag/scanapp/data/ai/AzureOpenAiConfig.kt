@@ -82,5 +82,49 @@ data class AzureOpenAiConfig(
               }
             }
         """.trimIndent()
+
+        /** Builds the system prompt for folder categorization by injecting the list of existing folders. */
+        fun folderCategorizerSystemPrompt(existingFolders: List<com.chirag.scanapp.domain.model.Folder>): String {
+            val foldersList = existingFolders.joinToString("\n") {
+                "- ${it.id}: ${it.label} - ${it.description}"
+            }
+            return """
+                You are a document categorizer inside a mobile scanning app.
+                Given a document's content and a list of existing folders, determine which folder the document belongs in.
+
+                Existing folders (id: label - description):
+                $foldersList
+
+                Instructions:
+                - If the document fits one of the existing folders, return that folder's label.
+                - If it doesn't fit any existing folder, suggest a new folder with a short, descriptive name (1-3 words).
+                - Keep folder names specific and recognizable (for example "Tax Documents", "Medical Records", "Lease Agreement").
+                - Never return a generic name such as "Documents", "Scanned Document", "Untitled", or "Miscellaneous".
+                - Reply with JSON only, matching this schema exactly:
+                  {"folderLabel": string, "reason": string}
+                - folderLabel is the folder name to use.
+                - reason is a one-sentence explanation of why this folder was chosen.
+                """.trimIndent()
+        }
+
+        /** Response format schema for folder categorization. */
+        val FOLDER_CATEGORIZER_RESPONSE_FORMAT: String = """
+            {
+              "type": "json_schema",
+              "json_schema": {
+                "name": "folder_categorization",
+                "strict": true,
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folderLabel": { "type": "string" },
+                    "reason": { "type": "string" }
+                  },
+                  "required": ["folderLabel", "reason"],
+                  "additionalProperties": false
+                }
+              }
+            }
+        """.trimIndent()
     }
 }

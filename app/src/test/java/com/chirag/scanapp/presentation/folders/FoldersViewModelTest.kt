@@ -1,14 +1,14 @@
 package com.chirag.scanapp.presentation.folders
 
-import com.chirag.scanapp.domain.model.Document
-import com.chirag.scanapp.domain.repository.DocumentRepository
+import com.chirag.scanapp.domain.model.Folder
+import com.chirag.scanapp.domain.repository.FolderRepository
 import com.chirag.scanapp.domain.usecase.ObserveFoldersUseCase
-import com.chirag.scanapp.testing.FakeDocumentRepository
+import com.chirag.scanapp.testing.FakeFolderRepository
 import com.chirag.scanapp.testing.TestDispatchers
-import java.util.GregorianCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -28,7 +28,7 @@ import org.junit.Test
 class FoldersViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val repository = FakeDocumentRepository()
+    private val repository = FakeFolderRepository()
 
     @Before
     fun setUp() {
@@ -42,6 +42,7 @@ class FoldersViewModelTest {
 
     private fun createViewModel(): FoldersViewModel = FoldersViewModel(
         observeFolders = ObserveFoldersUseCase(repository, TestDispatchers(dispatcher)),
+        folderRepository = repository,
     )
 
     @Test
@@ -49,32 +50,18 @@ class FoldersViewModelTest {
         val viewModel = createViewModel()
         assertEquals(true, viewModel.uiState.value.isLoading)
 
-        repository.emitDocuments(
+        repository.emitFolders(
             listOf(
-                Document(1, "A", GregorianCalendar(2026, 9, 5).timeInMillis, 1, 10L),
-                Document(2, "B", GregorianCalendar(2026, 8, 5).timeInMillis, 1, 10L),
+                Folder(id = "bills", label = "Bills", documentCount = 3),
+                Folder(id = "invoices", label = "Invoices", documentCount = 1),
             ),
         )
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals(false, state.isLoading)
-        assertEquals(listOf("2026-10", "2026-09"), state.folders.map { it.id })
+        assertEquals(listOf("bills", "invoices"), state.folders.map { it.id })
         assertNull(state.error)
-    }
-
-    @Test
-    fun `counts documents per folder`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-        repository.emitDocuments(
-            listOf(
-                Document(1, "A", GregorianCalendar(2026, 9, 5).timeInMillis, 1, 10L),
-                Document(2, "B", GregorianCalendar(2026, 9, 6).timeInMillis, 1, 10L),
-            ),
-        )
-        advanceUntilIdle()
-
-        assertEquals(2, viewModel.uiState.value.folders.single().documentCount)
     }
 
     @Test
@@ -82,54 +69,28 @@ class FoldersViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        assertEquals(emptyList<com.chirag.scanapp.domain.model.Folder>(),
-            viewModel.uiState.value.folders)
+        assertEquals(emptyList<Folder>(), viewModel.uiState.value.folders)
         assertEquals(false, viewModel.uiState.value.isLoading)
     }
 
     @Test
     fun `a broken stream is reported as an error`() = runTest(dispatcher) {
-        val broken = object : DocumentRepository {
-            override fun observeDocuments(): Flow<List<Document>> = flow {
+        val broken: FolderRepository = object : FolderRepository {
+            override fun observeFolders(): Flow<List<Folder>> = flow {
                 throw IllegalStateException("no database")
             }
-
-            override suspend fun getAllDocuments(): List<Document> = emptyList()
-            override suspend fun searchDocuments(query: String): List<Document> = emptyList()
-            override suspend fun getDocumentStats() =
-                com.chirag.scanapp.domain.model.DocumentStats(0, 0, 0)
-
-            override suspend fun saveDocument(
-                title: String,
-                createdAt: Long,
-                pagePaths: List<String>,
-                documentType: Int,
-                sourcePath: String?,
-                thumbnailPath: String?,
-            ) = 0L
-
-            override suspend fun getDocumentDetail(documentId: Long) = null
-            override suspend fun updateAnalysis(
-                documentId: Long,
-                analysis: com.chirag.scanapp.domain.model.DocumentAnalysis?,
-            ) = Unit
-
-            override suspend fun updateDocument(
-                documentId: Long,
-                title: String,
-                pageCount: Int,
-                pagePaths: List<String>,
-                documentType: Int,
-                sourcePath: String?,
-            ) = 1
-
-            override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int = 1
-
-            override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int = 1
+            override suspend fun getAllFolders(): List<Folder> = emptyList()
+            override suspend fun getFolder(id: String): Folder? = null
+            override suspend fun saveFolder(folder: Folder): String = ""
+            override suspend fun deleteFolder(id: String): Int = 0
+            override suspend fun assignDocumentToFolder(documentId: Long, folderId: String?): Int = 0
+            override suspend fun getDocumentsInFolder(folderId: String): List<com.chirag.scanapp.domain.model.Document> = emptyList()
+            override suspend fun ensureSeedFoldersExist() {}
         }
 
         val viewModel = FoldersViewModel(
-            ObserveFoldersUseCase(broken, TestDispatchers(dispatcher)),
+            observeFolders = ObserveFoldersUseCase(broken, TestDispatchers(dispatcher)),
+            folderRepository = repository,
         )
         advanceUntilIdle()
 
@@ -138,6 +99,5 @@ class FoldersViewModelTest {
         assertNotNull(state.error)
         assertEquals("no database", state.error?.literalOrNull())
         assertTrue(state.folders.isEmpty())
-        assertFalse(state.error == null)
     }
 }

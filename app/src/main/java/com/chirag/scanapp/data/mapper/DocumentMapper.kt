@@ -24,6 +24,7 @@ fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Docu
     },
     hashtags = hashtags.orEmpty(),
     documentType = DocumentType.fromStoredValue(documentType),
+    folderId = folderId,
 )
 
 fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(
@@ -41,4 +42,5 @@ fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(
     },
     documentType = DocumentType.fromStoredValue(documentType),
     sourcePath = sourcePath,
+    folderId = folderId,
 )

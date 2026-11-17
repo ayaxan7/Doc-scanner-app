@@ -80,4 +80,13 @@ interface DocumentDao {
         """
     )
     suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int
+
+    @Query(
+        """
+        UPDATE documents
+        SET folder_id = :folderId
+        WHERE id = :documentId
+        """
+    )
+    suspend fun updateFolderId(documentId: Long, folderId: String?): Int
 }

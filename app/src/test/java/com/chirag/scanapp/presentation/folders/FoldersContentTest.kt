@@ -20,7 +20,7 @@ class FoldersContentTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun showsMockFoldersWhenEmpty() {
+    fun showsNoFoldersWhenEmpty() {
         composeRule.setContent {
             ScanAppTheme {
                 FoldersContent(
@@ -32,12 +32,9 @@ class FoldersContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Notes").assertIsDisplayed()
-        composeRule.onNodeWithText("Bills").assertIsDisplayed()
-        composeRule.onNodeWithText("Documents").assertExists()
-        composeRule.onNodeWithText("IDs").assertExists()
-        composeRule.onNodeWithText("Receipts").assertExists()
         composeRule.onNodeWithText("Create Folder").assertExists()
+        // No folder cards should be displayed when there are no folders
+        composeRule.onNodeWithText("Notes").assertDoesNotExist()
     }
 
     @Test

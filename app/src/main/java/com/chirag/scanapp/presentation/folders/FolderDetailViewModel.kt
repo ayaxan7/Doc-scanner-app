@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chirag.scanapp.core.result.fold
 import com.chirag.scanapp.core.ui.UiText
-import com.chirag.scanapp.core.util.DocumentFormatters
+import com.chirag.scanapp.domain.repository.FolderRepository
 import com.chirag.scanapp.domain.usecase.GetFolderDocumentsUseCase
 import com.chirag.scanapp.presentation.home.HomeUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 class FolderDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getFolderDocuments: GetFolderDocumentsUseCase,
+    private val folderRepository: FolderRepository,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -29,7 +30,10 @@ class FolderDetailViewModel @Inject constructor(
     val uiState: StateFlow<FolderDetailUiState> = _uiState.asStateFlow()
 
     init {
-        _uiState.update { it.copy(title = DocumentFormatters.folderLabelForId(folderId)) }
+        viewModelScope.launch {
+            val folder = folderRepository.getFolder(folderId)
+            _uiState.update { it.copy(title = folder?.label ?: folderId) }
+        }
         viewModelScope.launch {
             getFolderDocuments(folderId).fold(
                 onSuccess = { documents ->

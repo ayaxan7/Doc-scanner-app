@@ -117,6 +117,11 @@ class DocumentRepositoryImpl @Inject constructor(
             documentDao.updateDocumentThumbnail(documentId, thumbnailPath)
         }
 
+    override suspend fun updateFolderId(documentId: Long, folderId: String?): Int =
+        withContext(dispatchers.io) {
+            documentDao.updateFolderId(documentId, folderId)
+        }
+
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
         entity.pagePaths.forEach { path -> File(path).delete() }

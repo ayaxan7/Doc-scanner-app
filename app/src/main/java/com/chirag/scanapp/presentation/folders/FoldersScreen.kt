@@ -1,5 +1,6 @@
 package com.chirag.scanapp.presentation.folders
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -36,11 +39,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -50,13 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.chirag.scanapp.R
 import com.chirag.scanapp.presentation.common.BottomNavigationBar
 import com.chirag.scanapp.presentation.common.FloatingActionButtonItem
+import com.chirag.scanapp.domain.model.Folder
 import com.chirag.scanapp.presentation.folders.components.CreateFolderButton
 import com.chirag.scanapp.presentation.folders.components.FolderGridCard
 import com.chirag.scanapp.presentation.folders.model.FolderItemUiModel
-import com.chirag.scanapp.presentation.folders.model.defaultMockFolders
 import com.chirag.scanapp.presentation.theme.PrimaryBlue
 
 @Composable
@@ -70,6 +76,7 @@ fun FoldersScreen(
     foldersViewModel: FoldersViewModel = hiltViewModel(),
 ) {
     val uiState by foldersViewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     FoldersContent(
         uiState = uiState,
@@ -79,6 +86,11 @@ fun FoldersScreen(
         onUpload = onUpload,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
+        onCreateFolder = { name, color ->
+            scope.launch {
+                foldersViewModel.createFolder(name, color)
+            }
+        },
     )
 }
 
@@ -91,36 +103,23 @@ fun FoldersContent(
     onBack: (() -> Unit)? = null,
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
+    onCreateFolder: (String, Long) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var mockFolders by remember { mutableStateOf(defaultMockFolders) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
 
-    // If real folders are present from the DB, map them; otherwise use mock folders
-    val accentPalette = remember {
-        listOf(
-            Color(0xFF1E40AF), // Blue
-            Color(0xFFDC2626), // Red
-            Color(0xFF16A34A), // Green
-            Color(0xFF9333EA), // Purple
-        )
-    }
-
-    val displayFolders = remember(uiState.folders, mockFolders, searchQuery) {
-        val baseList = if (uiState.folders.isNotEmpty()) {
-            uiState.folders.mapIndexed { index, folder ->
-                FolderItemUiModel(
-                    id = folder.id,
-                    title = folder.label,
-                    fileCountText = "${folder.documentCount} Files",
-                    updatedText = "Update 2hrs Ago",
-                    accentColor = accentPalette[index % accentPalette.size],
-                    iconRes = R.drawable.ic_notes_folder,
-                )
-            }
-        } else {
-            mockFolders
+    val displayFolders = remember(uiState.folders, searchQuery) {
+        val baseList = uiState.folders.map { folder ->
+            FolderItemUiModel(
+                id = folder.id,
+                title = folder.label,
+                description = folder.description,
+                fileCountText = "${folder.documentCount} Files",
+                updatedText = "",
+                accentColor = Color(folder.color),
+                iconRes = R.drawable.ic_notes_folder,
+            )
         }
 
         if (searchQuery.isBlank()) {
@@ -174,35 +173,74 @@ fun FoldersContent(
                     )
                 }
 
-                // 2-Column Folders Grid
-                displayFolders.chunked(2).forEach { rowItems ->
-                    Row(
+                // Empty state: no folders yet
+                if (uiState.folders.isEmpty() && uiState.isLoading == false) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            .fillMaxSize()
+                            .padding(horizontal = 40.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        rowItems.forEach { folderItem ->
-                            FolderGridCard(
-                                item = folderItem,
-                                onClick = { onFolderClick(folderItem.id) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        // If single item in the row, add spacer for symmetric grid alignment
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_notes_folder),
+                            contentDescription = "No folders",
+                            modifier = Modifier.size(64.dp),
+                            colorFilter = ColorFilter.tint(Color(0xFFCBD5E1)),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "No folders yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF475569),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Scan or upload a document and it will be sorted into a folder automatically, or create your first folder below.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF64748B),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(260.dp),
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        ElevatedButton(
+                            onClick = { showCreateFolderDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Create Folder")
                         }
                     }
+                } else {
+                    // 2-Column Folders Grid
+                    displayFolders.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            rowItems.forEach { folderItem ->
+                                FolderGridCard(
+                                    item = folderItem,
+                                    onClick = { onFolderClick(folderItem.id) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            // If single item in the row, add spacer for symmetric grid alignment
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // "+ Create Folder" dashed pill button
+                    CreateFolderButton(
+                        onClick = { showCreateFolderDialog = true },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // "+ Create Folder" dashed pill button
-                CreateFolderButton(
-                    onClick = { showCreateFolderDialog = true },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
 
                 // Extra clearance so content scrolls clear of FABs and BottomBar
                 Spacer(modifier = Modifier.height(160.dp))
@@ -307,15 +345,7 @@ fun FoldersContent(
                     TextButton(
                         onClick = {
                             if (newFolderName.isNotBlank()) {
-                                val newFolder = FolderItemUiModel(
-                                    id = newFolderName.trim().lowercase().replace(" ", "_"),
-                                    title = newFolderName.trim(),
-                                    fileCountText = "0 Files",
-                                    updatedText = "Just now",
-                                    accentColor = colorOptions[selectedColorIndex],
-                                    iconRes = R.drawable.ic_notes_folder,
-                                )
-                                mockFolders = mockFolders + newFolder
+                                onCreateFolder(newFolderName.trim(), colorOptions[selectedColorIndex].value.toLong())
                                 showCreateFolderDialog = false
                             }
                         },

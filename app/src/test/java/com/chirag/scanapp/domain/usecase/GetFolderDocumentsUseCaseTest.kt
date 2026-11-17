@@ -3,11 +3,9 @@ package com.chirag.scanapp.domain.usecase
 import com.chirag.scanapp.core.error.AppError
 import com.chirag.scanapp.core.result.errorOrNull
 import com.chirag.scanapp.core.result.getOrNull
-import com.chirag.scanapp.core.util.DocumentFormatters
 import com.chirag.scanapp.domain.model.Document
 import com.chirag.scanapp.testing.FakeDocumentRepository
 import com.chirag.scanapp.testing.TestDispatchers
-import java.util.GregorianCalendar
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -23,37 +21,24 @@ class GetFolderDocumentsUseCaseTest {
     private val repository = FakeDocumentRepository()
     private val useCase = GetFolderDocumentsUseCase(repository, TestDispatchers(dispatcher))
 
-    private val october = GregorianCalendar(2026, 9, 12).timeInMillis
-    private val september = GregorianCalendar(2026, 8, 3).timeInMillis
-
     @Test
-    fun `keeps only the documents of the requested month`() = runTest(dispatcher) {
+    fun `keeps only the documents of the requested folder`() = runTest(dispatcher) {
         repository.allDocuments = listOf(
-            Document(1, "Oct A", october, 1, 10L),
-            Document(2, "Sep A", september, 1, 10L),
-            Document(3, "Oct B", october, 1, 10L),
+            Document(1, "Bill A", 1, 1, 10L, folderId = "bills"),
+            Document(2, "Invoice A", 1, 1, 10L, folderId = "invoices"),
+            Document(3, "Bill B", 1, 1, 10L, folderId = "bills"),
         )
 
-        val outcome = useCase(DocumentFormatters.folderIdFor(october))
+        val outcome = useCase("bills")
 
-        assertEquals(listOf("Oct A", "Oct B"), outcome.getOrNull()?.map { it.title })
-    }
-
-    @Test
-    fun `folder id for the month is stable`() = runTest(dispatcher) {
-        repository.allDocuments = listOf(Document(1, "Sep A", september, 1, 10L))
-
-        val outcome = useCase("2026-09")
-
-        assertEquals(1, outcome.getOrNull()?.size)
-        assertEquals("2026-09", DocumentFormatters.folderIdFor(september))
+        assertEquals(listOf("Bill A", "Bill B"), outcome.getOrNull()?.map { it.title })
     }
 
     @Test
     fun `returns an empty list when the folder has no documents`() = runTest(dispatcher) {
-        repository.allDocuments = listOf(Document(1, "Oct A", october, 1, 10L))
+        repository.allDocuments = listOf(Document(1, "Bill A", 1, 1, 10L, folderId = "bills"))
 
-        val outcome = useCase("2025-01")
+        val outcome = useCase("invoices")
 
         assertEquals(emptyList<Document>(), outcome.getOrNull())
     }
@@ -62,16 +47,16 @@ class GetFolderDocumentsUseCaseTest {
     fun `repository failure surfaces as a failure`() = runTest(dispatcher) {
         repository.failGetAll = AppError.Database
 
-        val outcome = useCase("2026-10")
+        val outcome = useCase("bills")
 
         assertSame(AppError.Database, outcome.errorOrNull())
     }
 
     @Test
     fun `all documents are read even when none match`() = runTest(dispatcher) {
-        repository.allDocuments = listOf(Document(1, "Sep A", september, 1, 10L))
+        repository.allDocuments = listOf(Document(1, "Bill A", 1, 1, 10L, folderId = "bills"))
 
-        val outcome = useCase("2026-10")
+        val outcome = useCase("invoices")
 
         assertTrue(outcome.getOrNull()!!.isEmpty())
     }
@@ -80,7 +65,7 @@ class GetFolderDocumentsUseCaseTest {
     fun `an empty repository yields an empty folder`() = runTest(dispatcher) {
         repository.allDocuments = emptyList()
 
-        val outcome = useCase("2026-10")
+        val outcome = useCase("bills")
 
         assertEquals(emptyList<Document>(), outcome.getOrNull())
     }

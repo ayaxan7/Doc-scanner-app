@@ -48,6 +48,9 @@ interface DocumentRepository {
     /** Stores the path of a rendered thumbnail for CSV/XLSX documents. */
     suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int
 
+    /** Assigns a document to a folder. Pass null to uncategorize. Returns rows affected. */
+    suspend fun updateFolderId(documentId: Long, folderId: String?): Int
+
     /** Removes a document record (and its page image files, plus its source file) from app storage. */
     suspend fun deleteDocument(documentId: Long) {}
 }

@@ -9,4 +9,6 @@ data class Document(
     val thumbnailPath: String? = null,
     val hashtags: List<String> = emptyList(),
     val documentType: DocumentType = DocumentType.SCANNED,
+    /** The id of the folder this document is filed under, or null if uncategorized. */
+    val folderId: String? = null,
 )
