@@ -16,4 +16,5 @@ local.properties
 /.idea
 .kilo
 .kotlin
-app/release
+/app/release/
+kagzio-keystore.jks
