@@ -1,0 +1,193 @@
+package com.chirag.kagzio.presentation.document
+
+import android.content.Intent
+import android.util.Log
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chirag.kagzio.domain.model.PageFilter
+import com.chirag.kagzio.presentation.scanner.PendingScanPagesHolder
+import com.chirag.kagzio.presentation.theme.ScanAppTheme
+import kotlinx.coroutines.launch
+
+@Composable
+fun DocumentScreen(
+    viewModel: DocumentViewModel = hiltViewModel(),
+    onBack: () -> Unit,
+    onAddPage: () -> Unit,
+    pendingScanPages: PendingScanPagesHolder,
+    onCsvTextChanged: (String) -> Unit = { _ -> },
+    onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Apply pages appended from another scan session to this document.
+    val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
+    LaunchedEffect(pendingPaths) {
+        if (pendingPaths.isNotEmpty()) {
+            viewModel.appendPages(pendingPaths)
+            pendingScanPages.clear()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        coroutineScope.launch {
+            viewModel.events.collect { event ->
+                when (event) {
+                    is DocumentEvent.Saved -> {
+                        snackbarHostState.showSnackbar("Saved to app storage: ${event.fileName}")
+                    }
+
+                    is DocumentEvent.Downloaded -> {
+                        if (viewModel.hasNotificationPermission) {
+                            viewModel.showDownloadNotification(
+                                event.fileName,
+                                event.uri,
+                                event.mimeType
+                            )
+                        } else {
+                            snackbarHostState.showSnackbar("Download successful!!! View the document in your device's files")
+                        }
+                    }
+
+                    is DocumentEvent.Failed -> {
+                        snackbarHostState.showSnackbar(
+                            "Something went wrong"
+                        )
+                        Log.e("DocumentScreen", "Error: ${event.message.literalOrNull()} ")
+                    }
+
+                    is DocumentEvent.ShareReady -> {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+
+                            putExtra(Intent.EXTRA_STREAM, event.uri.toUri())
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, event.fileName))
+                    }
+
+                    is DocumentEvent.Deleted -> {
+                        onBack()
+                    }
+                }
+            }
+        }
+    }
+
+    DocumentContent(
+        uiState = uiState,
+        onBack = onBack,
+        onRetry = viewModel::retry,
+        onToolClick = viewModel::onToolClick,
+        onSaveCrop = { pageIndex, quad, ratioName, onDone ->
+            viewModel.cropPage(
+                pageIndex, quad, ratioName, onDone
+            )
+        },
+        onRotatePage = viewModel::rotatePage,
+        onFlipPage = viewModel::flipPage,
+        onTransformPage = viewModel::transformPage,
+        onAddPage = onAddPage,
+        onDeletePage = viewModel::deletePage,
+        onSave = viewModel::savePdf,
+        onDownload = viewModel::download,
+        onShare = viewModel::share,
+        snackbarHostState = snackbarHostState,
+        isExporting = uiState.isExporting,
+        originalPagePaths = uiState.originalPagePaths,
+        onGetLastCropQuad = viewModel::getLastCropQuad,
+        onGetLastCropAspectRatio = viewModel::getLastCropAspectRatio,
+        onAddTextToPage = viewModel::addTextToPage,
+        onBurnAllTextSigns = viewModel::burnAllTextSignatures,
+        onApplyFilter = viewModel::applyFilter,
+        onApplyFilterToAllPages = viewModel::applyFilterToAllPages,
+        onGetAppliedFilter = viewModel::getAppliedFilter,
+        onCsvTextChanged = viewModel::updateCsvText,
+        onXlsxCellChanged = viewModel::updateXlsxCell,
+    )
+}
+
+@Composable
+fun DocumentScreen(
+    uiState: DocumentUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onToolClick: (String) -> Unit,
+    onSaveCrop: (Int, List<Offset>, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRotatePage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onFlipPage: (Int, () -> Unit) -> Unit = { _, _ -> },
+    onTransformPage: (Int, Float, Float, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onAddPage: () -> Unit = {},
+    onDeletePage: (Int) -> Unit = {},
+    onSave: () -> Unit = {},
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    isExporting: Boolean = false,
+    onAddTextToPage: (Int, String, Float, Float, Float, Float, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onBurnAllTextSigns: (List<TextSignState>, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
+    onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
+    onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
+    onCsvTextChanged: (String) -> Unit = {},
+    onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+) {
+    DocumentContent(
+        uiState = uiState,
+        onBack = onBack,
+        onRetry = onRetry,
+        onToolClick = onToolClick,
+        onSaveCrop = onSaveCrop,
+        onRotatePage = onRotatePage,
+        onFlipPage = onFlipPage,
+        onTransformPage = onTransformPage,
+        onAddPage = onAddPage,
+        onDeletePage = onDeletePage,
+        onSave = onSave,
+        onDownload = onDownload,
+        onShare = onShare,
+        snackbarHostState = snackbarHostState,
+        isExporting = isExporting,
+        originalPagePaths = uiState.originalPagePaths,
+        onAddTextToPage = onAddTextToPage,
+        onBurnAllTextSigns = onBurnAllTextSigns,
+        onApplyFilter = onApplyFilter,
+        onApplyFilterToAllPages = onApplyFilterToAllPages,
+        onGetAppliedFilter = onGetAppliedFilter,
+        onCsvTextChanged = onCsvTextChanged,
+        onXlsxCellChanged = onXlsxCellChanged,
+    )
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+fun DocumentScreenPreview() {
+    ScanAppTheme {
+        DocumentScreen(
+            uiState = DocumentUiState(
+                isAnalysing = false,
+                title = "Sample Document.pdf",
+                summary = "This is a sample summary of the scanned document containing important details and key insights.",
+                keyPoints = listOf(
+                    "First key point extracted from document",
+                    "Second key point with important info",
+                    "Third key point regarding terms"
+                ),
+                hashtags = listOf("sample", "invoice", "document"),
+            ), onBack = {}, onRetry = {}, onToolClick = {}, onDownload = {}, onShare = {})
+    }
+}

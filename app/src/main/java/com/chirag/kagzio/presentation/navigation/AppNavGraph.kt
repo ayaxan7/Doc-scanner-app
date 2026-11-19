@@ -1,0 +1,331 @@
+package com.chirag.kagzio.presentation.navigation
+
+import android.Manifest.permission
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.navigation.navigation
+import kotlinx.coroutines.launch
+import com.chirag.kagzio.presentation.document.DocumentScreen
+import com.chirag.kagzio.presentation.document.DocumentViewModel
+import com.chirag.kagzio.presentation.folders.FolderDetailScreen
+import com.chirag.kagzio.presentation.folders.FoldersScreen
+import com.chirag.kagzio.presentation.home.HomeScreen
+import com.chirag.kagzio.presentation.home.ImportViewModel
+import com.chirag.kagzio.presentation.home.buildImportFilePickerIntent
+import com.chirag.kagzio.presentation.profile.ProfileScreen
+import com.chirag.kagzio.presentation.scanner.ExternalOpenIntentHolder
+import com.chirag.kagzio.presentation.scanner.PendingScanPagesHolder
+import com.chirag.kagzio.presentation.scanner.CameraScreen
+import com.chirag.kagzio.presentation.scanner.CropScreen
+import com.chirag.kagzio.presentation.scanner.ScanViewModel
+import com.chirag.kagzio.presentation.scanner.ScannerEvent
+import com.chirag.kagzio.presentation.search.SearchScreen
+
+@Composable
+fun AppNavGraph(
+    pendingScanPages: PendingScanPagesHolder,
+    externalOpenIntentHolder: ExternalOpenIntentHolder
+) {
+    val navController = rememberNavController()
+    val context = LocalContext.current
+    val importViewModel = hiltViewModel<ImportViewModel>()
+    val documentViewModel = hiltViewModel<DocumentViewModel>()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val selectedNavIndex = Routes.navIndexFor(Routes.fromString(currentRoute))
+
+    // Collect import events (from upload picker and external file opens) and open the document screen.
+    LaunchedEffect(importViewModel) {
+        importViewModel.events.collect { event ->
+            when (event) {
+                is ImportViewModel.ImportEvent.Ready -> {
+                    navController.navigate(Routes.Document(0L).path)
+                }
+                is ImportViewModel.ImportEvent.Failed -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
+            }
+        }
+    }
+
+    // Handle external "open with" intents (PDF/CSV from other apps). Lives at graph level so it runs
+    // no matter which screen is visible when the intent arrives (cold or warm start).
+    val externalIntent by externalOpenIntentHolder.intent.collectAsState()
+    LaunchedEffect(externalIntent) {
+        val intent = externalIntent ?: return@LaunchedEffect
+        importViewModel.onFilesPicked(intent)
+        externalOpenIntentHolder.consume()
+    }
+
+    val onNavItemSelected: (Int) -> Unit = { index ->
+        val target = Routes.tabs[index].path
+        if (currentRoute == target) {
+            navController.popBackStack(target, inclusive = false)
+        } else {
+            navController.navigate(target) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.Home.path,
+    ) {
+        composable(Routes.Home.path) {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+
+            // Full system file picker (PDFs, office documents and images), multi-select allowed.
+            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+                val data = result.data
+                val resultCode = result.resultCode
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    importViewModel.onFilesPicked(data)
+                } else if (resultCode == Activity.RESULT_CANCELED) {
+                    // User dismissed the picker without choosing anything — silent.
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Could not open the selected file(s).")
+                    }
+                }
+            }
+
+            // Storage permission → system dialog; on grant open the file picker,
+            // on denial show a snackbar at the bottom.
+            val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+                if (granted) {
+                    filePickerLauncher.launch(buildImportFilePickerIntent())
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            "Storage permission is required, please try again"
+                        )
+                    }
+                }
+            }
+
+            HomeScreen(
+                onStartScan = { navController.navigate(Routes.ScanGraph.path) },
+                onUpload = {
+                    val readPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        permission.READ_MEDIA_IMAGES
+                    } else {
+                        permission.READ_EXTERNAL_STORAGE
+                    }
+                    if (ContextCompat.checkSelfPermission(
+                            context,
+                            readPermission,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        filePickerLauncher.launch(buildImportFilePickerIntent())
+                    } else {
+                        permissionLauncher.launch(readPermission)
+                    }
+                },
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onDocumentClick = { docId ->
+                    navController.navigate(Routes.Document(docId).path)
+                },
+                snackbarHostState = snackbarHostState,
+            )
+        }
+
+        composable(Routes.Search.path) {
+            SearchScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+            )
+        }
+
+        composable(Routes.Folders.path) {
+            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+                val data = result.data
+                val resultCode = result.resultCode
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    importViewModel.onFilesPicked(data)
+                }
+            }
+
+            FoldersScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onFolderClick = { folderId ->
+                    navController.navigate(Routes.FolderDetail(folderId).path)
+                },
+                onBack = {
+                    navController.popBackStack(Routes.Home.path, inclusive = false)
+                },
+                onStartScan = {
+                    navController.navigate(Routes.ScanGraph.path)
+                },
+                onUpload = {
+                    filePickerLauncher.launch(buildImportFilePickerIntent())
+                },
+            )
+        }
+
+        composable(
+            route = Routes.FolderDetail("").template,
+            arguments = listOf(
+                navArgument(ARG_FOLDER_ID) { type = NavType.StringType },
+            ),
+        ) {
+            FolderDetailScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.Profile.path) {
+            ProfileScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+            )
+        }
+
+        composable(
+            route = Routes.Document(0L).template,
+            arguments = listOf(
+                navArgument(ARG_DOCUMENT_ID) {
+                    type = NavType.LongType
+                    defaultValue = 0L
+                },
+            ),
+        ) { backStackEntry ->
+            val docId = backStackEntry.arguments?.getLong(ARG_DOCUMENT_ID) ?: 0L
+            DocumentScreen(
+                onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
+                onAddPage = {
+                    pendingScanPages.appendToDocumentId.value = docId
+                    navController.navigate(Routes.ScanGraph.path)
+                },
+                pendingScanPages = pendingScanPages,
+                onCsvTextChanged = documentViewModel::updateCsvText,
+                onXlsxCellChanged = documentViewModel::updateXlsxCell,
+            )
+        }
+
+        navigation(
+            startDestination = Routes.Camera.path,
+            route = Routes.ScanGraph.path,
+        ) {
+            composable(Routes.Camera.path) { backStackEntry ->
+                val scanViewModel = scanViewModel(navController, backStackEntry)
+                ScanEventEffects(scanViewModel, navController, context)
+                CameraScreen(
+                    viewModel = scanViewModel,
+                    onCaptured = { encodedPath ->
+                        navController.navigate(Routes.Crop(encodedPath).path)
+                    },
+                    onDone = { scanViewModel.saveSession() },
+                    onClose = {
+                        scanViewModel.clearSession()
+                        navController.popBackStack(Routes.Home.path, inclusive = false)
+                    },
+                )
+            }
+
+            composable(
+                route = Routes.Crop("").template,
+                arguments = listOf(
+                    navArgument(ARG_IMAGE_PATH) { type = NavType.StringType },
+                ),
+            ) { backStackEntry ->
+                val scanViewModel = scanViewModel(navController, backStackEntry)
+                ScanEventEffects(scanViewModel, navController, context)
+                CropScreen(
+                    encodedPath = backStackEntry.arguments
+                        ?.getString(ARG_IMAGE_PATH)
+                        .orEmpty(),
+                    viewModel = scanViewModel,
+                    onRetake = { navController.popBackStack() },
+                    onContinue = {
+                        val isAppending = pendingScanPages.appendToDocumentId.value != null
+                        if (isAppending) {
+                            // When appending pages from DocumentScreen's Add button, return to camera so user can scan more or finish
+                            navController.popBackStack()
+                        } else {
+                            // First-time scan: automatically commit & open document screen
+                            scanViewModel.saveSession()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** One ScanViewModel shared by every destination inside the scan graph. */
+@Composable
+private fun scanViewModel(
+    navController: NavHostController,
+    currentEntry: NavBackStackEntry,
+): ScanViewModel {
+    val graphEntry = remember(currentEntry) {
+        navController.getBackStackEntry(Routes.ScanGraph.path)
+    }
+    return hiltViewModel(viewModelStoreOwner = graphEntry)
+}
+
+@Composable
+private fun ScanEventEffects(
+    scanViewModel: ScanViewModel,
+    navController: NavController,
+    context: Context,
+) {
+    LaunchedEffect(scanViewModel) {
+        scanViewModel.events.collect { event ->
+            when (event) {
+                is ScannerEvent.Saved -> {
+                    val id = event.existingDocumentId
+                    if (id == null) {
+                        // Fresh document: open the (unsaved) document screen with the cached pages.
+                        navController.navigate(Routes.Document(0L).path) {
+                            popUpTo(Routes.ScanGraph.path) { inclusive = true }
+                        }
+                    } else {
+                        // Append to an existing document: pop the scan graph back to it so the
+                        // document screen can apply the newly scanned pages.
+                        navController.popBackStack("document/$id", inclusive = false)
+                    }
+                }
+
+                is ScannerEvent.Failed -> event.message.literalOrNull()?.let { message ->
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}

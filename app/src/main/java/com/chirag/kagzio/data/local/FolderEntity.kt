@@ -1,0 +1,19 @@
+package com.chirag.kagzio.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "folders")
+data class FolderEntity(
+    @PrimaryKey val id: String,
+    val label: String,
+    @ColumnInfo(name = "description", defaultValue = "''")
+    val description: String = "",
+    @ColumnInfo(name = "color", defaultValue = "0")
+    val color: Long = 0xFF1E40AF,
+    @ColumnInfo(name = "is_seed", defaultValue = "1")
+    val isSeed: Boolean = true,
+    @ColumnInfo(name = "created_at", defaultValue = "0")
+    val createdAt: Long = 0,
+)

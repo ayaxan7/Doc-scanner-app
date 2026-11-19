@@ -17,13 +17,13 @@ fun propertyOf(name: String): String =
     (localProperties.getProperty(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
-    namespace = "com.chirag.scanapp"
+    namespace = "com.chirag.kagzio"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.chirag.scanapp"
+        applicationId = "com.chirag.kagzio"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

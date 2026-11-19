@@ -26,7 +26,7 @@ Android document scanner built with Kotlin and Jetpack Compose. Scan paper docum
 - **File formats:** Apache POI (DOCX/DOC), AndroidX ExifInterface
 - **Build:** Gradle Kotlin DSL, KSP (Room, Hilt), AGP, compileSdk 37 / minSdk 26
 
-## Project structure (`app/src/main/java/com/chirag/scanapp`)
+## Project structure (`kagzio`)
 
 ```
 core/            AppResult, AppError, dispatchers, UI text constants
