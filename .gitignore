@@ -16,3 +16,4 @@ local.properties
 /.idea
 .kilo
 .kotlin
+app/release

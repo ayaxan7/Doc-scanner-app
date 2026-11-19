@@ -1,0 +1,61 @@
+package com.kagzio.doc.domain.usecase
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import com.kagzio.doc.core.dispatchers.AppDispatchers
+import com.kagzio.doc.core.error.AppError
+import com.kagzio.doc.core.result.AppResult
+import com.kagzio.doc.core.result.resultOf
+import com.kagzio.doc.domain.model.DocumentDetail
+import com.kagzio.doc.domain.model.ExportedFile
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.withContext
+
+/**
+ * Renders the current document (its pages, optionally cropped) to a PDF stored in the app's
+ * internal file directory. Does not touch Room — the caller persists the path.
+ */
+@Singleton
+class SaveDocumentPdfUseCase @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val dispatchers: AppDispatchers,
+) {
+
+    suspend operator fun invoke(document: DocumentDetail): AppResult<ExportedFile> = withContext(dispatchers.io) {
+        resultOf {
+            val fileName = "${sanitizeFileName(document.title.ifBlank { "Scan" })}_${System.currentTimeMillis()}.pdf"
+            val outDir = File(context.filesDir, "pdfs").apply { mkdirs() }
+            val target = File(outDir, fileName)
+
+            val pdf = PdfDocument()
+            try {
+                // Page 1 onward: the actual scanned document pages.
+                document.pagePaths.forEachIndexed { index, path ->
+                    val bitmap = BitmapFactory.decodeFile(path) ?: return@forEachIndexed
+                    val imgPage = pdf.startPage(PdfDocument.PageInfo.Builder(bitmap.width, bitmap.height, index + 1).create())
+                    imgPage.canvas.drawBitmap(bitmap, 0f, 0f, null)
+                    pdf.finishPage(imgPage)
+                    bitmap.recycle()
+                }
+
+                pdf.writeTo(target.outputStream())
+            } catch (io: java.io.IOException) {
+                throw AppError.Storage
+            } finally {
+                pdf.close()
+            }
+
+            ExportedFile(fileName, Uri.fromFile(target).toString())
+        }
+    }
+
+    private fun sanitizeFileName(name: String): String = name
+        .replace(Regex("[^A-Za-z0-9 _-]"), "")
+        .trim()
+        .replace(Regex("\\s+"), "_")
+}

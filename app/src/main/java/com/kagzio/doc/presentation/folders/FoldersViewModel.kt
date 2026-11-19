@@ -1,0 +1,63 @@
+package com.kagzio.doc.presentation.folders
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kagzio.doc.core.ui.UiText
+import com.kagzio.doc.domain.usecase.ObserveFoldersUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class FoldersViewModel @Inject constructor(
+    observeFolders: ObserveFoldersUseCase,
+    private val folderRepository: com.kagzio.doc.domain.repository.FolderRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(FoldersUiState())
+    val uiState: StateFlow<FoldersUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            observeFolders()
+                .catch { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = UiText.Literal(
+                                throwable.message ?: "Could not load your folders",
+                            ),
+                        )
+                    }
+                }
+                .collect { folders ->
+                    _uiState.update {
+                        it.copy(isLoading = false, folders = folders, error = null)
+                    }
+                }
+        }
+    }
+
+    /** Creates a new folder with the given name and color. */
+    fun createFolder(name: String, color: Long = 0xFF1E40AF) = viewModelScope.launch {
+        val slug = com.kagzio.doc.core.util.FolderSlug.normalize(name)
+        val folder = com.kagzio.doc.domain.model.Folder(
+            id = slug,
+            label = name.trim(),
+            documentCount = 0,
+            color = color,
+            isSeed = false,
+        )
+        folderRepository.saveFolder(folder)
+    }
+
+    /** Deletes a folder by id. Documents assigned to it keep their folder_id. */
+    fun deleteFolder(id: String) = viewModelScope.launch {
+        folderRepository.deleteFolder(id)
+    }
+}

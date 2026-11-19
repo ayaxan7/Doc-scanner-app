@@ -17,13 +17,13 @@ fun propertyOf(name: String): String =
     (localProperties.getProperty(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
-    namespace = "com.chirag.kagzio"
+    namespace = "com.kagzio.doc"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.chirag.kagzio"
+        applicationId = "com.kagzio.doc"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -40,7 +40,7 @@ android {
     buildTypes {
         release {
             optimization {
-                enable = true
+                enable = false
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
