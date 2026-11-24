@@ -10,6 +10,8 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -225,6 +228,8 @@ private fun CameraPreview(
         }
     }
 
+    var zoomRatio by remember { mutableFloatStateOf(0f) }
+
     DisposableEffect(lifecycleOwner, cameraController) {
         cameraController.bindTo(lifecycleOwner, previewView)
         onDispose { cameraController.unbind() }
@@ -234,7 +239,18 @@ private fun CameraPreview(
         cameraController.setTorch(torchOn)
     }
 
-    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+    AndroidView(
+        factory = { previewView },
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTransformGestures { _: androidx.compose.ui.geometry.Offset, _: androidx.compose.ui.geometry.Offset, zoomChange: Float, _: Float ->
+                    val newZoom = (zoomRatio + (zoomChange - 1f) * 0.5f).coerceIn(0f, 1f)
+                    zoomRatio = newZoom
+                    cameraController.setLinearZoom(newZoom)
+                }
+            }
+    )
 }
 
 @Composable

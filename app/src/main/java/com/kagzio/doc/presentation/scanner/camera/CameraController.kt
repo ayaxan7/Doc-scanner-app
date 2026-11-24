@@ -24,6 +24,7 @@ import java.util.concurrent.Executor
  * flash state, and photo capture. The Compose layer only drives this class, so
  * no CameraX wiring lives in a composable.
  */
+@ExperimentalCamera2Interop
 class CameraController(private val context: Context) {
 
     @OptIn(ExperimentalCamera2Interop::class)
@@ -105,6 +106,15 @@ class CameraController(private val context: Context) {
     fun setFlashMode(enabled: Boolean) {
         imageCapture.flashMode =
             if (enabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+    }
+
+    /**
+     * Sets the camera zoom level as a linear ratio from 0f (minimum zoom) to 1f (maximum zoom).
+     * CameraX maps this to the camera's actual optical/digital zoom range.
+     * No-op if the camera is not yet bound.
+     */
+    fun setLinearZoom(zoomRatio: Float) {
+        camera?.cameraControl?.setLinearZoom(zoomRatio.coerceIn(0f, 1f))
     }
 
     fun capture(file: File, onResult: (Boolean) -> Unit) {
