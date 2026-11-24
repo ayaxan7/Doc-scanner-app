@@ -800,7 +800,7 @@ class DocumentViewModel @Inject constructor(
                         summary = loaded.analysis?.summary.orEmpty(),
                         keyPoints = loaded.analysis?.keyPoints.orEmpty(),
                         hashtags = loaded.analysis?.hashtags.orEmpty(),
-                        isAnalysing = false,
+                        isAnalysing = loaded.analysis == null,
                         csvText = null,
                         xlsxDocument = null,
                         docxDocument = null,

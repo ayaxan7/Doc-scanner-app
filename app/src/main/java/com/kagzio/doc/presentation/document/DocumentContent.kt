@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.kagzio.doc.domain.model.PageFilter
+import com.kagzio.doc.presentation.document.components.AnalysingScreen
 
 @Composable
 fun DocumentContent(
@@ -47,6 +48,11 @@ fun DocumentContent(
     onCsvTextChanged: (String) -> Unit = {},
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
 ) {
+    if (uiState.isAnalysing && !uiState.hasAnalysis) {
+        AnalysingScreen()
+        return
+    }
+
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     Box(

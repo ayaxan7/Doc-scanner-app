@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -71,6 +73,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.kagzio.doc.R
 import com.kagzio.doc.presentation.scanner.camera.CameraController
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import java.io.File
@@ -208,10 +211,11 @@ private fun CameraContent(
             }
 
             CaptureButton(
-                enabled = !isCapturing,
+                isLoading = isCapturing,
                 onClick = {
                     if (isCapturing) return@CaptureButton
                     isCapturing = true
+                    playCaptureSound(context)
                     val path = viewModel.newCaptureFile()
                     cameraController.capture(File(path)) { success ->
                         isCapturing = false
@@ -241,7 +245,7 @@ private fun CameraPreview(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val previewView = remember {
         PreviewView(context).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+            scaleType = PreviewView.ScaleType.FIT_CENTER
         }
     }
 
@@ -379,25 +383,45 @@ private fun PageThumbnail(
     }
 }
 
+private fun playCaptureSound(context: Context) {
+    try {
+        val mediaPlayer = MediaPlayer.create(context, R.raw.sound_capture)
+        mediaPlayer?.setOnCompletionListener { mp ->
+            mp.release()
+        }
+        mediaPlayer?.start()
+    } catch (_: Exception) {
+    }
+}
+
 @Composable
 private fun CaptureButton(
-    enabled: Boolean,
+    isLoading: Boolean,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 1f else 0.5f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(Color.White)
+            .clickable(enabled = !isLoading, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .border(3.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(46.dp),
+                color = PrimaryBlue,
+                strokeWidth = 3.5.dp,
+                trackColor = Color.LightGray.copy(alpha = 0.3f)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
+            )
+        }
     }
 }
 

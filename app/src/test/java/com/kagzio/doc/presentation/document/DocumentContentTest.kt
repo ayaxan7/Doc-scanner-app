@@ -45,7 +45,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Reading your document…").assertIsDisplayed()
+        composeRule.onNodeWithText("Analyzing your document. Please wait...").assertIsDisplayed()
     }
 
     @Test

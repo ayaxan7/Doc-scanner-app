@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kagzio.doc.presentation.document.components.AnalysingScreen
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
 
@@ -123,15 +124,7 @@ fun TopBarAction(
 
 @Composable
 fun AnalysingBody() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator(color = PrimaryBlue)
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(text = "Reading your document…", color = TextGray, fontSize = 15.sp)
-    }
+    AnalysingScreen()
 }
 
 @Composable
