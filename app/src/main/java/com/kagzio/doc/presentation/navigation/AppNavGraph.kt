@@ -277,8 +277,9 @@ fun AppNavGraph(
                             // When appending pages from DocumentScreen's Add button, return to camera so user can scan more or finish
                             navController.popBackStack()
                         } else {
-                            // First-time scan: automatically commit & open document screen
-                            scanViewModel.saveSession()
+                            // Fresh scan: return to camera so user can scan additional pages.
+                            // Tapping "Done" in CameraScreen commits the session and opens the document.
+                            navController.popBackStack()
                         }
                     },
                 )

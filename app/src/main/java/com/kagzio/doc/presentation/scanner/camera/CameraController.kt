@@ -6,8 +6,12 @@ import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.MeteringPointFactory
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -69,8 +73,10 @@ class CameraController(private val context: Context) {
     private var providerFuture: ListenableFuture<ProcessCameraProvider>? = null
     private var disposed = false
     private var torchRequested = false
+    private var meteringPointFactory: MeteringPointFactory? = null
 
     fun bindTo(lifecycleOwner: androidx.lifecycle.LifecycleOwner, previewView: PreviewView) {
+        meteringPointFactory = previewView.meteringPointFactory
         disposed = false
         val future = ProcessCameraProvider.getInstance(context)
         providerFuture = future
@@ -92,6 +98,7 @@ class CameraController(private val context: Context) {
     }
 
     fun unbind() {
+        meteringPointFactory = null
         disposed = true
         val future = providerFuture
         if (future != null && future.isDone) future.get().unbindAll()
@@ -115,6 +122,24 @@ class CameraController(private val context: Context) {
      */
     fun setLinearZoom(zoomRatio: Float) {
         camera?.cameraControl?.setLinearZoom(zoomRatio.coerceIn(0f, 1f))
+    }
+
+    /**
+     * Starts auto-focus and metering at the given pixel coordinates on the preview surface.
+     * Uses [PreviewView.meteringPointFactory] when available to correctly account for aspect
+     * ratio scaling and rotation. No-op if the camera is not yet bound.
+     */
+    fun startFocusAndMetering(x: Float, y: Float, previewWidth: Int = 0, previewHeight: Int = 0) {
+        camera?.let { cam ->
+            val factory = meteringPointFactory ?: if (previewWidth > 0 && previewHeight > 0) {
+                SurfaceOrientedMeteringPointFactory(previewWidth.toFloat(), previewHeight.toFloat())
+            } else {
+                SurfaceOrientedMeteringPointFactory(1f, 1f)
+            }
+            val point = factory.createPoint(x, y)
+            val action = FocusMeteringAction.Builder(point).build()
+            cam.cameraControl.startFocusAndMetering(action)
+        }
     }
 
     fun capture(file: File, onResult: (Boolean) -> Unit) {

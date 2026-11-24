@@ -6,12 +6,24 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -61,6 +75,7 @@ import com.kagzio.doc.presentation.scanner.camera.CameraController
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import java.io.File
 import java.net.URLEncoder
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun CameraScreen(
@@ -124,6 +139,7 @@ fun CameraScreen(
     }
 }
 
+@OptIn(ExperimentalCamera2Interop::class)
 @Composable
 private fun CameraContent(
     viewModel: ScanViewModel,
@@ -215,6 +231,7 @@ private fun CameraContent(
     }
 }
 
+@OptIn(ExperimentalCamera2Interop::class)
 @Composable
 private fun CameraPreview(
     cameraController: CameraController,
@@ -229,6 +246,34 @@ private fun CameraPreview(
     }
 
     var zoomRatio by remember { mutableFloatStateOf(0f) }
+    var previewSize by remember { mutableStateOf<IntSize?>(null) }
+    var focusPosition by remember { mutableStateOf<Offset?>(null) }
+    var focusVisible by remember { mutableStateOf(false) }
+
+    val focusAlpha by animateFloatAsState(
+        targetValue = if (focusVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 300),
+        label = "focusAlpha",
+        finishedListener = { alpha ->
+            if (alpha == 0f) {
+                focusPosition = null
+            }
+        }
+    )
+
+    val focusScale by animateFloatAsState(
+        targetValue = if (focusVisible) 1f else 1.3f,
+        animationSpec = tween(durationMillis = 200),
+        label = "focusScale"
+    )
+
+    LaunchedEffect(focusPosition) {
+        if (focusPosition != null) {
+            focusVisible = true
+            delay(1000.milliseconds)
+            focusVisible = false
+        }
+    }
 
     DisposableEffect(lifecycleOwner, cameraController) {
         cameraController.bindTo(lifecycleOwner, previewView)
@@ -239,18 +284,62 @@ private fun CameraPreview(
         cameraController.setTorch(torchOn)
     }
 
-    AndroidView(
-        factory = { previewView },
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTransformGestures { _: androidx.compose.ui.geometry.Offset, _: androidx.compose.ui.geometry.Offset, zoomChange: Float, _: Float ->
-                    val newZoom = (zoomRatio + (zoomChange - 1f) * 0.5f).coerceIn(0f, 1f)
-                    zoomRatio = newZoom
-                    cameraController.setLinearZoom(newZoom)
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { previewView },
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { previewSize = it }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            val width = previewSize?.width ?: 0
+                            val height = previewSize?.height ?: 0
+                            if (width > 0 && height > 0) {
+                                focusPosition = offset
+                                cameraController.startFocusAndMetering(offset.x, offset.y, width, height)
+                            }
+                        }
+                    )
                 }
-            }
-    )
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoomChange: Float, _ ->
+                        val newZoom = (zoomRatio + (zoomChange - 1f) * 0.5f).coerceIn(0f, 1f)
+                        zoomRatio = newZoom
+                        cameraController.setLinearZoom(newZoom)
+                    }
+                }
+        )
+
+        val currentFocus = focusPosition
+        if (currentFocus != null && focusAlpha > 0f) {
+            val density = LocalDensity.current
+            val boxSize = 72.dp
+            val boxSizePx = with(density) { boxSize.toPx() }
+            val halfSizePx = boxSizePx / 2f
+
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = (currentFocus.x - halfSizePx).roundToInt(),
+                            y = (currentFocus.y - halfSizePx).roundToInt()
+                        )
+                    }
+                    .size(boxSize)
+                    .graphicsLayer {
+                        scaleX = focusScale
+                        scaleY = focusScale
+                        alpha = focusAlpha
+                    }
+                    .border(
+                        width = 1.5.dp,
+                        color = Color.White,
+                        shape = RoundedCornerShape(4.dp)
+                    )
+            )
+        }
+    }
 }
 
 @Composable
