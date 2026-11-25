@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.error.AppError
+import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.model.ExportTarget
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,7 +31,7 @@ open class DocumentCsvExporter @Inject constructor(
 
     open suspend fun exportCsv(title: String, csvText: String, target: ExportTarget): ExportedFile =
         withContext(dispatchers.io) {
-            val fileName = "${sanitizeFileName(title.ifBlank { "Scan" })}.csv"
+            val fileName = appendKagzioToFileName(sanitizeFileName(title.ifBlank { "Scan" }), ".csv")
             val draft = File(context.cacheDir, "exports/$fileName").apply { parentFile?.mkdirs() }
             draft.outputStream().use { out -> out.write(csvText.toByteArray(Charsets.UTF_8)) }
             when (target) {

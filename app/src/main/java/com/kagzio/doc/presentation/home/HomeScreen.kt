@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onStartScan: () -> Unit,
     onUpload: () -> Unit,
+    onMergePdf: () -> Unit = {},
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
@@ -85,6 +86,7 @@ fun HomeScreen(
         uiState = uiState,
         onStartScan = onStartScan,
         onUpload = onUpload,
+        onMergePdf = onMergePdf,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
@@ -113,6 +115,7 @@ fun HomeContent(
     uiState: HomeUiState,
     onStartScan: () -> Unit,
     onUpload: () -> Unit = {},
+    onMergePdf: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
@@ -204,6 +207,7 @@ fun HomeContent(
                         when (tool.title) {
                             "Scan" -> onStartScan()
                             "Upload" -> onUpload()
+                            "Merge Pdf" -> onMergePdf()
                         }
                     })
                 }

@@ -37,6 +37,7 @@ import com.kagzio.doc.presentation.folders.FoldersScreen
 import com.kagzio.doc.presentation.home.HomeScreen
 import com.kagzio.doc.presentation.home.ImportViewModel
 import com.kagzio.doc.presentation.home.buildImportFilePickerIntent
+import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
@@ -154,6 +155,7 @@ fun AppNavGraph(
             HomeScreen(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
+                onMergePdf = { navController.navigate(Routes.MergePdf.path) },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
@@ -215,6 +217,12 @@ fun AppNavGraph(
                 onNavItemSelected = onNavItemSelected,
                 onStartScan = onStartScan,
                 onUpload = onUpload,
+            )
+        }
+
+        composable(Routes.MergePdf.path) {
+            MergePdfScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 

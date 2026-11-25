@@ -5,6 +5,7 @@ import androidx.core.content.FileProvider
 import com.kagzio.doc.core.error.AppError
 import com.kagzio.doc.core.result.AppResult
 import com.kagzio.doc.core.result.resultOf
+import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.DocumentDetail
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportTarget
@@ -59,7 +60,8 @@ open class ShareDocumentUseCase protected constructor() {
         val ctx = context ?: throw IllegalStateException("Missing context")
         val source = File(detail.sourcePath ?: throw IllegalStateException("Missing source path"))
         require(source.exists()) { "Source file not found" }
-        val fileName = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_") + extension
+        val baseTitle = detail.title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_")
+        val fileName = appendKagzioToFileName(baseTitle, extension)
         val target = File(ctx.cacheDir, "exports/share_${System.currentTimeMillis()}$extension").apply {
             parentFile?.mkdirs()
         }

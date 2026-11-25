@@ -54,6 +54,12 @@ sealed class Routes {
         override val template = "document/{documentId}?previewMode={previewMode}"
     }
 
+    // ── Static non-tab destinations ──────────────────────────────
+    object MergePdf : Routes() {
+        override val path = "merge_pdf"
+        override val template = "merge_pdf"
+    }
+
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {
         override val path = "scan_graph"
@@ -89,6 +95,7 @@ sealed class Routes {
             "search" -> Search
             "folders" -> Folders
             "profile" -> Profile
+            "merge_pdf" -> MergePdf
             "scan_graph" -> ScanGraph
             "camera" -> Camera
             else -> {

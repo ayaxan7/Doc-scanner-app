@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.error.AppError
+import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.DocumentAnalysis
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.model.ExportTarget
@@ -37,7 +38,7 @@ class DocumentPdfExporter @Inject constructor(
         analysis: DocumentAnalysis?,
         target: ExportTarget,
     ): ExportedFile = withContext(dispatchers.io) {
-        val fileName = "${sanitizeFileName(title.ifBlank { "Scan" })}.pdf"
+        val fileName = appendKagzioToFileName(sanitizeFileName(title.ifBlank { "Scan" }), ".pdf")
         val draft = File(context.cacheDir, "exports/$fileName").apply { parentFile?.mkdirs() }
         val document = PdfDocument()
         try {

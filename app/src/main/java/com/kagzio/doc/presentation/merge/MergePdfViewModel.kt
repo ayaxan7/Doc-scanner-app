@@ -1,0 +1,185 @@
+package com.kagzio.doc.presentation.merge
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kagzio.doc.data.file.PdfMergeManager
+import com.kagzio.doc.domain.model.ExportedFile
+import com.kagzio.doc.domain.model.MergePdfFile
+import com.kagzio.doc.domain.model.MergePdfPage
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class MergePdfStep { UPLOAD, ORDER, MERGING, PREVIEW, COMPLETE }
+
+data class MergePdfUiState(
+    val step: MergePdfStep = MergePdfStep.UPLOAD,
+    val files: List<MergePdfFile> = emptyList(),
+    val pages: List<MergePdfPage> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val mergedOutputPath: String? = null,
+    val mergedFileSize: Long = 0L,
+    val mergedPageCount: Int = 0,
+    val exportedFile: ExportedFile? = null,
+    val previewBitmap: Bitmap? = null,
+)
+
+sealed interface MergePdfEvent {
+    data class OpenFile(val uri: String, val mimeType: String) : MergePdfEvent
+    data class ShowError(val message: String) : MergePdfEvent
+}
+
+@HiltViewModel
+class MergePdfViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
+    private val pdfMergeManager: PdfMergeManager,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(MergePdfUiState())
+    val uiState: StateFlow<MergePdfUiState> = _uiState.asStateFlow()
+
+    private val _events = MutableSharedFlow<MergePdfEvent>()
+    val events: SharedFlow<MergePdfEvent> = _events.asSharedFlow()
+
+    fun addPdfFiles(uris: List<Uri>) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val newFiles = uris.map { uri -> pdfMergeManager.preparePdfFile(uri) }
+                _uiState.update { state ->
+                    state.copy(
+                        files = state.files + newFiles,
+                        isLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Failed to open PDF(s)") }
+            }
+        }
+    }
+
+    fun removeFile(fileId: String) {
+        _uiState.update { state ->
+            state.copy(files = state.files.filter { it.id != fileId })
+        }
+    }
+
+    fun onContinue() {
+        val files = _uiState.value.files
+        if (files.size < 2) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val allPages = mutableListOf<MergePdfPage>()
+                for (file in files) {
+                    val pages = pdfMergeManager.renderPageThumbnails(file)
+                    allPages.addAll(pages)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        step = MergePdfStep.ORDER,
+                        pages = allPages,
+                        isLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Failed to load page previews") }
+            }
+        }
+    }
+
+    fun swapPages(fromIndex: Int, toIndex: Int) {
+        _uiState.update { state ->
+            val mutable = state.pages.toMutableList()
+            if (fromIndex in mutable.indices && toIndex in mutable.indices) {
+                val temp = mutable[fromIndex]
+                mutable[fromIndex] = mutable[toIndex]
+                mutable[toIndex] = temp
+            }
+            state.copy(pages = mutable)
+        }
+    }
+
+    fun onPageTapped(page: MergePdfPage) {
+        viewModelScope.launch {
+            val file = _uiState.value.files.firstOrNull { it.id == page.fileId } ?: return@launch
+            val bitmap = pdfMergeManager.renderLargePreview(page, file)
+            _uiState.update { it.copy(previewBitmap = bitmap) }
+        }
+    }
+
+    fun dismissPreview() {
+        _uiState.update { state ->
+            state.previewBitmap?.recycle()
+            state.copy(previewBitmap = null)
+        }
+    }
+
+    fun startMerge() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(step = MergePdfStep.MERGING, isLoading = true, error = null) }
+            try {
+                val state = _uiState.value
+                val filesById = state.files.associateBy { it.id }
+                val outputDir = File(appContext.cacheDir, "merge_output").apply { mkdirs() }
+                val outputFile = File(outputDir, "KAGZIO_merged_${System.currentTimeMillis()}.pdf")
+                pdfMergeManager.mergePdfPages(state.pages, filesById, outputFile)
+
+                // Save to Room DB with AI analysis
+                pdfMergeManager.saveMergedDocumentToApp(outputFile, state.pages)
+
+                _uiState.update {
+                    it.copy(
+                        step = MergePdfStep.PREVIEW,
+                        isLoading = false,
+                        mergedOutputPath = outputFile.absolutePath,
+                        mergedFileSize = outputFile.length(),
+                        mergedPageCount = state.pages.size,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(step = MergePdfStep.ORDER, isLoading = false, error = "Merge failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun downloadMergedFile() {
+        val outputPath = _uiState.value.mergedOutputPath ?: return
+        viewModelScope.launch {
+            try {
+                val exported = pdfMergeManager.downloadMergedPdf(File(outputPath))
+                _uiState.update {
+                    it.copy(step = MergePdfStep.COMPLETE, exportedFile = exported)
+                }
+            } catch (e: Exception) {
+                _events.emit(MergePdfEvent.ShowError("Download failed"))
+            }
+        }
+    }
+
+    fun openFile() {
+        val exported = _uiState.value.exportedFile ?: return
+        viewModelScope.launch {
+            _events.emit(MergePdfEvent.OpenFile(exported.uri, "application/pdf"))
+        }
+    }
+
+    fun reset() {
+        _uiState.update { MergePdfUiState() }
+    }
+}
