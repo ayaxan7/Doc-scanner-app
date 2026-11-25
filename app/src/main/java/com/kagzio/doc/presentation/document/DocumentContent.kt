@@ -47,6 +47,8 @@ fun DocumentContent(
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     onCsvTextChanged: (String) -> Unit = {},
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    previewMode: Boolean = false,
+    onEnterEditMode: () -> Unit = {},
 ) {
     if (uiState.isAnalysing && !uiState.hasAnalysis) {
         AnalysingScreen()
@@ -76,6 +78,8 @@ fun DocumentContent(
                 onSave = onSave,
                 onDownload = onDownload,
                 isExporting = isExporting,
+                showEditIcon = previewMode,
+                onEditClick = onEnterEditMode,
             )
 
             when {
@@ -85,6 +89,7 @@ fun DocumentContent(
                     onDownload = onDownload,
                     onShare = onShare,
                     isExporting = isExporting,
+                    previewMode = previewMode,
                 )
 
                 uiState.isXlsx -> XlsxTabs(
@@ -93,6 +98,7 @@ fun DocumentContent(
                     onDownload = onDownload,
                     onShare = onShare,
                     isExporting = isExporting,
+                    previewMode = previewMode,
                 )
 
                 uiState.isAnalysing -> AnalysingBody()
@@ -124,6 +130,7 @@ fun DocumentContent(
                     onApplyFilter = onApplyFilter,
                     onApplyFilterToAllPages = onApplyFilterToAllPages,
                     onGetAppliedFilter = onGetAppliedFilter,
+                    previewMode = previewMode,
                 )
             }
         }

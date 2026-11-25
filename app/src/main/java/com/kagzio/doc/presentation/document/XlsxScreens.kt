@@ -49,19 +49,22 @@ fun XlsxTabs(
     onDownload: () -> Unit,
     onShare: () -> Unit,
     isExporting: Boolean,
+    previewMode: Boolean = false,
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by remember(previewMode) { mutableStateOf(if (previewMode) 1 else 0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(modifier = Modifier.height(12.dp))
-        SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it })
-        Spacer(modifier = Modifier.height(8.dp))
+        if (!previewMode) {
+            Spacer(modifier = Modifier.height(12.dp))
+            SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it })
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         Column(
             modifier = Modifier
                 .weight(1f),
         ) {
-            when (selectedTab) {
+            when (if (previewMode) 1 else selectedTab) {
                 0 -> XlsxEditPage(
                     uiState = uiState,
                     onCellChanged = onXlsxCellChanged,

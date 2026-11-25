@@ -104,10 +104,11 @@ fun ReviewPager(
     onApplyFilter: (Int, PageFilter, () -> Unit) -> Unit = { _, _, onDone -> onDone() },
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
+    previewMode: Boolean = false,
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by remember(previewMode) { mutableStateOf(if (previewMode) 1 else 0) }
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { totalPages })
     var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
@@ -290,24 +291,26 @@ fun ReviewPager(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            SegmentedTabs(
-                selectedIndex = selectedTab,
-                onSelect = {
-                    selectedTextSignId = null
-                    if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
-                        onTransformPage(currentPage, rotateAngle, rotateZoom) { }
-                        rotateAngle = 0f
-                        rotateZoom = 1f
-                    }
-                    if (isRotating) isRotating = false
-                    if (isFiltering) isFiltering = false
-                    selectedTab = it
-                },
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            if (!previewMode) {
+                Spacer(modifier = Modifier.height(12.dp))
+                SegmentedTabs(
+                    selectedIndex = selectedTab,
+                    onSelect = {
+                        selectedTextSignId = null
+                        if (isRotating && (rotateAngle != 0f || rotateZoom != 1f)) {
+                            onTransformPage(currentPage, rotateAngle, rotateZoom) { }
+                            rotateAngle = 0f
+                            rotateZoom = 1f
+                        }
+                        if (isRotating) isRotating = false
+                        if (isFiltering) isFiltering = false
+                        selectedTab = it
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-            when (selectedTab) {
+            when (if (previewMode) 1 else selectedTab) {
                 0 -> HorizontalPager(
                     state = pagerState,
                     modifier = Modifier

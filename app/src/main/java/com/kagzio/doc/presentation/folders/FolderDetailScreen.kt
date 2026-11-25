@@ -25,9 +25,10 @@ import com.kagzio.doc.presentation.theme.TextGray
 
 @Composable
 fun FolderDetailScreen(
-    selectedNavIndex: Int,
-    onNavItemSelected: (Int) -> Unit,
     onBack: () -> Unit,
+    selectedNavIndex: Int = 2,
+    onNavItemSelected: (Int) -> Unit = {},
+    onDocumentClick: (Long) -> Unit = {},
     folderDetailViewModel: FolderDetailViewModel = hiltViewModel(),
 ) {
     val uiState by folderDetailViewModel.uiState.collectAsStateWithLifecycle()
@@ -37,6 +38,7 @@ fun FolderDetailScreen(
         onBack = onBack,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
+        onDocumentClick = onDocumentClick,
     )
 }
 
@@ -44,8 +46,9 @@ fun FolderDetailScreen(
 fun FolderDetailContent(
     uiState: FolderDetailUiState,
     onBack: () -> Unit,
-    selectedNavIndex: Int,
-    onNavItemSelected: (Int) -> Unit,
+    selectedNavIndex: Int = 2,
+    onNavItemSelected: (Int) -> Unit = {},
+    onDocumentClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -56,13 +59,6 @@ fun FolderDetailContent(
                 subtitle = "${uiState.documents.size} " +
                     if (uiState.documents.size == 1) "document" else "documents",
                 onBack = onBack,
-            )
-        },
-        bottomBar = {
-            BottomNavigationBar(
-                selectedIndex = selectedNavIndex,
-                onItemSelected = onNavItemSelected,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
         },
         containerColor = Color.White,
@@ -104,7 +100,11 @@ fun FolderDetailContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(uiState.documents, key = { it.id }) { document ->
-                    DocumentCard(document = document)
+                    val docId = document.id.toLongOrNull() ?: 0L
+                    DocumentCard(
+                        document = document,
+                        onClick = { onDocumentClick(docId) },
+                    )
                 }
             }
         }

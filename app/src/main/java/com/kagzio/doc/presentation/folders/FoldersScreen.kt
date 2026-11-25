@@ -1,5 +1,12 @@
 package com.kagzio.doc.presentation.folders
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,12 +42,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.BottomNavigationBar
@@ -107,6 +117,16 @@ fun FoldersContent(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    var controlsVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(scrollState) {
+        snapshotFlow {
+            scrollState.value == 0
+        }.distinctUntilChanged().collect { isAtTop ->
+            controlsVisible = isAtTop
+        }
+    }
 
     val displayFolders = remember(uiState.folders, searchQuery) {
         val baseList = uiState.folders.map { folder ->
@@ -149,7 +169,7 @@ fun FoldersContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(scrollState),
             ) {
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -247,33 +267,49 @@ fun FoldersContent(
         }
 
         // ── Floating Action Buttons (Upload & Scan) ──────────────────
-        Column(
+        AnimatedVisibility(
+            visible = controlsVisible,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+            ) + fadeIn(),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it },
+            ) + fadeOut(),
         ) {
-            FloatingActionButtonItem(
-                iconRes = R.drawable.ic_upload,
-                onClick = onUpload,
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                FloatingActionButtonItem(
+                    iconRes = R.drawable.ic_upload,
+                    onClick = onUpload,
+                )
 
-            FloatingActionButtonItem(
-                iconRes = R.drawable.ic_scan,
-                onClick = onStartScan,
-            )
+                FloatingActionButtonItem(
+                    iconRes = R.drawable.ic_scan,
+                    onClick = onStartScan,
+                )
+            }
         }
 
         // ── Bottom Navigation Bar ────────────────────────────────────
-        BottomNavigationBar(
-            selectedIndex = selectedNavIndex,
-            onItemSelected = onNavItemSelected,
+        AnimatedVisibility(
+            visible = controlsVisible,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-        )
+                .padding(horizontal = 16.dp, vertical = 36.dp),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            BottomNavigationBar(
+                selectedIndex = selectedNavIndex,
+                onItemSelected = onNavItemSelected,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         // ── Create Folder Dialog ─────────────────────────────────────
         if (showCreateFolderDialog) {

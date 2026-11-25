@@ -133,4 +133,25 @@ class FolderDetailContentTest {
 
         composeRule.onNodeWithText("boom").assertIsDisplayed()
     }
+
+    @Test
+    fun clickingDocumentCardTriggersOnDocumentClick() {
+        var clickedDocId: Long? = null
+        composeRule.setContent {
+            ScanAppTheme {
+                FolderDetailContent(
+                    uiState = FolderDetailUiState(
+                        isLoading = false,
+                        title = "October 2026",
+                        documents = listOf(document),
+                    ),
+                    onBack = {},
+                    onDocumentClick = { clickedDocId = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("October Invoice").performClick()
+        assertEquals(1L, clickedDocId)
+    }
 }

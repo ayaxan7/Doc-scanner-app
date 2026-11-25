@@ -66,7 +66,7 @@ fun AppNavGraph(
         importViewModel.events.collect { event ->
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
-                    navController.navigate(Routes.Document(0L).path)
+                    navController.navigate(Routes.Document(0L, previewMode = false).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
                     snackbarHostState.showSnackbar(event.message)
@@ -82,6 +82,55 @@ fun AppNavGraph(
         val intent = externalIntent ?: return@LaunchedEffect
         importViewModel.onFilesPicked(intent)
         externalOpenIntentHolder.consume()
+    }
+
+    val scope = rememberCoroutineScope()
+
+    // Full system file picker (PDFs, office documents and images), multi-select allowed.
+    val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+        val data = result.data
+        val resultCode = result.resultCode
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            importViewModel.onFilesPicked(data)
+        } else if (resultCode == Activity.RESULT_CANCELED) {
+            // User dismissed the picker without choosing anything — silent.
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Could not open the selected file(s).")
+            }
+        }
+    }
+
+    // Storage permission → system dialog; on grant open the file picker,
+    // on denial show a snackbar at the bottom.
+    val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) {
+            filePickerLauncher.launch(buildImportFilePickerIntent())
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "Storage permission is required, please try again"
+                )
+            }
+        }
+    }
+
+    val onStartScan = { navController.navigate(Routes.ScanGraph.path) }
+    val onUpload = {
+        val readPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            permission.READ_MEDIA_IMAGES
+        } else {
+            permission.READ_EXTERNAL_STORAGE
+        }
+        if (ContextCompat.checkSelfPermission(
+                context,
+                readPermission,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            filePickerLauncher.launch(buildImportFilePickerIntent())
+        } else {
+            permissionLauncher.launch(readPermission)
+        }
     }
 
     val onNavItemSelected: (Int) -> Unit = { index ->
@@ -102,60 +151,13 @@ fun AppNavGraph(
         startDestination = Routes.Home.path,
     ) {
         composable(Routes.Home.path) {
-            val context = LocalContext.current
-            val scope = rememberCoroutineScope()
-
-            // Full system file picker (PDFs, office documents and images), multi-select allowed.
-            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
-                val data = result.data
-                val resultCode = result.resultCode
-                if (resultCode == Activity.RESULT_OK && data != null) {
-                    importViewModel.onFilesPicked(data)
-                } else if (resultCode == Activity.RESULT_CANCELED) {
-                    // User dismissed the picker without choosing anything — silent.
-                } else {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Could not open the selected file(s).")
-                    }
-                }
-            }
-
-            // Storage permission → system dialog; on grant open the file picker,
-            // on denial show a snackbar at the bottom.
-            val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
-                if (granted) {
-                    filePickerLauncher.launch(buildImportFilePickerIntent())
-                } else {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "Storage permission is required, please try again"
-                        )
-                    }
-                }
-            }
-
             HomeScreen(
-                onStartScan = { navController.navigate(Routes.ScanGraph.path) },
-                onUpload = {
-                    val readPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        permission.READ_MEDIA_IMAGES
-                    } else {
-                        permission.READ_EXTERNAL_STORAGE
-                    }
-                    if (ContextCompat.checkSelfPermission(
-                            context,
-                            readPermission,
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        filePickerLauncher.launch(buildImportFilePickerIntent())
-                    } else {
-                        permissionLauncher.launch(readPermission)
-                    }
-                },
+                onStartScan = onStartScan,
+                onUpload = onUpload,
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
-                    navController.navigate(Routes.Document(docId).path)
+                    navController.navigate(Routes.Document(docId, previewMode = true).path)
                 },
                 snackbarHostState = snackbarHostState,
             )
@@ -165,18 +167,15 @@ fun AppNavGraph(
             SearchScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
+                onStartScan = onStartScan,
+                onUpload = onUpload,
+                onDocumentClick = { docId ->
+                    navController.navigate(Routes.Document(docId, previewMode = true).path)
+                },
             )
         }
 
         composable(Routes.Folders.path) {
-            val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
-                val data = result.data
-                val resultCode = result.resultCode
-                if (resultCode == Activity.RESULT_OK && data != null) {
-                    importViewModel.onFilesPicked(data)
-                }
-            }
-
             FoldersScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
@@ -186,12 +185,8 @@ fun AppNavGraph(
                 onBack = {
                     navController.popBackStack(Routes.Home.path, inclusive = false)
                 },
-                onStartScan = {
-                    navController.navigate(Routes.ScanGraph.path)
-                },
-                onUpload = {
-                    filePickerLauncher.launch(buildImportFilePickerIntent())
-                },
+                onStartScan = onStartScan,
+                onUpload = onUpload,
             )
         }
 
@@ -205,6 +200,9 @@ fun AppNavGraph(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onBack = { navController.popBackStack() },
+                onDocumentClick = { docId ->
+                    navController.navigate(Routes.Document(docId, previewMode = true).path)
+                },
             )
         }
 
@@ -212,6 +210,8 @@ fun AppNavGraph(
             ProfileScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
+                onStartScan = onStartScan,
+                onUpload = onUpload,
             )
         }
 
@@ -222,9 +222,14 @@ fun AppNavGraph(
                     type = NavType.LongType
                     defaultValue = 0L
                 },
+                navArgument(ARG_PREVIEW_MODE) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
             ),
         ) { backStackEntry ->
             val docId = backStackEntry.arguments?.getLong(ARG_DOCUMENT_ID) ?: 0L
+            val previewMode = backStackEntry.arguments?.getBoolean(ARG_PREVIEW_MODE) ?: false
             DocumentScreen(
                 onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
                 onAddPage = {
@@ -234,6 +239,7 @@ fun AppNavGraph(
                 pendingScanPages = pendingScanPages,
                 onCsvTextChanged = documentViewModel::updateCsvText,
                 onXlsxCellChanged = documentViewModel::updateXlsxCell,
+                previewMode = previewMode,
             )
         }
 
@@ -313,13 +319,13 @@ private fun ScanEventEffects(
                     val id = event.existingDocumentId
                     if (id == null) {
                         // Fresh document: open the (unsaved) document screen with the cached pages.
-                        navController.navigate(Routes.Document(0L).path) {
+                        navController.navigate(Routes.Document(0L, previewMode = false).path) {
                             popUpTo(Routes.ScanGraph.path) { inclusive = true }
                         }
                     } else {
                         // Append to an existing document: pop the scan graph back to it so the
                         // document screen can apply the newly scanned pages.
-                        navController.popBackStack("document/$id", inclusive = false)
+                        navController.popBackStack(Routes.ScanGraph.path, inclusive = true)
                     }
                 }
 

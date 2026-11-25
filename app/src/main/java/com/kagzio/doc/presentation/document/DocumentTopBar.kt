@@ -27,11 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kagzio.doc.R
 import com.kagzio.doc.presentation.document.components.AnalysingScreen
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
@@ -43,6 +45,8 @@ fun DocumentTopBar(
     onSave: () -> Unit,
     onDownload: () -> Unit,
     isExporting: Boolean = false,
+    showEditIcon: Boolean = false,
+    onEditClick: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -75,6 +79,22 @@ fun DocumentTopBar(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
+        if (showEditIcon) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onEditClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit_doc),
+                    contentDescription = "Edit document",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
 //        TopBarAction(
 //            painter = painterResource(R.drawable.ic_save),
 //            contentDescription = "Save",

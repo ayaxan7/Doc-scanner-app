@@ -15,6 +15,7 @@ package com.kagzio.doc.presentation.navigation
 const val ARG_IMAGE_PATH = "imagePath"
 const val ARG_FOLDER_ID = "folderId"
 const val ARG_DOCUMENT_ID = "documentId"
+const val ARG_PREVIEW_MODE = "previewMode"
 
 sealed class Routes {
 
@@ -48,9 +49,9 @@ sealed class Routes {
         override val path = "folder/$folderId"
         override val template = "folder/{folderId}"
     }
-    data class Document(val documentId: Long) : Routes() {
-        override val path = "document/$documentId"
-        override val template = "document/{documentId}"
+    data class Document(val documentId: Long, val previewMode: Boolean = false) : Routes() {
+        override val path = "document/$documentId?previewMode=$previewMode"
+        override val template = "document/{documentId}?previewMode={previewMode}"
     }
 
     // ── Scan graph destinations ────────────────────────────────────
@@ -95,7 +96,10 @@ sealed class Routes {
                     if (p.startsWith("crop/")) Crop(p.removePrefix("crop/"))
                     else if (p.startsWith("folder/")) FolderDetail(p.removePrefix("folder/"))
                     else if (p.startsWith("document/")) {
-                        p.removePrefix("document/").toLongOrNull()?.let { Document(it) }
+                        val withoutPrefix = p.removePrefix("document/")
+                        val docIdStr = withoutPrefix.substringBefore("?")
+                        val preview = withoutPrefix.substringAfter("previewMode=", "").substringBefore("&").toBooleanStrictOrNull() ?: false
+                        docIdStr.toLongOrNull()?.let { Document(it, preview) }
                     } else null
                 } ?: null
             }

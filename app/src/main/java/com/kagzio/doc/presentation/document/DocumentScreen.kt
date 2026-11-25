@@ -9,6 +9,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,11 +30,13 @@ fun DocumentScreen(
     pendingScanPages: PendingScanPagesHolder,
     onCsvTextChanged: (String) -> Unit = { _ -> },
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    previewMode: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    var isPreviewMode by remember { mutableStateOf(previewMode) }
 
     // Apply pages appended from another scan session to this document.
     val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
@@ -118,6 +122,8 @@ fun DocumentScreen(
         onGetAppliedFilter = viewModel::getAppliedFilter,
         onCsvTextChanged = viewModel::updateCsvText,
         onXlsxCellChanged = viewModel::updateXlsxCell,
+        previewMode = isPreviewMode,
+        onEnterEditMode = { isPreviewMode = false },
     )
 }
 
@@ -145,6 +151,8 @@ fun DocumentScreen(
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     onCsvTextChanged: (String) -> Unit = {},
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
+    previewMode: Boolean = false,
+    onEnterEditMode: () -> Unit = {},
 ) {
     DocumentContent(
         uiState = uiState,
@@ -170,6 +178,8 @@ fun DocumentScreen(
         onGetAppliedFilter = onGetAppliedFilter,
         onCsvTextChanged = onCsvTextChanged,
         onXlsxCellChanged = onXlsxCellChanged,
+        previewMode = previewMode,
+        onEnterEditMode = onEnterEditMode,
     )
 }
 

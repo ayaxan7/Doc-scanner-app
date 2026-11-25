@@ -252,4 +252,36 @@ class DocumentContentTest {
 
         composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun previewModeHidesTabsAndShowsSummaryAndEditIcon() {
+        var editClicked = false
+        composeRule.setContent {
+            ScanAppTheme {
+                DocumentContent(
+                    uiState = analysedState(),
+                    onBack = {},
+                    onRetry = {},
+                    onToolClick = {},
+                    onDownload = {},
+                    onShare = {},
+                    previewMode = true,
+                    onEnterEditMode = { editClicked = true },
+                )
+            }
+        }
+
+        // Tabs are hidden
+        composeRule.onNodeWithText("Edit Doc").assertDoesNotExist()
+        composeRule.onNodeWithText("Summarise Doc").assertDoesNotExist()
+
+        // Summary content is visible
+        composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("An invoice from Acme for October.")
+            .performScrollTo().assertIsDisplayed()
+
+        // Edit icon is visible in top bar and clickable
+        composeRule.onNodeWithContentDescription("Edit document").performClick()
+        assertEquals(true, editClicked)
+    }
 }
