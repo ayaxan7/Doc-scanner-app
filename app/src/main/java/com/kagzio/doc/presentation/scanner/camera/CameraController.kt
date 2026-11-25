@@ -88,7 +88,10 @@ class CameraController(private val context: Context) {
             val preview = Preview.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
-                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        // 16:9 matches tall phone screens so the preview fills the display
+                        // without black bars. ImageCapture stays at 4:3 for maximum quality —
+                        // the two streams are independent in CameraX.
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                         .build()
                 )
                 .build().also {
