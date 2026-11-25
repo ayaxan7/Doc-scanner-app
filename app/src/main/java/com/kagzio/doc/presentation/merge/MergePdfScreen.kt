@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -95,8 +97,8 @@ import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
 import java.io.File
 import kotlin.math.roundToInt
+import androidx.core.net.toUri
 
-// ── Line-height helper: line height is ALWAYS equal to font size ─────
 private fun tightStyle(
     size: Int,
     weight: FontWeight = FontWeight.Normal,
@@ -109,10 +111,6 @@ private fun tightStyle(
     color = color,
     textAlign = textAlign,
 )
-
-// =====================================================================
-// Root screen
-// =====================================================================
 
 @Composable
 fun MergePdfScreen(
@@ -138,7 +136,7 @@ fun MergePdfScreen(
                 is MergePdfEvent.OpenFile -> {
                     try {
                         val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(Uri.parse(event.uri), event.mimeType)
+                            setDataAndType(event.uri.toUri(), event.mimeType)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(intent)
@@ -217,10 +215,6 @@ fun MergePdfScreen(
     }
 }
 
-// =====================================================================
-// Top Bar
-// =====================================================================
-
 @Composable
 private fun MergePdfTopBar(onBack: () -> Unit) {
     Box(
@@ -244,10 +238,6 @@ private fun MergePdfTopBar(onBack: () -> Unit) {
     }
 }
 
-// =====================================================================
-// Unified Grid (Upload Box + File Cards + Final Order Pages)
-// =====================================================================
-
 @Composable
 private fun MergeContentGrid(
     step: MergePdfStep,
@@ -262,12 +252,15 @@ private fun MergeContentGrid(
     val columns = 5
     val gridState = rememberLazyGridState()
 
-    // Tracking cell bounds for drag-to-swap
-    val pageBounds = remember { mutableStateMapOf<Int, Rect>() }
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var targetIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var currentTouchPos by remember { mutableStateOf(Offset.Zero) }
+
+    var cellWidthPx by remember { mutableStateOf(0f) }
+    var cellHeightPx by remember { mutableStateOf(0f) }
+    val density = LocalDensity.current
+    val spacingXPx = with(density) { 6.dp.toPx() }
+    val spacingYPx = with(density) { 8.dp.toPx() }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -354,20 +347,30 @@ private fun MergeContentGrid(
                     isTarget = isTarget,
                     dragOffset = if (isDragging) dragOffset else Offset.Zero,
                     onClick = { onPageTapped(page) },
-                    onPositioned = { rect -> pageBounds[index] = rect },
-                    onDragStart = { startOffset ->
-                        val rect = pageBounds[index]
-                        currentTouchPos = (rect?.topLeft ?: Offset.Zero) + startOffset
-                        draggingIndex = index
+                    onCellSizeMeasured = { w, h ->
+                        cellWidthPx = w
+                        cellHeightPx = h
+                    },
+                    onDragStart = { startIndex ->
+                        draggingIndex = startIndex
                         dragOffset = Offset.Zero
+                        targetIndex = null
                     },
                     onDrag = { dragAmount ->
                         dragOffset += dragAmount
-                        currentTouchPos += dragAmount
-                        val target = pageBounds.entries.firstOrNull { (idx, rect) ->
-                            idx != index && rect.contains(currentTouchPos)
-                        }?.key
-                        targetIndex = target
+                        val currentDragIdx = draggingIndex
+                        if (currentDragIdx != null && cellWidthPx > 0f && cellHeightPx > 0f) {
+                            val totalCellW = cellWidthPx + spacingXPx
+                            val totalCellH = cellHeightPx + spacingYPx
+                            val fromCol = currentDragIdx % columns
+                            val fromRow = currentDragIdx / columns
+                            val deltaCol = (dragOffset.x / totalCellW).roundToInt()
+                            val deltaRow = (dragOffset.y / totalCellH).roundToInt()
+                            val targetCol = (fromCol + deltaCol).coerceIn(0, columns - 1)
+                            val targetRow = (fromRow + deltaRow).coerceAtLeast(0)
+                            val calculatedTarget = (targetRow * columns + targetCol).coerceIn(0, pages.size - 1)
+                            targetIndex = if (calculatedTarget != currentDragIdx) calculatedTarget else null
+                        }
                     },
                     onDragEnd = {
                         val from = draggingIndex
@@ -389,10 +392,6 @@ private fun MergeContentGrid(
         }
     }
 }
-
-// =====================================================================
-// Drop Zone (completely clickable)
-// =====================================================================
 
 @Composable
 private fun DropZoneBox(onChooseFiles: () -> Unit) {
@@ -453,10 +452,6 @@ private fun DropZoneBox(onChooseFiles: () -> Unit) {
     }
 }
 
-// =====================================================================
-// File Card ("one page" for single-page files, "1 - N" otherwise)
-// =====================================================================
-
 @Composable
 private fun FileCard(file: MergePdfFile, onRemove: () -> Unit) {
     Card(
@@ -472,8 +467,8 @@ private fun FileCard(file: MergePdfFile, onRemove: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ic_drop_file),
-                contentDescription = null,
+                painter = painterResource(id = R.drawable.ic_merge_pdf_preview_icon),
+                contentDescription = "Merge PDF Preview Icon",
                 modifier = Modifier.size(36.dp),
                 tint = Color.Unspecified,
             )
@@ -533,12 +528,19 @@ private fun PageThumbnailCell(
     isTarget: Boolean,
     dragOffset: Offset,
     onClick: () -> Unit,
-    onPositioned: (Rect) -> Unit,
-    onDragStart: (Offset) -> Unit,
+    onCellSizeMeasured: (Float, Float) -> Unit,
+    onDragStart: (Int) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
 ) {
+    val currentIndex by rememberUpdatedState(index)
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
+
     val thumbBitmap = remember(page.thumbnailPath) {
         BitmapFactory.decodeFile(page.thumbnailPath)
     }
@@ -549,32 +551,37 @@ private fun PageThumbnailCell(
         else -> Color(0xFFE5E7EB)
     }
 
-    val elevation by animateDpAsState(if (isDragging) 10.dp else 0.dp, label = "elevation")
+    val elevation by animateDpAsState(if (isDragging) 12.dp else 0.dp, label = "elevation")
 
     Box(
         modifier = Modifier
             .aspectRatio(0.75f)
             .onGloballyPositioned { coordinates ->
-                onPositioned(coordinates.boundsInRoot())
+                val size = coordinates.size
+                if (size.width > 0 && size.height > 0) {
+                    onCellSizeMeasured(size.width.toFloat(), size.height.toFloat())
+                }
             }
-            .then(if (isDragging) Modifier.zIndex(20f) else Modifier)
+            .then(if (isDragging) Modifier.zIndex(30f) else Modifier)
             .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
             .shadow(elevation, RoundedCornerShape(6.dp))
             .clip(RoundedCornerShape(6.dp))
             .border(2.dp, borderColor, RoundedCornerShape(6.dp))
             .background(if (isTarget) Color(0xFFEEF2FF) else Color.White)
-            .pointerInput(page.id) {
-                detectTapGestures(onTap = { onClick() })
+            .pointerInput(page.id, index) {
+                detectTapGestures(onTap = { currentOnClick() })
             }
-            .pointerInput(page.id) {
+            .pointerInput(page.id, index) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { offset -> onDragStart(offset) },
+                    onDragStart = { _ ->
+                        currentOnDragStart(currentIndex)
+                    },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        onDrag(dragAmount)
+                        currentOnDrag(dragAmount)
                     },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragCancel,
+                    onDragEnd = { currentOnDragEnd() },
+                    onDragCancel = { currentOnDragCancel() },
                 )
             },
         contentAlignment = Alignment.Center,
