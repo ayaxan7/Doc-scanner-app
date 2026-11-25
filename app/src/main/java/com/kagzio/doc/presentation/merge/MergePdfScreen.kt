@@ -7,11 +7,13 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,10 +34,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,38 +54,65 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kagzio.doc.R
+import com.kagzio.doc.domain.model.MergePdfFile
+import com.kagzio.doc.domain.model.MergePdfPage
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
 import java.io.File
+import kotlin.math.roundToInt
+
+// ── Line-height helper: line height is ALWAYS equal to font size ─────
+private fun tightStyle(
+    size: Int,
+    weight: FontWeight = FontWeight.Normal,
+    color: Color = Color(0xFF1F2937),
+    textAlign: TextAlign = TextAlign.Unspecified,
+) = TextStyle(
+    fontSize = size.sp,
+    lineHeight = size.sp,
+    fontWeight = weight,
+    color = color,
+    textAlign = textAlign,
+)
+
+// =====================================================================
+// Root screen
+// =====================================================================
 
 @Composable
 fun MergePdfScreen(
@@ -99,6 +130,8 @@ fun MergePdfScreen(
         }
     }
 
+    val openPicker: () -> Unit = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -109,7 +142,7 @@ fun MergePdfScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(intent)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         Toast.makeText(context, "No app to open this file", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -132,18 +165,14 @@ fun MergePdfScreen(
         // ── Content ──
         Box(modifier = Modifier.weight(1f)) {
             when (uiState.step) {
-                MergePdfStep.UPLOAD -> {
-                    UploadSection(
+                MergePdfStep.UPLOAD, MergePdfStep.ORDER -> {
+                    MergeContentGrid(
+                        step = uiState.step,
                         files = uiState.files,
-                        isLoading = uiState.isLoading,
-                        onChooseFiles = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
-                        onRemoveFile = viewModel::removeFile,
-                    )
-                }
-                MergePdfStep.ORDER -> {
-                    OrderSection(
                         pages = uiState.pages,
                         isLoading = uiState.isLoading,
+                        onChooseFiles = openPicker,
+                        onRemoveFile = viewModel::removeFile,
                         onSwap = viewModel::swapPages,
                         onPageTapped = viewModel::onPageTapped,
                     )
@@ -151,14 +180,7 @@ fun MergePdfScreen(
                 MergePdfStep.MERGING -> {
                     MergingSection()
                 }
-                MergePdfStep.PREVIEW -> {
-                    PreviewSection(
-                        mergedPageCount = uiState.mergedPageCount,
-                        mergedFileSize = uiState.mergedFileSize,
-                        mergedOutputPath = uiState.mergedOutputPath,
-                    )
-                }
-                MergePdfStep.COMPLETE -> {
+                MergePdfStep.PREVIEW, MergePdfStep.COMPLETE -> {
                     PreviewSection(
                         mergedPageCount = uiState.mergedPageCount,
                         mergedFileSize = uiState.mergedFileSize,
@@ -195,9 +217,9 @@ fun MergePdfScreen(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Top Bar
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun MergePdfTopBar(onBack: () -> Unit) {
@@ -216,67 +238,161 @@ private fun MergePdfTopBar(onBack: () -> Unit) {
         }
         Text(
             text = "Merge PDF",
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Upload Section
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
+// Unified Grid (Upload Box + File Cards + Final Order Pages)
+// =====================================================================
 
 @Composable
-private fun UploadSection(
-    files: List<com.kagzio.doc.domain.model.MergePdfFile>,
+private fun MergeContentGrid(
+    step: MergePdfStep,
+    files: List<MergePdfFile>,
+    pages: List<MergePdfPage>,
     isLoading: Boolean,
     onChooseFiles: () -> Unit,
     onRemoveFile: (String) -> Unit,
+    onSwap: (Int, Int) -> Unit,
+    onPageTapped: (MergePdfPage) -> Unit,
 ) {
-    LazyColumn(
+    val columns = 5
+    val gridState = rememberLazyGridState()
+
+    // Tracking cell bounds for drag-to-swap
+    val pageBounds = remember { mutableStateMapOf<Int, Rect>() }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var targetIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var currentTouchPos by remember { mutableStateOf(Offset.Zero) }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Header
-        item {
-            Text(
-                text = "Combine Documents Into One",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1F2937),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Merge multiple PDF files into a single, organized document in just a few clicks.",
-                fontSize = 13.sp,
-                color = TextGray,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+        // ── 1. Header Text (Upload step only) ──
+        if (step == MergePdfStep.UPLOAD) {
+            item(span = { GridItemSpan(columns) }) {
+                Column {
+                    Text(
+                        text = "Combine Documents Into One",
+                        style = tightStyle(18, FontWeight.Bold),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Merge multiple PDF files into a single, organized document in just a few clicks.",
+                        style = tightStyle(13, color = TextGray),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
         }
 
-        // Drop zone
-        item {
+        // ── 2. Drop Zone Box (ALWAYS visible in both upload and final order stages) ──
+        item(span = { GridItemSpan(columns) }) {
             DropZoneBox(onChooseFiles = onChooseFiles)
         }
 
-        // Loading indicator
+        // ── 3. Loading Indicator ──
         if (isLoading) {
-            item {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            item(span = { GridItemSpan(columns) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     CircularProgressIndicator(color = PrimaryBlue, modifier = Modifier.size(32.dp))
                 }
             }
         }
 
-        // File cards
-        items(files, key = { it.id }) { file ->
+        // ── 4. Uploaded File Cards (ALWAYS visible in both upload and final order stages) ──
+        items(files, key = { "file_${it.id}" }, span = { GridItemSpan(columns) }) { file ->
             FileCard(file = file, onRemove = { onRemoveFile(file.id) })
+        }
+
+        // ── 5. Final Order Section (Visible in ORDER step) ──
+        if (step == MergePdfStep.ORDER) {
+            item(span = { GridItemSpan(columns) }) {
+                Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = "Final order", style = tightStyle(16, FontWeight.SemiBold))
+                        Text(
+                            text = "${pages.size} pages",
+                            style = tightStyle(13, FontWeight.Medium, PrimaryBlue),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Pages flow left to right. Hold and drag a page to swap its position.",
+                        style = tightStyle(12, color = TextGray),
+                    )
+                }
+            }
+
+            // ── 6. Page Thumbnails with drag-to-swap ──
+            itemsIndexed(pages, key = { _, page -> "page_${page.id}" }) { index, page ->
+                val isDragging = draggingIndex == index
+                val isTarget = targetIndex == index && draggingIndex != null && draggingIndex != index
+
+                PageThumbnailCell(
+                    page = page,
+                    index = index,
+                    isDragging = isDragging,
+                    isTarget = isTarget,
+                    dragOffset = if (isDragging) dragOffset else Offset.Zero,
+                    onClick = { onPageTapped(page) },
+                    onPositioned = { rect -> pageBounds[index] = rect },
+                    onDragStart = { startOffset ->
+                        val rect = pageBounds[index]
+                        currentTouchPos = (rect?.topLeft ?: Offset.Zero) + startOffset
+                        draggingIndex = index
+                        dragOffset = Offset.Zero
+                    },
+                    onDrag = { dragAmount ->
+                        dragOffset += dragAmount
+                        currentTouchPos += dragAmount
+                        val target = pageBounds.entries.firstOrNull { (idx, rect) ->
+                            idx != index && rect.contains(currentTouchPos)
+                        }?.key
+                        targetIndex = target
+                    },
+                    onDragEnd = {
+                        val from = draggingIndex
+                        val to = targetIndex
+                        if (from != null && to != null && from != to) {
+                            onSwap(from, to)
+                        }
+                        draggingIndex = null
+                        targetIndex = null
+                        dragOffset = Offset.Zero
+                    },
+                    onDragCancel = {
+                        draggingIndex = null
+                        targetIndex = null
+                        dragOffset = Offset.Zero
+                    },
+                )
+            }
         }
     }
 }
+
+// =====================================================================
+// Drop Zone (completely clickable)
+// =====================================================================
 
 @Composable
 private fun DropZoneBox(onChooseFiles: () -> Unit) {
@@ -284,16 +400,11 @@ private fun DropZoneBox(onChooseFiles: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 2.dp,
-                color = PrimaryBlue.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(16.dp),
-            )
             .clip(RoundedCornerShape(16.dp))
-            .padding(1.dp),
+            .clickable { onChooseFiles() }, // Entire box is clickable
         contentAlignment = Alignment.Center,
     ) {
-        // Dashed border via Canvas overlay
+        // Dashed border via Canvas
         androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
             val stroke = Stroke(
                 width = 2.dp.toPx(),
@@ -302,56 +413,52 @@ private fun DropZoneBox(onChooseFiles: () -> Unit) {
             drawRoundRect(
                 color = dashColor.copy(alpha = 0.5f),
                 style = stroke,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
+                cornerRadius = CornerRadius(16.dp.toPx()),
             )
         }
 
         Column(
-            modifier = Modifier.padding(vertical = 32.dp, horizontal = 24.dp),
+            modifier = Modifier.padding(vertical = 28.dp, horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_drop_file),
                 contentDescription = "Drop file",
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(60.dp),
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "Drop a file to get started",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF1F2937),
+                style = tightStyle(16, FontWeight.SemiBold),
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Upload your file and choose the format you want to convert it to.",
-                fontSize = 12.sp,
-                color = TextGray,
-                textAlign = TextAlign.Center,
+                style = tightStyle(12, color = TextGray, textAlign = TextAlign.Center),
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Button(
                 onClick = onChooseFiles,
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
             ) {
-                Text("Choose PDF files", color = Color.White, fontSize = 14.sp)
+                Text("Choose PDF files", style = tightStyle(14, FontWeight.Medium, Color.White))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Maximum file size: 50MB per file",
-                fontSize = 11.sp,
-                color = TextGray,
+                style = tightStyle(11, color = TextGray),
             )
         }
     }
 }
 
+// =====================================================================
+// File Card ("one page" for single-page files, "1 - N" otherwise)
+// =====================================================================
+
 @Composable
-private fun FileCard(
-    file: com.kagzio.doc.domain.model.MergePdfFile,
-    onRemove: () -> Unit,
-) {
+private fun FileCard(file: MergePdfFile, onRemove: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -364,7 +471,6 @@ private fun FileCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // PDF icon
             Icon(
                 painter = painterResource(id = R.drawable.ic_drop_file),
                 contentDescription = null,
@@ -373,41 +479,36 @@ private fun FileCard(
             )
             Spacer(modifier = Modifier.width(12.dp))
 
-            // File info
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = file.fileName,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF1F2937),
+                    style = tightStyle(14, FontWeight.Medium),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
+                val pageText = if (file.pageCount == 1) "1 page" else "${file.pageCount} pages"
                 Text(
-                    text = "${formatFileSize(file.fileSizeBytes)} · ${file.pageCount} pages",
-                    fontSize = 12.sp,
-                    color = TextGray,
+                    text = "${formatFileSize(file.fileSizeBytes)} · $pageText",
+                    style = tightStyle(12, color = TextGray),
                 )
             }
 
-            // Page range badge
+            // Page range badge: "one page" if 1 page, else "1 - N"
+            val badgeLabel = if (file.pageCount == 1) "one page" else "1 - ${file.pageCount}"
             Box(
                 modifier = Modifier
                     .border(1.dp, PrimaryBlue, RoundedCornerShape(16.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "1 - ${file.pageCount}",
-                    fontSize = 12.sp,
-                    color = PrimaryBlue,
-                    fontWeight = FontWeight.Medium,
+                    text = badgeLabel,
+                    style = tightStyle(12, FontWeight.Medium, PrimaryBlue),
                 )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Remove button
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Remove",
@@ -420,115 +521,62 @@ private fun FileCard(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Order Section (Final Order with page thumbnails grid)
-// ─────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun OrderSection(
-    pages: List<com.kagzio.doc.domain.model.MergePdfPage>,
-    isLoading: Boolean,
-    onSwap: (Int, Int) -> Unit,
-    onPageTapped: (com.kagzio.doc.domain.model.MergePdfPage) -> Unit,
-) {
-    var dragFromIndex by remember { mutableIntStateOf(-1) }
-    var dragOverIndex by remember { mutableIntStateOf(-1) }
-    val columns = 5
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Section header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Final order",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF1F2937),
-            )
-            Text(
-                text = "${pages.size} pages",
-                fontSize = 13.sp,
-                color = PrimaryBlue,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-
-        Text(
-            text = "Pages flow left to right. Hold and drag a page to swap its position.",
-            fontSize = 12.sp,
-            color = TextGray,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = PrimaryBlue)
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                contentPadding = PaddingValues(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
-                    PageThumbnailCell(
-                        page = page,
-                        index = index,
-                        isDragSource = dragFromIndex == index,
-                        isDragTarget = dragOverIndex == index,
-                        onClick = { onPageTapped(page) },
-                        onLongPressStart = { dragFromIndex = index },
-                        onDragEnd = { targetIdx ->
-                            if (dragFromIndex >= 0 && targetIdx >= 0 && dragFromIndex != targetIdx) {
-                                onSwap(dragFromIndex, targetIdx)
-                            }
-                            dragFromIndex = -1
-                            dragOverIndex = -1
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
+// =====================================================================
+// Page Thumbnail Cell (with long-press drag-to-swap and tap-to-preview)
+// =====================================================================
 
 @Composable
 private fun PageThumbnailCell(
-    page: com.kagzio.doc.domain.model.MergePdfPage,
+    page: MergePdfPage,
     index: Int,
-    isDragSource: Boolean,
-    isDragTarget: Boolean,
+    isDragging: Boolean,
+    isTarget: Boolean,
+    dragOffset: Offset,
     onClick: () -> Unit,
-    onLongPressStart: () -> Unit,
-    onDragEnd: (Int) -> Unit,
+    onPositioned: (Rect) -> Unit,
+    onDragStart: (Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     val thumbBitmap = remember(page.thumbnailPath) {
         BitmapFactory.decodeFile(page.thumbnailPath)
     }
 
     val borderColor = when {
-        isDragSource -> PrimaryBlue
-        isDragTarget -> Color(0xFF55EACE)
+        isDragging -> PrimaryBlue
+        isTarget -> Color(0xFF55EACE)
         else -> Color(0xFFE5E7EB)
     }
+
+    val elevation by animateDpAsState(if (isDragging) 10.dp else 0.dp, label = "elevation")
 
     Box(
         modifier = Modifier
             .aspectRatio(0.75f)
+            .onGloballyPositioned { coordinates ->
+                onPositioned(coordinates.boundsInRoot())
+            }
+            .then(if (isDragging) Modifier.zIndex(20f) else Modifier)
+            .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
+            .shadow(elevation, RoundedCornerShape(6.dp))
             .clip(RoundedCornerShape(6.dp))
             .border(2.dp, borderColor, RoundedCornerShape(6.dp))
-            .background(Color.White)
-            .clickable { onClick() },
+            .background(if (isTarget) Color(0xFFEEF2FF) else Color.White)
+            .pointerInput(page.id) {
+                detectTapGestures(onTap = { onClick() })
+            }
+            .pointerInput(page.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { offset -> onDragStart(offset) },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount)
+                    },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragCancel,
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (thumbBitmap != null) {
@@ -541,17 +589,15 @@ private fun PageThumbnailCell(
         } else {
             Text(
                 text = "${page.displayNumber}",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextGray,
+                style = tightStyle(14, FontWeight.Medium, TextGray),
             )
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Merging (progress) Section
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun MergingSection() {
@@ -562,14 +608,14 @@ private fun MergingSection() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = PrimaryBlue, modifier = Modifier.size(48.dp))
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Merging your PDFs…", fontSize = 16.sp, color = Color(0xFF1F2937))
+            Text("Merging your PDFs…", style = tightStyle(16))
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Preview Section (after merge, before download)
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun PreviewSection(
@@ -622,9 +668,7 @@ private fun PreviewSection(
                     ) {
                         Text(
                             text = "Output preview",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1F2937),
+                            style = tightStyle(15, FontWeight.SemiBold),
                         )
                         Box(
                             modifier = Modifier
@@ -633,15 +677,13 @@ private fun PreviewSection(
                         ) {
                             Text(
                                 text = "Page 1 of $mergedPageCount · merged",
-                                fontSize = 11.sp,
-                                color = PrimaryBlue,
+                                style = tightStyle(11, color = PrimaryBlue),
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Preview image
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -662,26 +704,17 @@ private fun PreviewSection(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Text(
-                        text = "KAGZIO merged.pdf",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF1F2937),
-                    )
-                    Text(
-                        text = formatFileSize(mergedFileSize),
-                        fontSize = 12.sp,
-                        color = TextGray,
-                    )
+                    Text(text = "KAGZIO merged.pdf", style = tightStyle(14, FontWeight.Medium))
+                    Text(text = formatFileSize(mergedFileSize), style = tightStyle(12, color = TextGray))
                 }
             }
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Bottom Action Button
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun BottomActionButton(
@@ -703,7 +736,7 @@ private fun BottomActionButton(
         )
         MergePdfStep.MERGING -> Triple("Merging…", false, {})
         MergePdfStep.PREVIEW -> Triple("Download", true, onDownload)
-        MergePdfStep.COMPLETE -> return // No button on complete
+        MergePdfStep.COMPLETE -> return
     }
 
     Button(
@@ -728,20 +761,22 @@ private fun BottomActionButton(
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, style = tightStyle(15, FontWeight.SemiBold, Color.White))
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Page Preview Dialog
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun PagePreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(onClick = onDismiss) { Text("Close") }
+            Button(onClick = onDismiss) {
+                Text("Close", style = tightStyle(14, FontWeight.Medium, Color.White))
+            }
         },
         text = {
             Image(
@@ -756,9 +791,9 @@ private fun PagePreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
     )
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Merge Complete Dialog
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 @Composable
 private fun MergeCompleteDialog(
@@ -780,18 +815,14 @@ private fun MergeCompleteDialog(
         title = {
             Text(
                 text = "Merge Complete!",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+                style = tightStyle(20, FontWeight.Bold, textAlign = TextAlign.Center),
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         text = {
             Text(
                 text = "Your $fileCount PDF files have been combined into one document.",
-                fontSize = 14.sp,
-                color = TextGray,
-                textAlign = TextAlign.Center,
+                style = tightStyle(14, color = TextGray, textAlign = TextAlign.Center),
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -801,7 +832,7 @@ private fun MergeCompleteDialog(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.height(44.dp),
             ) {
-                Text("Done", color = PrimaryBlue)
+                Text("Done", style = tightStyle(14, FontWeight.Medium, PrimaryBlue))
             }
         },
         confirmButton = {
@@ -811,15 +842,15 @@ private fun MergeCompleteDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                 modifier = Modifier.height(44.dp),
             ) {
-                Text("Open File", color = Color.White)
+                Text("Open File", style = tightStyle(14, FontWeight.Medium, Color.White))
             }
         },
     )
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 // Utils
-// ─────────────────────────────────────────────────────────────────────
+// =====================================================================
 
 private fun formatFileSize(bytes: Long): String {
     return when {

@@ -59,9 +59,15 @@ class MergePdfViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val newFiles = uris.map { uri -> pdfMergeManager.preparePdfFile(uri) }
+                val isOrderStep = _uiState.value.step == MergePdfStep.ORDER
+                val newPages = if (isOrderStep) {
+                    newFiles.flatMap { pdfMergeManager.renderPageThumbnails(it) }
+                } else emptyList()
+
                 _uiState.update { state ->
                     state.copy(
                         files = state.files + newFiles,
+                        pages = if (isOrderStep) state.pages + newPages else state.pages,
                         isLoading = false,
                     )
                 }
@@ -73,7 +79,18 @@ class MergePdfViewModel @Inject constructor(
 
     fun removeFile(fileId: String) {
         _uiState.update { state ->
-            state.copy(files = state.files.filter { it.id != fileId })
+            val remainingFiles = state.files.filter { it.id != fileId }
+            val remainingPages = state.pages.filter { it.fileId != fileId }
+            val nextStep = if (remainingFiles.size < 2 && state.step == MergePdfStep.ORDER) {
+                MergePdfStep.UPLOAD
+            } else {
+                state.step
+            }
+            state.copy(
+                files = remainingFiles,
+                pages = remainingPages,
+                step = nextStep,
+            )
         }
     }
 
