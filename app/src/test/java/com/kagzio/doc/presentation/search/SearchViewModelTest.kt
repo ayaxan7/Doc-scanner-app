@@ -29,6 +29,7 @@ class SearchViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeDocumentRepository()
+    private val recentSearchRepository = com.kagzio.doc.testing.FakeRecentSearchRepository()
 
     @Before
     fun setUp() {
@@ -42,6 +43,7 @@ class SearchViewModelTest {
 
     private fun createViewModel(): SearchViewModel = SearchViewModel(
         searchDocuments = SearchDocumentsUseCase(repository, TestDispatchers(dispatcher)),
+        recentSearchRepository = recentSearchRepository,
         uiMapper = HomeUiMapper(),
     )
 
@@ -146,5 +148,32 @@ class SearchViewModelTest {
 
         assertNull(repository.lastSearchQuery)
         assertFalse(viewModel.uiState.value.hasSearched)
+    }
+
+    @Test
+    fun `recent searches are loaded and can be cleared`() = runTest(dispatcher) {
+        recentSearchRepository.emitRecents(
+            listOf(com.kagzio.doc.domain.repository.RecentSearch(1L, "Electricity Bill", 1000L))
+        )
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.recentSearches.size)
+        assertEquals("Electricity Bill", viewModel.uiState.value.recentSearches.first().title)
+
+        viewModel.clearAllRecentSearches()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.recentSearches.isEmpty())
+    }
+
+    @Test
+    fun `recording a search open updates recent repository`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.recordSearchOpen(2L, "Id scan")
+        advanceUntilIdle()
+
+        assertEquals(1, recentSearchRepository.recorded.size)
+        assertEquals(2L to "Id scan", recentSearchRepository.recorded.first())
     }
 }

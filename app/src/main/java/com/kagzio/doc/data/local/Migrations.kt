@@ -50,3 +50,16 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE documents ADD COLUMN folder_id TEXT")
     }
 }
+
+/** Adds the recent_searches table to track documents opened via search. */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `recent_searches` (
+                `document_id` INTEGER NOT NULL PRIMARY KEY,
+                `title` TEXT NOT NULL,
+                `opened_at` INTEGER NOT NULL
+            )
+        """.trimIndent())
+    }
+}

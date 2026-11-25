@@ -8,6 +8,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,20 +18,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,8 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -52,9 +59,7 @@ import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.common.components.DocumentCard
-import com.kagzio.doc.presentation.common.components.SubScreenHeader
-import com.kagzio.doc.presentation.theme.CardBackgroundLight
-import com.kagzio.doc.presentation.theme.TextDark
+import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -62,6 +67,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun SearchScreen(
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
+    onBack: () -> Unit = {},
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
@@ -72,11 +78,17 @@ fun SearchScreen(
     SearchContent(
         uiState = uiState,
         onQueryChange = searchViewModel::onQueryChange,
+        onBack = onBack,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onStartScan = onStartScan,
         onUpload = onUpload,
-        onDocumentClick = onDocumentClick,
+        onDocumentClick = { docId, title ->
+            searchViewModel.recordSearchOpen(docId, title)
+            onDocumentClick(docId)
+        },
+        onRemoveRecentItem = searchViewModel::removeRecentSearch,
+        onClearAllRecent = searchViewModel::clearAllRecentSearches,
     )
 }
 
@@ -84,11 +96,14 @@ fun SearchScreen(
 fun SearchContent(
     uiState: SearchUiState,
     onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
-    onDocumentClick: (Long) -> Unit = {},
+    onDocumentClick: (Long, String) -> Unit = { _, _ -> },
+    onRemoveRecentItem: (Long) -> Unit = {},
+    onClearAllRecent: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -102,64 +117,140 @@ fun SearchContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = modifier,
-            topBar = { SubScreenHeader(title = "Search") },
-            containerColor = Color.White,
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                SearchField(
-                    query = uiState.query,
-                    onQueryChange = onQueryChange,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.White),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White),
+        ) {
+            // ── Top Bar ──────────────────────────────────────────────
+            SearchTopBar(
+                title = "Search",
+                onBack = onBack,
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // ── Search Field ─────────────────────────────────────────
+            SearchField(
+                query = uiState.query,
+                onQueryChange = onQueryChange,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            // ── Body Content ─────────────────────────────────────────
+            when {
+                uiState.error != null -> StatusMessage(
+                    text = uiState.error.literalOrNull().orEmpty(),
                 )
 
-                when {
-                    uiState.error != null -> StatusMessage(
-                        text = uiState.error.literalOrNull().orEmpty(),
-                    )
+                uiState.query.isEmpty() -> {
+                    if (uiState.recentSearches.isNotEmpty()) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+                        ) {
+                            item {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Recent",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E293B),
+                                    )
 
-                    uiState.isSearching -> StatusMessage(text = "Searching…")
+                                    Text(
+                                        text = "Clear all",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PrimaryBlue,
+                                        modifier = Modifier.clickable(onClick = onClearAllRecent),
+                                    )
+                                }
+                            }
 
-                    !uiState.hasSearched -> StatusMessage(
-                        text = "Search your documents by name",
-                    )
+                            items(uiState.recentSearches, key = { it.documentId }) { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onDocumentClick(item.documentId, item.title) }
+                                        .padding(vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color(0xFF1E293B),
+                                        modifier = Modifier.weight(1f),
+                                    )
 
-                    uiState.results.isEmpty() -> StatusMessage(
-                        text = "No documents match \"${uiState.query}\"",
-                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clickable { onRemoveRecentItem(item.documentId) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove",
+                                            tint = Color(0xFF64748B),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
 
-                    else -> LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(uiState.results, key = { it.id }) { document ->
-                            val docId = document.id.toLongOrNull() ?: 0L
-                            DocumentCard(
-                                document = document,
-                                onClick = { onDocumentClick(docId) },
-                            )
+                                HorizontalDivider(
+                                    color = Color(0xFFF1F5F9),
+                                    thickness = 1.dp,
+                                )
+                            }
                         }
+                    } else {
+                        StatusMessage(text = "Search your documents by name")
+                    }
+                }
+
+                uiState.isSearching -> StatusMessage(text = "Searching…")
+
+                uiState.results.isEmpty() -> StatusMessage(
+                    text = "No documents match \"${uiState.query}\"",
+                )
+
+                else -> LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(uiState.results, key = { it.id }) { document ->
+                        val docId = document.id.toLongOrNull() ?: 0L
+                        DocumentCard(
+                            document = document,
+                            onClick = { onDocumentClick(docId, document.title) },
+                        )
                     }
                 }
             }
         }
 
-        // Floating Action Buttons
+        // ── Floating Action Buttons (Upload & Scan) ──────────────────
         AnimatedVisibility(
             visible = controlsVisible,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(
-                    end = 16.dp,
-                    bottom = 100.dp,
-                ),
+                .padding(end = 16.dp, bottom = 100.dp),
             enter = slideInHorizontally(
                 initialOffsetX = { it },
             ) + fadeIn(),
@@ -183,7 +274,7 @@ fun SearchContent(
             }
         }
 
-        // Floating bottom navigation
+        // ── Floating Bottom Navigation ───────────────────────────────
         AnimatedVisibility(
             visible = controlsVisible,
             modifier = Modifier
@@ -202,6 +293,48 @@ fun SearchContent(
 }
 
 @Composable
+private fun SearchTopBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(PrimaryBlue)
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 36.dp),
+        )
+    }
+}
+
+@Composable
 private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -211,14 +344,15 @@ private fun SearchField(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50.dp))
-            .background(CardBackgroundLight)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(Color(0xFFF8FAFC))
+            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(50.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.Default.Search,
-            contentDescription = null,
-            tint = TextGray,
+            contentDescription = "Search",
+            tint = PrimaryBlue,
             modifier = Modifier.size(20.dp),
         )
 
@@ -227,31 +361,33 @@ private fun SearchField(
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search by name",
-                    color = TextGray,
+                    text = "Search For",
+                    color = Color(0xFF64748B),
                     fontSize = 15.sp,
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                textStyle = TextStyle(color = TextDark, fontSize = 15.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(
-                    com.kagzio.doc.presentation.theme.PrimaryBlue,
+                textStyle = TextStyle(
+                    color = Color(0xFF1E293B),
+                    fontSize = 15.sp,
                 ),
+                cursorBrush = SolidColor(PrimaryBlue),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChange("") }) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Clear search",
-                    tint = TextGray,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Clear search",
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable { onQueryChange("") },
+            )
         }
     }
 }

@@ -10,6 +10,7 @@ import com.kagzio.doc.data.image.AndroidPageImageProcessor
 import com.kagzio.doc.data.ocr.MlKitOcrEngine
 import com.kagzio.doc.data.repository.DocumentRepositoryImpl
 import com.kagzio.doc.data.repository.FolderRepositoryImpl
+import com.kagzio.doc.data.repository.RecentSearchRepositoryImpl
 import com.kagzio.doc.domain.repository.DocumentAnalyzer
 import com.kagzio.doc.domain.repository.DocumentExporter
 import com.kagzio.doc.domain.repository.DocumentRepository
@@ -19,6 +20,7 @@ import com.kagzio.doc.domain.repository.OcrEngine
 import com.kagzio.doc.domain.repository.PageSizeProvider
 import com.kagzio.doc.domain.repository.PageImageEncoder
 import com.kagzio.doc.domain.repository.PageImageProcessor
+import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.repository.ScanSessionRepository
 import dagger.Binds
 import dagger.Module
@@ -58,4 +60,7 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindFolderRepository(impl: FolderRepositoryImpl): FolderRepository
+
+    @Binds
+    abstract fun bindRecentSearchRepository(impl: RecentSearchRepositoryImpl): RecentSearchRepository
 }

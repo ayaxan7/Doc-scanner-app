@@ -410,3 +410,29 @@ class FakeFolderRepository : FolderRepository {
         }
     }
 }
+
+class FakeRecentSearchRepository : com.kagzio.doc.domain.repository.RecentSearchRepository {
+    private val recents = MutableStateFlow<List<com.kagzio.doc.domain.repository.RecentSearch>>(emptyList())
+    val recorded = mutableListOf<Pair<Long, String>>()
+
+    override fun observeRecentSearches(): Flow<List<com.kagzio.doc.domain.repository.RecentSearch>> = recents
+
+    fun emitRecents(list: List<com.kagzio.doc.domain.repository.RecentSearch>) {
+        recents.value = list
+    }
+
+    override suspend fun recordSearchOpen(documentId: Long, title: String) {
+        recorded.add(documentId to title)
+        val updated = listOf(com.kagzio.doc.domain.repository.RecentSearch(documentId, title, System.currentTimeMillis())) +
+            recents.value.filterNot { it.documentId == documentId }
+        recents.value = updated
+    }
+
+    override suspend fun removeRecentSearch(documentId: Long) {
+        recents.value = recents.value.filterNot { it.documentId == documentId }
+    }
+
+    override suspend fun clearAll() {
+        recents.value = emptyList()
+    }
+}

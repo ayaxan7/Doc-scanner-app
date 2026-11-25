@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.kagzio.doc.domain.repository.RecentSearch
 import com.kagzio.doc.presentation.home.model.DocumentUiModel
 import com.kagzio.doc.presentation.theme.ScanAppTheme
 import org.junit.Assert.assertEquals
@@ -36,22 +37,58 @@ class SearchContentTest {
                 SearchContent(
                     uiState = SearchUiState(),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("Search by name").assertIsDisplayed()
+        composeRule.onNodeWithText("Search For").assertIsDisplayed()
     }
 
     @Test
-    fun showsAHintBeforeTheFirstSearch() {
+    fun showsRecentSearchesWhenAvailable() {
+        var clickedDocId = 0L
+        var cleared = false
+        composeRule.setContent {
+            ScanAppTheme {
+                SearchContent(
+                    uiState = SearchUiState(
+                        recentSearches = listOf(
+                            RecentSearch(1L, "Electricity Bill", 1000L),
+                            RecentSearch(2L, "Id scan", 2000L),
+                        ),
+                    ),
+                    onQueryChange = {},
+                    onBack = {},
+                    selectedNavIndex = 1,
+                    onNavItemSelected = {},
+                    onDocumentClick = { id, _ -> clickedDocId = id },
+                    onClearAllRecent = { cleared = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Recent").assertIsDisplayed()
+        composeRule.onNodeWithText("Electricity Bill").assertIsDisplayed()
+        composeRule.onNodeWithText("Id scan").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Electricity Bill").performClick()
+        assertEquals(1L, clickedDocId)
+
+        composeRule.onNodeWithText("Clear all").performClick()
+        assertEquals(true, cleared)
+    }
+
+    @Test
+    fun showsAHintBeforeTheFirstSearchWhenNoRecentSearches() {
         composeRule.setContent {
             ScanAppTheme {
                 SearchContent(
                     uiState = SearchUiState(),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
@@ -72,6 +109,7 @@ class SearchContentTest {
                         hasSearched = true,
                     ),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
@@ -89,6 +127,7 @@ class SearchContentTest {
                 SearchContent(
                     uiState = SearchUiState(query = "passport", hasSearched = true),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
@@ -107,6 +146,7 @@ class SearchContentTest {
                 SearchContent(
                     uiState = SearchUiState(query = "in", isSearching = true),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
@@ -124,6 +164,7 @@ class SearchContentTest {
                 SearchContent(
                     uiState = SearchUiState(query = "invoice", hasSearched = true),
                     onQueryChange = { query = it },
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = {},
                 )
@@ -143,6 +184,7 @@ class SearchContentTest {
                 SearchContent(
                     uiState = SearchUiState(),
                     onQueryChange = {},
+                    onBack = {},
                     selectedNavIndex = 1,
                     onNavItemSelected = { selected = it },
                 )

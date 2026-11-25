@@ -29,6 +29,7 @@ class FolderDetailViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val documentRepository = FakeDocumentRepository()
     private val folderRepository = FakeFolderRepository()
+    private val recentSearchRepository = com.kagzio.doc.testing.FakeRecentSearchRepository()
 
     @Before
     fun setUp() {
@@ -51,6 +52,7 @@ class FolderDetailViewModelTest {
             ),
             folderRepository = folderRepository,
             documentRepository = documentRepository,
+            recentSearchRepository = recentSearchRepository,
             uiMapper = HomeUiMapper(),
         )
 
@@ -117,5 +119,37 @@ class FolderDetailViewModelTest {
         assertNotNull(state.error)
         assertEquals("A database error occurred", state.error?.literalOrNull())
         assertTrue(state.documents.isEmpty())
+    }
+
+    @Test
+    fun `sorting by alphabetical A-Z orders documents correctly`() = runTest(dispatcher) {
+        documentRepository.allDocuments = listOf(
+            Document(1, "Zebra doc", 1, 1, 10L, folderId = "bills"),
+            Document(2, "Alpha doc", 1, 1, 20L, folderId = "bills"),
+        )
+        val viewModel = createViewModel("bills")
+        advanceUntilIdle()
+
+        viewModel.onSortOptionSelected(FolderSortOption.ALPHABETICAL_ASC)
+        advanceUntilIdle()
+
+        val titles = viewModel.uiState.value.documents.map { it.title }
+        assertEquals(listOf("Alpha doc", "Zebra doc"), titles)
+    }
+
+    @Test
+    fun `sorting by alphabetical Z-A orders documents correctly`() = runTest(dispatcher) {
+        documentRepository.allDocuments = listOf(
+            Document(1, "Alpha doc", 1, 1, 10L, folderId = "bills"),
+            Document(2, "Zebra doc", 1, 1, 20L, folderId = "bills"),
+        )
+        val viewModel = createViewModel("bills")
+        advanceUntilIdle()
+
+        viewModel.onSortOptionSelected(FolderSortOption.ALPHABETICAL_DESC)
+        advanceUntilIdle()
+
+        val titles = viewModel.uiState.value.documents.map { it.title }
+        assertEquals(listOf("Zebra doc", "Alpha doc"), titles)
     }
 }

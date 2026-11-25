@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.core.result.fold
 import com.kagzio.doc.core.ui.UiText
+import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.usecase.SearchDocumentsUseCase
 import com.kagzio.doc.presentation.home.HomeUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchDocuments: SearchDocumentsUseCase,
+    private val recentSearchRepository: RecentSearchRepository,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -31,6 +33,13 @@ class SearchViewModel @Inject constructor(
     private val query = MutableStateFlow("")
 
     init {
+        viewModelScope.launch {
+            recentSearchRepository.observeRecentSearches()
+                .collect { recents ->
+                    _uiState.update { it.copy(recentSearches = recents) }
+                }
+        }
+
         viewModelScope.launch {
             query
                 .debounce(SEARCH_DEBOUNCE_MILLIS)
@@ -80,6 +89,24 @@ class SearchViewModel @Inject constructor(
     fun onQueryChange(value: String) {
         query.value = value
         _uiState.update { it.copy(query = value) }
+    }
+
+    fun recordSearchOpen(documentId: Long, title: String) {
+        viewModelScope.launch {
+            recentSearchRepository.recordSearchOpen(documentId, title)
+        }
+    }
+
+    fun removeRecentSearch(documentId: Long) {
+        viewModelScope.launch {
+            recentSearchRepository.removeRecentSearch(documentId)
+        }
+    }
+
+    fun clearAllRecentSearches() {
+        viewModelScope.launch {
+            recentSearchRepository.clearAll()
+        }
     }
 
     private companion object {

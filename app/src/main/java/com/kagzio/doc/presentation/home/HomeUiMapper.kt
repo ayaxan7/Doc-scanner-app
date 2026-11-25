@@ -31,6 +31,7 @@ class HomeUiMapper @Inject constructor() {
         tagBg = TagBlueBg,
         thumbnailPath = document.thumbnailPath,
         documentType = document.documentType,
+        createdAt = document.createdAt,
     )
 
     fun mapAll(documents: List<Document>): List<DocumentUiModel> = documents.map(::map)

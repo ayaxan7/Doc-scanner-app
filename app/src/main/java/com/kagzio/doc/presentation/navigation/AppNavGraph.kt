@@ -167,6 +167,9 @@ fun AppNavGraph(
             SearchScreen(
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
+                onBack = {
+                    navController.popBackStack(Routes.Home.path, inclusive = false)
+                },
                 onStartScan = onStartScan,
                 onUpload = onUpload,
                 onDocumentClick = { docId ->

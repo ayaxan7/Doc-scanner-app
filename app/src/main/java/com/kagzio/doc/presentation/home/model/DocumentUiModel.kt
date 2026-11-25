@@ -13,4 +13,5 @@ data class DocumentUiModel(
     val tagBg: Color,
     val thumbnailPath: String? = null,
     val documentType: DocumentType = DocumentType.SCANNED,
+    val createdAt: Long = 0L,
 )

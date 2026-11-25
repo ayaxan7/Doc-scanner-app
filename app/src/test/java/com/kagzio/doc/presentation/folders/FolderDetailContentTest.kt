@@ -27,6 +27,7 @@ class FolderDetailContentTest {
         tag = "2 pages",
         tagColor = androidx.compose.ui.graphics.Color.Blue,
         tagBg = androidx.compose.ui.graphics.Color.Cyan,
+        createdAt = 1000L,
     )
 
     @Test
@@ -47,6 +48,7 @@ class FolderDetailContentTest {
         composeRule.onNodeWithText("Bills").assertIsDisplayed()
         composeRule.onNodeWithText("Bills Folder").assertIsDisplayed()
         composeRule.onNodeWithText("1 File").assertIsDisplayed()
+        composeRule.onNodeWithText("Sort").assertIsDisplayed()
     }
 
     @Test
@@ -136,7 +138,7 @@ class FolderDetailContentTest {
                         documents = listOf(document),
                     ),
                     onBack = {},
-                    onDocumentClick = { clickedDocId = it },
+                    onDocumentClick = { docId, _, _ -> clickedDocId = docId },
                 )
             }
         }
@@ -162,5 +164,29 @@ class FolderDetailContentTest {
 
         composeRule.onNodeWithText("Legal Folder").assertIsDisplayed()
         composeRule.onNodeWithText("2 Files").assertIsDisplayed()
+    }
+
+    @Test
+    fun clickingSortButtonOpensSortDropdown() {
+        var selectedOption: FolderSortOption? = null
+        composeRule.setContent {
+            ScanAppTheme {
+                FolderDetailContent(
+                    uiState = FolderDetailUiState(
+                        isLoading = false,
+                        title = "Bills",
+                        documents = listOf(document),
+                    ),
+                    onBack = {},
+                    onSortSelected = { selectedOption = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Sort").performClick()
+        composeRule.onNodeWithText("Alphabetical (A to Z)").assertIsDisplayed()
+        composeRule.onNodeWithText("Alphabetical (A to Z)").performClick()
+
+        assertEquals(FolderSortOption.ALPHABETICAL_ASC, selectedOption)
     }
 }

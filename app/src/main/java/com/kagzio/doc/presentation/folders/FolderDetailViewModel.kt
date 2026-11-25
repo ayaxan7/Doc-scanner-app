@@ -7,8 +7,10 @@ import com.kagzio.doc.core.result.fold
 import com.kagzio.doc.core.ui.UiText
 import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.FolderRepository
+import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.usecase.GetFolderDocumentsUseCase
 import com.kagzio.doc.presentation.home.HomeUiMapper
+import com.kagzio.doc.presentation.home.model.DocumentUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ class FolderDetailViewModel @Inject constructor(
     private val getFolderDocuments: GetFolderDocumentsUseCase,
     private val folderRepository: FolderRepository,
     private val documentRepository: DocumentRepository,
+    private val recentSearchRepository: RecentSearchRepository,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -42,47 +45,65 @@ class FolderDetailViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            getFolderDocuments(folderId).fold(
-                onSuccess = { documents ->
-                    val lastDoc = documents.maxOfOrNull { it.createdAt } ?: 0L
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            documents = uiMapper.mapAll(documents),
-                            error = null,
-                            lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = UiText.Literal(
-                                error.message ?: "Could not open this folder",
-                            ),
-                        )
-                    }
-                },
+            loadDocuments()
+        }
+    }
+
+    private suspend fun loadDocuments() {
+        getFolderDocuments(folderId).fold(
+            onSuccess = { documents ->
+                val lastDoc = documents.maxOfOrNull { it.createdAt } ?: 0L
+                val mapped = uiMapper.mapAll(documents)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        documents = sortDocuments(mapped, it.sortOption),
+                        error = null,
+                        lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
+                    )
+                }
+            },
+            onFailure = { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = UiText.Literal(
+                            error.message ?: "Could not open this folder",
+                        ),
+                    )
+                }
+            },
+        )
+    }
+
+    fun onSortOptionSelected(option: FolderSortOption) {
+        _uiState.update {
+            it.copy(
+                sortOption = option,
+                documents = sortDocuments(it.documents, option),
             )
+        }
+    }
+
+    private fun sortDocuments(
+        docs: List<DocumentUiModel>,
+        option: FolderSortOption,
+    ): List<DocumentUiModel> = when (option) {
+        FolderSortOption.ALPHABETICAL_ASC -> docs.sortedBy { it.title.lowercase() }
+        FolderSortOption.ALPHABETICAL_DESC -> docs.sortedByDescending { it.title.lowercase() }
+        FolderSortOption.NEWEST_FIRST -> docs.sortedByDescending { it.createdAt }
+        FolderSortOption.OLDEST_FIRST -> docs.sortedBy { it.createdAt }
+    }
+
+    fun recordSearchOpen(documentId: Long, title: String) {
+        viewModelScope.launch {
+            recentSearchRepository.recordSearchOpen(documentId, title)
         }
     }
 
     fun deleteDocument(documentId: Long) = viewModelScope.launch {
         documentRepository.deleteDocument(documentId)
-        // Reload
-        getFolderDocuments(folderId).fold(
-            onSuccess = { documents ->
-                val lastDoc = documents.maxOfOrNull { it.createdAt } ?: 0L
-                _uiState.update {
-                    it.copy(
-                        documents = uiMapper.mapAll(documents),
-                        lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
-                    )
-                }
-            },
-            onFailure = {},
-        )
+        loadDocuments()
     }
 
     companion object {
