@@ -1,6 +1,7 @@
 package com.kagzio.doc.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,7 +77,21 @@ class DocumentAnalysisTest {
         val analysis = DocumentAnalysis.create("", "", emptyList(), emptyList())
 
         assertEquals("", analysis.title)
+        assertEquals("", analysis.summary)
         assertTrue(analysis.keyPoints.isEmpty())
         assertTrue(analysis.hashtags.isEmpty())
+    }
+
+    @Test
+    fun `isGenericTitle detects generic placeholder names`() {
+        assertTrue(DocumentAnalysis.isGenericTitle("Scanned document"))
+        assertTrue(DocumentAnalysis.isGenericTitle("  scanned documents  "))
+        assertTrue(DocumentAnalysis.isGenericTitle("XLSX document"))
+        assertTrue(DocumentAnalysis.isGenericTitle("csv document"))
+        assertTrue(DocumentAnalysis.isGenericTitle("Untitled"))
+        assertTrue(DocumentAnalysis.isGenericTitle(""))
+        assertTrue(DocumentAnalysis.isGenericTitle("   "))
+        assertFalse(DocumentAnalysis.isGenericTitle("Starbucks Seattle"))
+        assertFalse(DocumentAnalysis.isGenericTitle("Electricity Bill"))
     }
 }

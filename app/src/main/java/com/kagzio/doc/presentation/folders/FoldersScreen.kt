@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
+import com.kagzio.doc.core.util.formatRelativeTime
 import com.kagzio.doc.presentation.folders.components.CreateFolderButton
 import com.kagzio.doc.presentation.folders.components.FolderGridCard
 import com.kagzio.doc.presentation.folders.model.FolderItemUiModel
@@ -135,7 +136,7 @@ fun FoldersContent(
                 title = folder.label,
                 description = folder.description,
                 fileCountText = "${folder.documentCount} Files",
-                updatedText = "",
+                updatedText = formatRelativeTime(folder.lastUpdatedAt),
                 accentColor = Color(folder.color),
                 iconRes = R.drawable.ic_notes_folder,
             )

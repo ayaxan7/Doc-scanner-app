@@ -50,6 +50,7 @@ class FolderDetailViewModelTest {
                 TestDispatchers(dispatcher),
             ),
             folderRepository = folderRepository,
+            documentRepository = documentRepository,
             uiMapper = HomeUiMapper(),
         )
 

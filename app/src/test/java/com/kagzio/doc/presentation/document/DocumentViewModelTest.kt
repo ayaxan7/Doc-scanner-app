@@ -409,4 +409,23 @@ class DocumentViewModelTest {
         assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(0))
         assertEquals(PageFilter.ORIGINAL, viewModel.getAppliedFilter(1))
     }
+
+    @Test
+    fun `applying filter does not revert analysis title to generic title`() = runTest(dispatcher) {
+        val viewModel = createViewModel(
+            stored = DocumentDetail(
+                id = 1L,
+                title = "Starbucks Receipt",
+                createdAt = 1000L,
+                pagePaths = listOf("/tmp/p1.jpg"),
+                analysis = DocumentAnalysis("Starbucks Receipt", "Coffee receipt", emptyList(), emptyList()),
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.applyFilter(0, PageFilter.VIBRANT) { }
+        advanceUntilIdle()
+
+        assertEquals("Starbucks Receipt", repository.updatedTitle)
+    }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,47 +36,63 @@ import com.kagzio.doc.presentation.folders.model.FolderItemUiModel
 
 /**
  * Draws a colored stroke along the top-left curve, left edge, and bottom-left curve.
+ * The stroke is inset by half its width so the OUTER edge perfectly aligns with the card's border.
  */
 fun Modifier.drawLeftAccent(
     color: Color,
     cornerRadius: Dp = 16.dp,
     strokeWidth: Dp = 3.5.dp,
-    extension: Dp = 8.dp,
-): Modifier = this.drawWithContent {
+): Modifier = drawWithContent {
     drawContent()
-    val r = cornerRadius.toPx()
+
+    val cardR = cornerRadius.toPx()
     val stroke = strokeWidth.toPx()
-    val halfStroke = stroke / 2f
-    val ext = extension.toPx()
+    val half = stroke / 2f
+    val pathR = (cardR - half).coerceAtLeast(0f)
 
     val path = Path().apply {
-        // Start on top edge past the top-left corner
-        moveTo(r + ext, halfStroke)
-        lineTo(r, halfStroke)
-        // Top-left arc
+        // Start exactly at the top edge where the curve meets the straight line.
+        moveTo(half + pathR, half)
+
+        // Top-left arc: sweep from top edge (270°) around to the left edge (180°).
         arcTo(
-            rect = Rect(halfStroke, halfStroke, halfStroke + r * 2, halfStroke + r * 2),
+            rect = Rect(
+                left = half,
+                top = half,
+                right = half + pathR * 2f,
+                bottom = half + pathR * 2f,
+            ),
             startAngleDegrees = 270f,
             sweepAngleDegrees = -90f,
             forceMoveTo = false,
         )
-        // Left straight edge
-        lineTo(halfStroke, size.height - halfStroke - r)
-        // Bottom-left arc
+
+        // Straight left edge.
+        lineTo(half, size.height - half - pathR)
+
+        // Bottom-left arc: sweep from left edge (180°) around to bottom edge (90°).
         arcTo(
-            rect = Rect(halfStroke, size.height - halfStroke - r * 2, halfStroke + r * 2, size.height - halfStroke),
+            rect = Rect(
+                left = half,
+                top = size.height - half - pathR * 2f,
+                right = half + pathR * 2f,
+                bottom = size.height - half,
+            ),
             startAngleDegrees = 180f,
             sweepAngleDegrees = -90f,
             forceMoveTo = false,
         )
-        // Bottom edge past the bottom-left corner
-        lineTo(r + ext, size.height - halfStroke)
+        // Path ends exactly where the bottom-left arc meets the bottom edge.
     }
 
     drawPath(
         path = path,
         color = color,
-        style = Stroke(width = stroke, cap = StrokeCap.Round),
+        style = Stroke(
+            width = stroke,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
     )
 }
 
@@ -96,7 +113,6 @@ fun FolderGridCard(
                 color = item.accentColor,
                 cornerRadius = 16.dp,
                 strokeWidth = 3.5.dp,
-                extension = 8.dp,
             )
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -170,4 +186,3 @@ fun FolderGridCard(
         }
     }
 }
-

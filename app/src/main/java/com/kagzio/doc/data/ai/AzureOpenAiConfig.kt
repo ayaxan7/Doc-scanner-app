@@ -97,8 +97,9 @@ data class AzureOpenAiConfig(
 
                 Instructions:
                 - If the document fits one of the existing folders, return that folder's label.
-                - If it doesn't fit any existing folder, suggest a new folder with a short, descriptive name (1-3 words).
-                - Keep folder names specific and recognizable (for example "Tax Documents", "Medical Records", "Lease Agreement").
+                - If it doesn't fit any existing folder, suggest a new folder with a short, descriptive name (preferably 1 word, max 2 words).
+                - Prefer single-word names (for example "Taxes", "Medical", "Bills", "Contracts", "Notes", "IDs").
+                - Keep folder names specific and recognizable.
                 - Never return a generic name such as "Documents", "Scanned Document", "Untitled", or "Miscellaneous".
                 - Reply with JSON only, matching this schema exactly:
                   {"folderLabel": string, "reason": string}

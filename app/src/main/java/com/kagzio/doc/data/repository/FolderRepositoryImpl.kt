@@ -27,10 +27,15 @@ class FolderRepositoryImpl @Inject constructor(
 
     override fun observeFolders(): Flow<List<Folder>> =
         combine(folderDao.observeFolders(), documentDao.observeDocuments()) { folderEntities, docs ->
-            val counts = docs.groupBy { it.folderId }
+            val grouped = docs.groupBy { it.folderId }
             folderEntities.map { entity ->
                 val folder = entity.toDomain()
-                folder.copy(documentCount = counts[folder.id]?.size ?: 0)
+                val docsInFolder = grouped[folder.id].orEmpty()
+                val lastUpdated = docsInFolder.maxOfOrNull { it.createdAt } ?: entity.createdAt
+                folder.copy(
+                    documentCount = docsInFolder.size,
+                    lastUpdatedAt = lastUpdated,
+                )
             }
         }.flowOn(dispatchers.io)
 

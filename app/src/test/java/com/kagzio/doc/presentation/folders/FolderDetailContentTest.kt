@@ -36,18 +36,17 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                         documents = listOf(document),
                     ),
                     onBack = {},
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("October 2026").assertIsDisplayed()
-        composeRule.onNodeWithText("1 document").assertIsDisplayed()
+        composeRule.onNodeWithText("Bills").assertIsDisplayed()
+        composeRule.onNodeWithText("Bills Folder").assertIsDisplayed()
+        composeRule.onNodeWithText("1 File").assertIsDisplayed()
     }
 
     @Test
@@ -57,12 +56,10 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                         documents = listOf(document),
                     ),
                     onBack = {},
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
                 )
             }
         }
@@ -78,17 +75,14 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                     ),
                     onBack = {},
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("This folder is empty").assertIsDisplayed()
-        composeRule.onNodeWithText("0 documents").assertIsDisplayed()
     }
 
     @Test
@@ -99,12 +93,10 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                         documents = listOf(document),
                     ),
                     onBack = { popped++ },
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
                 )
             }
         }
@@ -121,12 +113,10 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                         error = com.kagzio.doc.core.ui.UiText.Literal("boom"),
                     ),
                     onBack = {},
-                    selectedNavIndex = 2,
-                    onNavItemSelected = {},
                 )
             }
         }
@@ -142,7 +132,7 @@ class FolderDetailContentTest {
                 FolderDetailContent(
                     uiState = FolderDetailUiState(
                         isLoading = false,
-                        title = "October 2026",
+                        title = "Bills",
                         documents = listOf(document),
                     ),
                     onBack = {},
@@ -153,5 +143,24 @@ class FolderDetailContentTest {
 
         composeRule.onNodeWithText("October Invoice").performClick()
         assertEquals(1L, clickedDocId)
+    }
+
+    @Test
+    fun showsFolderLabelWithFileCount() {
+        composeRule.setContent {
+            ScanAppTheme {
+                FolderDetailContent(
+                    uiState = FolderDetailUiState(
+                        isLoading = false,
+                        title = "Legal",
+                        documents = listOf(document, document.copy(id = "2", title = "Contract")),
+                    ),
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Legal Folder").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Files").assertIsDisplayed()
     }
 }

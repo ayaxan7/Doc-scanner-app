@@ -19,7 +19,7 @@ data class DocumentAnalysis(
          * carry no information, so they are treated as blank and the caller can
          * fall back to a date-based name.
          */
-        private val GENERIC_TITLES = setOf(
+        val GENERIC_TITLES = setOf(
             "scanned document",
             "scanned documents",
             "scanned document analysis",
@@ -30,7 +30,20 @@ data class DocumentAnalysis(
             "untitled",
             "untitled document",
             "scanned page",
+            "xlsx document",
+            "csv document",
+            "docx document",
+            "doc document",
+            "xls document",
         )
+
+        /** Returns true if [title] is blank or matches a known generic placeholder name. */
+        fun isGenericTitle(title: String): Boolean {
+            val normalized = title.lowercase()
+                .replace(Regex("[^a-z0-9]+"), " ")
+                .trim()
+            return normalized.isBlank() || normalized in GENERIC_TITLES
+        }
 
         /**
          * Builds an analysis from raw model output, dropping blanks and enforcing
@@ -42,7 +55,7 @@ data class DocumentAnalysis(
             keyPoints: List<String>,
             hashtags: List<String>,
         ): DocumentAnalysis = DocumentAnalysis(
-            title = title.trim().takeUnless { it.isGenericTitle() }.orEmpty(),
+            title = title.trim().takeUnless { isGenericTitle(it) }.orEmpty(),
             summary = summary.trim(),
             keyPoints = keyPoints.map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_KEY_POINTS),
             hashtags = hashtags.map { it.trim().removePrefix("#").removePrefix("@") }
@@ -51,12 +64,5 @@ data class DocumentAnalysis(
                 .distinct()
                 .take(MAX_HASHTAGS),
         )
-
-        private fun String.isGenericTitle(): Boolean {
-            val normalized = lowercase()
-                .replace(Regex("[^a-z0-9]+"), " ")
-                .trim()
-            return normalized in GENERIC_TITLES
-        }
     }
 }

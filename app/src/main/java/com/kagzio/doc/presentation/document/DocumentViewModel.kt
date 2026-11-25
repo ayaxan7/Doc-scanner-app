@@ -21,6 +21,7 @@ import com.kagzio.doc.core.xlsx.XlsxSerializer
 import com.kagzio.doc.data.file.DocumentCsvExporter
 import com.kagzio.doc.data.file.DocumentDocxExporter
 import com.kagzio.doc.data.file.DocumentXlsxExporter
+import com.kagzio.doc.domain.model.DocumentAnalysis
 import com.kagzio.doc.domain.model.DocumentDetail
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportTarget
@@ -409,6 +410,19 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
+    /** Returns the most up-to-date document title, preferring the UI state and non-generic values. */
+    private fun currentTitle(fallback: String = "Scanned document"): String {
+        val uiTitle = _uiState.value.title
+        val docTitle = document?.title
+        return when {
+            uiTitle.isNotBlank() && !DocumentAnalysis.isGenericTitle(uiTitle) -> uiTitle
+            docTitle != null && docTitle.isNotBlank() && !DocumentAnalysis.isGenericTitle(docTitle) -> docTitle
+            uiTitle.isNotBlank() -> uiTitle
+            docTitle != null && docTitle.isNotBlank() -> docTitle
+            else -> fallback
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         // Always clear the pending scan pages holder so stale state (empty paths, SCANNED type)
@@ -419,8 +433,10 @@ class DocumentViewModel @Inject constructor(
         // Persist the latest state when the user leaves the page
         val loaded = document ?: return
         viewModelScope.launch {
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, loaded.pagePaths.size, loaded.pagePaths)
-            loaded.analysis?.let { analysis ->
+            val titleToSave = currentTitle(loaded.title)
+            documentRepository?.updateDocument(currentDocumentId, titleToSave, loaded.pagePaths.size, loaded.pagePaths)
+            val analysisToSave = document?.analysis ?: loaded.analysis
+            analysisToSave?.let { analysis ->
                 documentRepository?.updateAnalysis(currentDocumentId, analysis)
             }
         }
@@ -493,9 +509,9 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> {}
@@ -563,9 +579,9 @@ class DocumentViewModel @Inject constructor(
                 }
                 currentPaths[pageIndex] = currentPath
             }
-            document = loaded.copy(pagePaths = currentPaths)
+            document = (document ?: loaded).copy(pagePaths = currentPaths)
             _uiState.update { it.copy(pagePaths = currentPaths) }
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, currentPaths.size, currentPaths)
+            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), currentPaths.size, currentPaths)
             onDone()
         }
     }
@@ -861,8 +877,9 @@ class DocumentViewModel @Inject constructor(
             try {
                 val analysis = analyzer.analyse(AnalysisInput.Text(rows))
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -873,7 +890,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -904,8 +921,9 @@ class DocumentViewModel @Inject constructor(
             try {
                 val analysis = analyzer.analyse(AnalysisInput.Text(rows))
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -916,7 +934,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -941,8 +959,9 @@ class DocumentViewModel @Inject constructor(
             try {
                 val analysis = analyzer.analyse(AnalysisInput.Text(rows))
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -953,7 +972,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -978,8 +997,9 @@ class DocumentViewModel @Inject constructor(
             try {
                 val analysis = analyzer.analyse(AnalysisInput.Text(rows))
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -990,7 +1010,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -1021,8 +1041,9 @@ class DocumentViewModel @Inject constructor(
             try {
                 val analysis = analyzer.analyse(AnalysisInput.Text(rows))
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -1033,7 +1054,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -1124,9 +1145,10 @@ class DocumentViewModel @Inject constructor(
 
             is AppResult.Success -> {
                 val analysis = result.value
+                val title = analysis.title.ifBlank { currentTitle(loaded.title) }
+                val updatedDoc = (document ?: loaded).copy(title = title, analysis = analysis)
+                document = updatedDoc
                 saveDocumentAnalysis(currentDocumentId, analysis)
-                val title = analysis.title.ifBlank { loaded.title }
-                document = loaded.copy(title = title, analysis = analysis)
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
@@ -1137,7 +1159,7 @@ class DocumentViewModel @Inject constructor(
                         analysisError = null,
                     )
                 }
-                categorizeIfNeeded(loaded)
+                categorizeIfNeeded(updatedDoc)
             }
         }
     }
@@ -1189,8 +1211,8 @@ class DocumentViewModel @Inject constructor(
             when (val result = categorizeUseCase(text, imagePaths)) {
                 is AppResult.Success -> {
                     assignUseCase(currentDocumentId, result.value.id)
-                    // Update the in-memory document with the folder id
-                    document = loaded.copy(folderId = result.value.id)
+                    // Update the in-memory document with the folder id while preserving the latest title and analysis
+                    document = (document ?: loaded).copy(folderId = result.value.id)
                     _uiState.update { it.copy(folderId = result.value.id) }
                 }
                 is AppResult.Failure -> {
@@ -1219,14 +1241,14 @@ class DocumentViewModel @Inject constructor(
                     aspectRatioName?.let { lastCropAspectRatios[pageIndex] = it }
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update {
                         it.copy(
                             pagePaths = updated,
                             originalPagePaths = originalPagePaths.toMap(),
                         )
                     }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> {}
@@ -1262,14 +1284,14 @@ class DocumentViewModel @Inject constructor(
                                 lastCropQuads[pageIndex] = rotatedQuad
                                 preFilterPagePaths.remove(pageIndex)
                                 appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                                document = loaded.copy(pagePaths = updatedPaths)
+                                document = (document ?: loaded).copy(pagePaths = updatedPaths)
                                 _uiState.update {
                                     it.copy(
                                         pagePaths = updatedPaths,
                                         originalPagePaths = originalPagePaths.toMap(),
                                     )
                                 }
-                                documentRepository?.updateDocument(currentDocumentId, loaded.title, updatedPaths.size, updatedPaths)
+                                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updatedPaths.size, updatedPaths)
                                 onDone()
                             }
                             else -> {}
@@ -1290,9 +1312,9 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> {}
@@ -1316,9 +1338,9 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> {}
@@ -1343,9 +1365,9 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> {}
@@ -1380,11 +1402,11 @@ class DocumentViewModel @Inject constructor(
             // Revert to the original.
             val updated = paths.toMutableList()
             updated[pageIndex] = sourcePath
-            document = loaded.copy(pagePaths = updated)
+            document = (document ?: loaded).copy(pagePaths = updated)
             appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
             _uiState.update { it.copy(pagePaths = updated) }
             viewModelScope.launch {
-                documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                 onDone()
             }
             return
@@ -1401,9 +1423,9 @@ class DocumentViewModel @Inject constructor(
                     appliedPageFilters[pageIndex] = filter
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
-                    document = loaded.copy(pagePaths = updated)
+                    document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
                     onDone()
                 }
                 else -> { onDone() }
@@ -1441,9 +1463,9 @@ class DocumentViewModel @Inject constructor(
                     else -> { /* skip failed pages */ }
                 }
             }
-            document = loaded.copy(pagePaths = updatedPaths)
+            document = (document ?: loaded).copy(pagePaths = updatedPaths)
             _uiState.update { it.copy(pagePaths = updatedPaths) }
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, updatedPaths.size, updatedPaths)
+            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updatedPaths.size, updatedPaths)
             onDone()
         }
     }
@@ -1454,10 +1476,10 @@ class DocumentViewModel @Inject constructor(
         if (pagePaths.isEmpty()) return
         val loaded = document ?: return
         val updated = loaded.pagePaths + pagePaths
-        document = loaded.copy(pagePaths = updated)
+        document = (document ?: loaded).copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
         viewModelScope.launch {
-            documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
         }
     }
 
@@ -1469,7 +1491,7 @@ class DocumentViewModel @Inject constructor(
         if (index < 0 || index >= paths.size) return
         val updated = paths.toMutableList()
         updated.removeAt(index)
-        document = loaded.copy(pagePaths = updated)
+        document = (document ?: loaded).copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
 
         // Remap crop session state: remove deleted index, shift keys > index down by 1.
@@ -1516,7 +1538,7 @@ class DocumentViewModel @Inject constructor(
                 documentRepository?.deleteDocument(currentDocumentId)
                 _events.send(DocumentEvent.Deleted(currentDocumentId))
             } else {
-                documentRepository?.updateDocument(currentDocumentId, loaded.title, updated.size, updated)
+                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
             }
         }
     }

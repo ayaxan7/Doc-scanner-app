@@ -15,4 +15,5 @@ data class FolderDetailUiState(
     val title: String = "",
     val documents: List<DocumentUiModel> = emptyList(),
     val error: UiText? = null,
+    val lastUpdatedAt: Long = 0L,
 )

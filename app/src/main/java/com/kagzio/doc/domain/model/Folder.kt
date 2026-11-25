@@ -7,4 +7,5 @@ data class Folder(
     val description: String = "",
     val color: Long = 0xFF1E40AF,
     val isSeed: Boolean = true,
+    val lastUpdatedAt: Long = 0L,
 )

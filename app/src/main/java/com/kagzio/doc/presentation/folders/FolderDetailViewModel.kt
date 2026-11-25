@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.core.result.fold
 import com.kagzio.doc.core.ui.UiText
+import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.FolderRepository
 import com.kagzio.doc.domain.usecase.GetFolderDocumentsUseCase
 import com.kagzio.doc.presentation.home.HomeUiMapper
@@ -21,6 +22,7 @@ class FolderDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getFolderDocuments: GetFolderDocumentsUseCase,
     private val folderRepository: FolderRepository,
+    private val documentRepository: DocumentRepository,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -32,16 +34,23 @@ class FolderDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val folder = folderRepository.getFolder(folderId)
-            _uiState.update { it.copy(title = folder?.label ?: folderId) }
+            _uiState.update {
+                it.copy(
+                    title = folder?.label ?: folderId,
+                    lastUpdatedAt = folder?.lastUpdatedAt ?: 0L,
+                )
+            }
         }
         viewModelScope.launch {
             getFolderDocuments(folderId).fold(
                 onSuccess = { documents ->
+                    val lastDoc = documents.maxOfOrNull { it.createdAt } ?: 0L
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             documents = uiMapper.mapAll(documents),
                             error = null,
+                            lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
                         )
                     }
                 },
@@ -57,6 +66,23 @@ class FolderDetailViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    fun deleteDocument(documentId: Long) = viewModelScope.launch {
+        documentRepository.deleteDocument(documentId)
+        // Reload
+        getFolderDocuments(folderId).fold(
+            onSuccess = { documents ->
+                val lastDoc = documents.maxOfOrNull { it.createdAt } ?: 0L
+                _uiState.update {
+                    it.copy(
+                        documents = uiMapper.mapAll(documents),
+                        lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
+                    )
+                }
+            },
+            onFailure = {},
+        )
     }
 
     companion object {

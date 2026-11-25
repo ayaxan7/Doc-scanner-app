@@ -203,6 +203,10 @@ fun AppNavGraph(
                 onDocumentClick = { docId ->
                     navController.navigate(Routes.Document(docId, previewMode = true).path)
                 },
+                onDocumentShare = { docId ->
+                    // Share is handled on the document screen; navigate there
+                    navController.navigate(Routes.Document(docId, previewMode = true).path)
+                },
             )
         }
 

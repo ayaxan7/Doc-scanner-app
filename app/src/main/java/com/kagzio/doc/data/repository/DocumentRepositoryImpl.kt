@@ -86,9 +86,10 @@ class DocumentRepositoryImpl @Inject constructor(
         analysis: DocumentAnalysis?,
     ): Unit = withContext(dispatchers.io) {
         val existing = documentDao.getById(documentId) ?: return@withContext
+        val analysisTitle = analysis?.title?.takeIf { it.isNotBlank() && !DocumentAnalysis.isGenericTitle(it) }
         documentDao.updateAnalysis(
             documentId = documentId,
-            title = analysis?.title?.takeIf { it.isNotBlank() } ?: existing.title,
+            title = analysisTitle ?: existing.title,
             summary = analysis?.summary,
             keyPoints = analysis?.keyPoints,
             hashtags = analysis?.hashtags,
@@ -103,7 +104,13 @@ class DocumentRepositoryImpl @Inject constructor(
         documentType: Int,
         sourcePath: String?,
     ): Int = withContext(dispatchers.io) {
-        documentDao.updateDocument(documentId, title, pageCount, pagePaths, documentType, sourcePath)
+        val existing = documentDao.getById(documentId)
+        val finalTitle = if (existing != null && DocumentAnalysis.isGenericTitle(title) && !DocumentAnalysis.isGenericTitle(existing.title)) {
+            existing.title
+        } else {
+            title
+        }
+        documentDao.updateDocument(documentId, finalTitle, pageCount, pagePaths, documentType, sourcePath)
     }
 
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
