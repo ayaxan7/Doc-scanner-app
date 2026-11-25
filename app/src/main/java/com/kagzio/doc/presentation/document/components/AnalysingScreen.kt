@@ -43,7 +43,7 @@ val defaultAnalysingMessages = listOf(
 fun AnalysingScreen(
     modifier: Modifier = Modifier,
     messages: List<String> = defaultAnalysingMessages,
-    switchIntervalMs: Long = 500L,
+    switchIntervalMs: Long = 2000L,
 ) {
     var messageIndex by remember { mutableIntStateOf(0) }
 
