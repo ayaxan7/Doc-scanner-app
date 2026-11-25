@@ -24,6 +24,9 @@ class FoldersViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            folderRepository.deleteEmptySeedFolders()
+        }
+        viewModelScope.launch {
             observeFolders()
                 .catch { throwable ->
                     _uiState.update {

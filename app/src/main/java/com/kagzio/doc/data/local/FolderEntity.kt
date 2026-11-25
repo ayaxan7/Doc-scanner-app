@@ -16,4 +16,6 @@ data class FolderEntity(
     val isSeed: Boolean = true,
     @ColumnInfo(name = "created_at", defaultValue = "0")
     val createdAt: Long = 0,
+    @ColumnInfo(name = "last_updated_at", defaultValue = "0")
+    val lastUpdatedAt: Long = 0,
 )

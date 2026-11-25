@@ -9,6 +9,8 @@ import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.FolderRepository
 import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.usecase.GetFolderDocumentsUseCase
+import com.kagzio.doc.domain.usecase.ShareDocumentUseCase
+import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.presentation.home.HomeUiMapper
 import com.kagzio.doc.presentation.home.model.DocumentUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,6 +28,7 @@ class FolderDetailViewModel @Inject constructor(
     private val folderRepository: FolderRepository,
     private val documentRepository: DocumentRepository,
     private val recentSearchRepository: RecentSearchRepository,
+    private val shareDocumentUseCase: ShareDocumentUseCase,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -40,7 +43,7 @@ class FolderDetailViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     title = folder?.label ?: folderId,
-                    lastUpdatedAt = folder?.lastUpdatedAt ?: 0L,
+                    lastUpdatedAt = maxOf(it.lastUpdatedAt, folder?.lastUpdatedAt ?: 0L),
                 )
             }
         }
@@ -59,7 +62,9 @@ class FolderDetailViewModel @Inject constructor(
                         isLoading = false,
                         documents = sortDocuments(mapped, it.sortOption),
                         error = null,
-                        lastUpdatedAt = if (lastDoc > 0L) lastDoc else it.lastUpdatedAt,
+                        // Keep whichever is more recent: a mutation timestamp already in state
+                        // (e.g. from a deletion) or the latest document's createdAt.
+                        lastUpdatedAt = maxOf(it.lastUpdatedAt, lastDoc),
                     )
                 }
             },
@@ -102,9 +107,26 @@ class FolderDetailViewModel @Inject constructor(
     }
 
     fun deleteDocument(documentId: Long) = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        // 1. Immediately update UI state so user sees "Updated just now" without delay
+        _uiState.update { it.copy(lastUpdatedAt = now) }
+        // 2. Persist the deletion time to Room DB for this folder
+        folderRepository.touchFolderTimestamp(folderId, now)
+        // 3. Delete from repository
         documentRepository.deleteDocument(documentId)
+        // 4. Reload remaining documents
         loadDocuments()
     }
+
+    fun shareDocument(documentId: Long, onShareReady: (ExportedFile) -> Unit) =
+        viewModelScope.launch {
+            when (val result = shareDocumentUseCase(documentId)) {
+                is com.kagzio.doc.core.result.AppResult.Success -> onShareReady(result.value)
+                is com.kagzio.doc.core.result.AppResult.Failure -> {
+                    _uiState.update { it.copy(error = UiText.Literal("Could not share document")) }
+                }
+            }
+        }
 
     companion object {
         const val ARG_FOLDER_ID = "folderId"

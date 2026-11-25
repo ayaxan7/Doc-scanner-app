@@ -11,6 +11,9 @@ import com.kagzio.doc.domain.model.DocumentDetail
 import com.kagzio.doc.domain.model.DocumentStats
 import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.PageSizeProvider
+import com.kagzio.doc.data.local.FolderDao
+import com.kagzio.doc.data.local.FolderEntity
+import com.kagzio.doc.domain.model.SeedFolders
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,6 +24,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 class DocumentRepositoryImpl @Inject constructor(
     private val documentDao: DocumentDao,
+    private val folderDao: FolderDao,
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
 ) : DocumentRepository {
@@ -130,8 +134,29 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
+        val folderId = entity.folderId
         entity.pagePaths.forEach { path -> File(path).delete() }
         entity.sourcePath?.let { File(it).delete() }
         documentDao.deleteDocumentById(documentId)
+        if (!folderId.isNullOrBlank()) {
+            val now = System.currentTimeMillis()
+            val affected = folderDao.updateLastUpdatedAt(folderId, now)
+            if (affected == 0) {
+                val seed = SeedFolders.categories.find { it.id == folderId }
+                val label = seed?.label ?: folderId.replaceFirstChar { it.uppercase() }
+                val color = seed?.color ?: 0xFF1E40AF
+                folderDao.insert(
+                    FolderEntity(
+                        id = folderId,
+                        label = label,
+                        description = seed?.description ?: "",
+                        color = color,
+                        isSeed = seed != null,
+                        createdAt = now,
+                        lastUpdatedAt = now,
+                    ),
+                )
+            }
+        }
     }
 }

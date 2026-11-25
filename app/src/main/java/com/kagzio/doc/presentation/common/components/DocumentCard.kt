@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +21,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,14 +33,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.kagzio.doc.R
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.presentation.home.model.DocumentUiModel
+import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
 import java.io.File
@@ -167,16 +174,67 @@ fun DocumentCard(
                 }
 
                 DropdownMenu(
-                    expanded = menuExpanded, onDismissRequest = onMenuDismiss, offset = DpOffset(
-                        x = (-64).dp, y = 0.dp
-                    )
+                    expanded = menuExpanded,
+                    onDismissRequest = onMenuDismiss,
+                    offset = DpOffset(x = (-64).dp, y = 0.dp),
+                    modifier = Modifier
+                        .background(Color.White)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0xFFF1F5F9), RoundedCornerShape(12.dp)),
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Share") }, onClick = onShare
+                        text = {
+                            Text(
+                                text = "Share",
+                                fontSize = 14.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF1E293B),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_share),
+                                contentDescription = "Share",
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        contentPadding = PaddingValues(
+                            horizontal = 14.dp,
+                            vertical = 0.dp,
+                        ),
+                        onClick = onShare,
+                    )
+
+                    HorizontalDivider(
+                        color = Color(0xFFF1F5F9),
+                        thickness = 1.dp,
                     )
 
                     DropdownMenuItem(
-                        text = { Text("Delete") }, onClick = onDelete
+                        text = {
+                            Text(
+                                text = "Delete",
+                                fontSize = 14.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFDC2626),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_delete_page),
+                                contentDescription = "Delete",
+                                tint = Color(0xFFDC2626),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        contentPadding = PaddingValues(
+                            horizontal = 14.dp,
+                            vertical = 0.dp,
+                        ),
+                        onClick = onDelete,
                     )
                 }
             }

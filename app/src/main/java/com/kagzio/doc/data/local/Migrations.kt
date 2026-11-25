@@ -63,3 +63,10 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         """.trimIndent())
     }
 }
+
+/** Adds last_updated_at column to folders so deletions and mutations update the folder timestamp. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE folders ADD COLUMN last_updated_at INTEGER NOT NULL DEFAULT 0")
+    }
+}

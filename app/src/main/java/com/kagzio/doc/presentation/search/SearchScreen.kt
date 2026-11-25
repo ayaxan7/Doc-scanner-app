@@ -55,7 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import com.kagzio.doc.R
+import com.kagzio.doc.core.util.launchSystemShareSheet
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.common.components.DocumentCard
@@ -74,6 +76,7 @@ fun SearchScreen(
     searchViewModel: SearchViewModel = hiltViewModel(),
 ) {
     val uiState by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     SearchContent(
         uiState = uiState,
@@ -89,6 +92,12 @@ fun SearchScreen(
         },
         onRemoveRecentItem = searchViewModel::removeRecentSearch,
         onClearAllRecent = searchViewModel::clearAllRecentSearches,
+        onDocumentShare = { docId ->
+            searchViewModel.shareDocument(docId) { exported ->
+                launchSystemShareSheet(context, exported)
+            }
+        },
+        onDocumentDelete = { searchViewModel.deleteDocument(it) },
     )
 }
 
@@ -104,10 +113,13 @@ fun SearchContent(
     onDocumentClick: (Long, String) -> Unit = { _, _ -> },
     onRemoveRecentItem: (Long) -> Unit = {},
     onClearAllRecent: () -> Unit = {},
+    onDocumentShare: (Long) -> Unit = {},
+    onDocumentDelete: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     var controlsVisible by remember { mutableStateOf(true) }
+    var expandedMenuDocId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(listState) {
         snapshotFlow {
@@ -239,6 +251,21 @@ fun SearchContent(
                         DocumentCard(
                             document = document,
                             onClick = { onDocumentClick(docId, document.title) },
+                            onMenuClick = {
+                                expandedMenuDocId = docId
+                            },
+                            menuExpanded = expandedMenuDocId == docId,
+                            onMenuDismiss = {
+                                expandedMenuDocId = null
+                            },
+                            onShare = {
+                                expandedMenuDocId = null
+                                onDocumentShare(docId)
+                            },
+                            onDelete = {
+                                expandedMenuDocId = null
+                                onDocumentDelete(docId)
+                            },
                         )
                     }
                 }

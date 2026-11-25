@@ -84,6 +84,8 @@ class FoldersViewModelTest {
             override suspend fun assignDocumentToFolder(documentId: Long, folderId: String?): Int = 0
             override suspend fun getDocumentsInFolder(folderId: String): List<com.kagzio.doc.domain.model.Document> = emptyList()
             override suspend fun ensureSeedFoldersExist() {}
+            override suspend fun touchFolderTimestamp(folderId: String, timestamp: Long) {}
+            override suspend fun deleteEmptySeedFolders() {}
         }
 
         val viewModel = FoldersViewModel(

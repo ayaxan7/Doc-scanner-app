@@ -11,10 +11,10 @@ data class FoldersUiState(
 )
 
 enum class FolderSortOption(val displayName: String) {
-    ALPHABETICAL_ASC("Alphabetical (A to Z)"),
-    ALPHABETICAL_DESC("Alphabetical (Z to A)"),
     NEWEST_FIRST("Most Recent (Newest first)"),
     OLDEST_FIRST("Oldest to Newest"),
+    ALPHABETICAL_ASC("Alphabetical (A to Z)"),
+    ALPHABETICAL_DESC("Alphabetical (Z to A)")
 }
 
 data class FolderDetailUiState(

@@ -10,6 +10,7 @@ import com.kagzio.doc.data.local.MIGRATION_3_4
 import com.kagzio.doc.data.local.MIGRATION_4_5
 import com.kagzio.doc.data.local.MIGRATION_5_6
 import com.kagzio.doc.data.local.MIGRATION_6_7
+import com.kagzio.doc.data.local.MIGRATION_7_8
 import com.kagzio.doc.data.local.RecentSearchDao
 import com.kagzio.doc.data.local.ScanDatabase
 import dagger.Module
@@ -27,7 +28,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ScanDatabase =
         Room.databaseBuilder(context, ScanDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
             .build()
 
     @Provides

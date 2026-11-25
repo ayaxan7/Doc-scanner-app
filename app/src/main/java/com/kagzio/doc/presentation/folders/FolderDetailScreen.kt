@@ -43,12 +43,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import com.kagzio.doc.R
 import com.kagzio.doc.core.util.formatRelativeTime
+import com.kagzio.doc.core.util.launchSystemShareSheet
 import com.kagzio.doc.presentation.common.components.DocumentCard
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
@@ -59,10 +62,10 @@ fun FolderDetailScreen(
     selectedNavIndex: Int = 2,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
-    onDocumentShare: (Long) -> Unit = {},
     folderDetailViewModel: FolderDetailViewModel = hiltViewModel(),
 ) {
     val uiState by folderDetailViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     FolderDetailContent(
         uiState = uiState,
@@ -76,8 +79,14 @@ fun FolderDetailScreen(
             onDocumentClick(docId)
         },
         onSortSelected = folderDetailViewModel::onSortOptionSelected,
-        onDocumentShare = onDocumentShare,
-        onDocumentDelete = { folderDetailViewModel.deleteDocument(it) },
+        onDocumentShare = { docId ->
+            folderDetailViewModel.shareDocument(docId) { exported ->
+                launchSystemShareSheet(context, exported)
+            }
+        },
+        onDocumentDelete = {
+            folderDetailViewModel.deleteDocument(it)
+        },
     )
 }
 
@@ -93,9 +102,17 @@ fun FolderDetailContent(
     onDocumentDelete: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var expandedMenuDocId by remember { mutableStateOf<Long?>(null) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+
+    var expandedMenuDocId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var sortMenuExpanded by remember {
+        mutableStateOf(false)
+    }
 
     val filteredDocs = remember(uiState.documents, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -115,22 +132,25 @@ fun FolderDetailContent(
         // ── Top Bar ──────────────────────────────────────────────
         FolderDetailTopBar(
             title = uiState.title,
-            subtitle = formatRelativeTime(uiState.lastUpdatedAt).ifEmpty { null },
+            subtitle = formatRelativeTime(uiState.lastUpdatedAt).ifEmpty {
+                null
+            },
             onBack = onBack,
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // ── Search Bar ───────────────────────────────────────────
         FolderDetailSearchBar(
             query = searchQuery,
-            onQueryChange = { searchQuery = it },
+            onQueryChange = {
+                searchQuery = it
+            },
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // ── Folder Label + File Count Row ────────────────────────
+        // ── Folder Title + File Count ────────────────────
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -145,129 +165,203 @@ fun FolderDetailContent(
                 color = Color(0xFF1E293B),
             )
 
+            // File Count Tag
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50.dp))
-                    .border(1.dp, PrimaryBlue.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
-                    .background(PrimaryBlue.copy(alpha = 0.08f))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .border(
+                        width = 1.dp,
+                        color = PrimaryBlue.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(50.dp),
+                    )
+                    .background(
+                        PrimaryBlue.copy(alpha = 0.08f)
+                    )
+                    .padding(
+                        horizontal = 10.dp,
+                        vertical = 3.dp,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "${filteredDocs.size} ${if (filteredDocs.size == 1) "File" else "Files"}",
+                    text = "${filteredDocs.size} ${
+                        if (filteredDocs.size == 1) {
+                            "File"
+                        } else {
+                            "Files"
+                        }
+                    }",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = PrimaryBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // ── Sort Button with Dropdown ────────────────────────────
-        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PrimaryBlue)
-                    .clickable { sortMenuExpanded = true }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_sort),
-                    contentDescription = "Sort",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = "Sort",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            DropdownMenu(
-                expanded = sortMenuExpanded,
-                onDismissRequest = { sortMenuExpanded = false },
-                modifier = Modifier.background(Color.White),
-            ) {
-                FolderSortOption.entries.forEach { option ->
-                    val isSelected = uiState.sortOption == option
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.displayName,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) PrimaryBlue else Color(0xFF1E293B),
-                            )
-                        },
-                        onClick = {
-                            onSortSelected(option)
-                            sortMenuExpanded = false
-                        },
+        // ── Sort Button ──────────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Sort Button
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PrimaryBlue)
+                        .clickable {
+                            sortMenuExpanded = true
+                        }
+                        .padding(
+                            horizontal = 10.dp,
+                            vertical = 6.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = R.drawable.ic_sort
+                        ),
+                        contentDescription = "Sort",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
                     )
+
+                    Text(
+                        text = "Sort",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Sort Dropdown
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = {
+                        sortMenuExpanded = false
+                    },
+                    modifier = Modifier.background(Color.White),
+                ) {
+                    FolderSortOption.entries.forEach { option ->
+                        val isSelected = uiState.sortOption == option
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = option.displayName,
+                                    fontSize = 14.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = if (isSelected) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                    color = if (isSelected) {
+                                        PrimaryBlue
+                                    } else {
+                                        Color(0xFF1E293B)
+                                    },
+                                )
+                            },
+                            contentPadding = PaddingValues(
+                                horizontal = 12.dp,
+                                vertical = 0.dp,
+                            ),
+                            onClick = {
+                                onSortSelected(option)
+                                sortMenuExpanded = false
+                            },
+                        )
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // ── Content ──────────────────────────────────────────────
         when {
-            uiState.error != null -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = uiState.error.literalOrNull().orEmpty(),
-                    color = TextGray,
-                    fontSize = 15.sp,
-                )
-            }
-
-            uiState.documents.isEmpty() && !uiState.isLoading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "This folder is empty",
-                    color = TextGray,
-                    fontSize = 15.sp,
-                )
-            }
-
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(filteredDocs, key = { it.id }) { document ->
-                    val docId = document.id.toLongOrNull() ?: 0L
-                    DocumentCard(
-                        document = document,
-                        onClick = {
-                            onDocumentClick(docId, document.title, searchQuery.isNotBlank())
-                        },
-                        onMenuClick = { expandedMenuDocId = docId },
-                        menuExpanded = expandedMenuDocId == docId,
-                        onMenuDismiss = { expandedMenuDocId = null },
-                        onShare = {
-                            expandedMenuDocId = null
-                            onDocumentShare(docId)
-                        },
-                        onDelete = {
-                            expandedMenuDocId = null
-                            onDocumentDelete(docId)
-                        },
+            uiState.error != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = uiState.error.literalOrNull().orEmpty(),
+                        color = TextGray,
+                        fontSize = 15.sp,
                     )
+                }
+            }
+
+            uiState.documents.isEmpty() && !uiState.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "This folder is empty",
+                        color = TextGray,
+                        fontSize = 15.sp,
+                    )
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        bottom = 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(
+                        filteredDocs,
+                        key = { it.id },
+                    ) { document ->
+                        val docId =
+                            document.id.toLongOrNull() ?: 0L
+
+                        DocumentCard(
+                            document = document,
+                            onClick = {
+                                onDocumentClick(
+                                    docId,
+                                    document.title,
+                                    searchQuery.isNotBlank(),
+                                )
+                            },
+                            onMenuClick = {
+                                expandedMenuDocId = docId
+                            },
+                            menuExpanded = expandedMenuDocId == docId,
+                            onMenuDismiss = {
+                                expandedMenuDocId = null
+                            },
+                            onShare = {
+                                expandedMenuDocId = null
+                                onDocumentShare(docId)
+                            },
+                            onDelete = {
+                                expandedMenuDocId = null
+                                onDocumentDelete(docId)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -286,7 +380,10 @@ private fun FolderDetailTopBar(
             .fillMaxWidth()
             .background(PrimaryBlue)
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(
+                horizontal = 14.dp,
+                vertical = 14.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -317,6 +414,7 @@ private fun FolderDetailTopBar(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
+
             if (subtitle != null) {
                 Text(
                     text = subtitle,
@@ -340,8 +438,15 @@ private fun FolderDetailSearchBar(
             .fillMaxWidth()
             .clip(RoundedCornerShape(50.dp))
             .background(Color(0xFFF8FAFC))
-            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(50.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .border(
+                1.dp,
+                Color(0xFFE2E8F0),
+                RoundedCornerShape(50.dp),
+            )
+            .padding(
+                horizontal = 16.dp,
+                vertical = 12.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -353,7 +458,9 @@ private fun FolderDetailSearchBar(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        Box(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier.weight(1f)
+        ) {
             if (query.isEmpty()) {
                 Text(
                     text = "Search",
@@ -381,7 +488,9 @@ private fun FolderDetailSearchBar(
                 tint = Color(0xFF94A3B8),
                 modifier = Modifier
                     .size(18.dp)
-                    .clickable { onQueryChange("") },
+                    .clickable {
+                        onQueryChange("")
+                    },
             )
         }
     }

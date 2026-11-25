@@ -30,6 +30,7 @@ class SearchViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeDocumentRepository()
     private val recentSearchRepository = com.kagzio.doc.testing.FakeRecentSearchRepository()
+    private val shareDocumentUseCase = com.kagzio.doc.testing.FakeShareDocumentUseCase()
 
     @Before
     fun setUp() {
@@ -43,7 +44,9 @@ class SearchViewModelTest {
 
     private fun createViewModel(): SearchViewModel = SearchViewModel(
         searchDocuments = SearchDocumentsUseCase(repository, TestDispatchers(dispatcher)),
+        documentRepository = repository,
         recentSearchRepository = recentSearchRepository,
+        shareDocumentUseCase = shareDocumentUseCase,
         uiMapper = HomeUiMapper(),
     )
 

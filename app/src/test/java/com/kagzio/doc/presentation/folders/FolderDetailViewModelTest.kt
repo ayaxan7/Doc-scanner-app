@@ -30,6 +30,7 @@ class FolderDetailViewModelTest {
     private val documentRepository = FakeDocumentRepository()
     private val folderRepository = FakeFolderRepository()
     private val recentSearchRepository = com.kagzio.doc.testing.FakeRecentSearchRepository()
+    private val shareDocumentUseCase = com.kagzio.doc.testing.FakeShareDocumentUseCase()
 
     @Before
     fun setUp() {
@@ -53,6 +54,7 @@ class FolderDetailViewModelTest {
             folderRepository = folderRepository,
             documentRepository = documentRepository,
             recentSearchRepository = recentSearchRepository,
+            shareDocumentUseCase = shareDocumentUseCase,
             uiMapper = HomeUiMapper(),
         )
 

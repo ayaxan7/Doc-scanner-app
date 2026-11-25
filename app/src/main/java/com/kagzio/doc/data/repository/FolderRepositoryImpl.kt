@@ -31,10 +31,11 @@ class FolderRepositoryImpl @Inject constructor(
             folderEntities.map { entity ->
                 val folder = entity.toDomain()
                 val docsInFolder = grouped[folder.id].orEmpty()
-                val lastUpdated = docsInFolder.maxOfOrNull { it.createdAt } ?: entity.createdAt
+                val lastDocAt = docsInFolder.maxOfOrNull { it.createdAt } ?: 0L
+                val lastUpdated = maxOf(entity.lastUpdatedAt, lastDocAt)
                 folder.copy(
                     documentCount = docsInFolder.size,
-                    lastUpdatedAt = lastUpdated,
+                    lastUpdatedAt = if (lastUpdated > 0L) lastUpdated else entity.createdAt,
                 )
             }
         }.flowOn(dispatchers.io)
@@ -46,7 +47,31 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun getFolder(id: String): Folder? =
         withContext(dispatchers.io) {
-            folderDao.getFolder(id)?.toDomain()
+            val entity = folderDao.getFolder(id)
+            if (entity != null) {
+                val docs = documentDao.getAllDocuments().filter { it.folderId == id }
+                val lastDocAt = docs.maxOfOrNull { it.createdAt } ?: 0L
+                val lastUpdated = maxOf(entity.lastUpdatedAt, lastDocAt)
+                entity.toDomain().copy(
+                    documentCount = docs.size,
+                    lastUpdatedAt = if (lastUpdated > 0L) lastUpdated else entity.createdAt,
+                )
+            } else {
+                val seed = SeedFolders.categories.find { it.id == id }
+                if (seed != null) {
+                    val docs = documentDao.getAllDocuments().filter { it.folderId == id }
+                    val lastDocAt = docs.maxOfOrNull { it.createdAt } ?: 0L
+                    Folder(
+                        id = seed.id,
+                        label = seed.label,
+                        documentCount = docs.size,
+                        description = seed.description,
+                        color = seed.color,
+                        isSeed = true,
+                        lastUpdatedAt = lastDocAt,
+                    )
+                } else null
+            }
         }
 
     override suspend fun saveFolder(folder: Folder): String =
@@ -89,5 +114,32 @@ class FolderRepositoryImpl @Inject constructor(
                     )
                 }
             }
+        }
+
+    override suspend fun touchFolderTimestamp(folderId: String, timestamp: Long) =
+        withContext(dispatchers.io) {
+            val affected = folderDao.updateLastUpdatedAt(folderId, timestamp)
+            if (affected == 0) {
+                val seed = SeedFolders.categories.find { it.id == folderId }
+                val label = seed?.label ?: folderId.replaceFirstChar { it.uppercase() }
+                val color = seed?.color ?: 0xFF1E40AF
+                folderDao.insert(
+                    FolderEntity(
+                        id = folderId,
+                        label = label,
+                        description = seed?.description ?: "",
+                        color = color,
+                        isSeed = seed != null,
+                        createdAt = timestamp,
+                        lastUpdatedAt = timestamp,
+                    ),
+                )
+            }
+        }
+
+    override suspend fun deleteEmptySeedFolders() =
+        withContext(dispatchers.io) {
+            folderDao.deleteEmptySeedFolders()
+            Unit
         }
 }

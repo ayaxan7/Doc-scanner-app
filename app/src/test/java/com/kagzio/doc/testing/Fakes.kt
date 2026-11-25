@@ -409,6 +409,19 @@ class FakeFolderRepository : FolderRepository {
             }
         }
     }
+
+    var touchedFolderTimestamps: MutableMap<String, Long> = mutableMapOf()
+
+    override suspend fun touchFolderTimestamp(folderId: String, timestamp: Long) {
+        touchedFolderTimestamps[folderId] = timestamp
+        _folders.value = _folders.value.map { folder ->
+            if (folder.id == folderId) folder.copy(lastUpdatedAt = timestamp) else folder
+        }
+    }
+
+    override suspend fun deleteEmptySeedFolders() {
+        _folders.value = _folders.value.filterNot { it.isSeed && it.documentCount == 0 }
+    }
 }
 
 class FakeRecentSearchRepository : com.kagzio.doc.domain.repository.RecentSearchRepository {
@@ -434,5 +447,19 @@ class FakeRecentSearchRepository : com.kagzio.doc.domain.repository.RecentSearch
 
     override suspend fun clearAll() {
         recents.value = emptyList()
+    }
+}
+
+/** Returns a canned exported file without touching Android/FileProvider. */
+class FakeShareDocumentUseCase(
+    private val result: com.kagzio.doc.core.result.AppResult<com.kagzio.doc.domain.model.ExportedFile> =
+        com.kagzio.doc.core.result.AppResult.Success(
+            com.kagzio.doc.domain.model.ExportedFile("doc.pdf", "content://exports/doc.pdf")
+        ),
+) : com.kagzio.doc.domain.usecase.ShareDocumentUseCase() {
+    var lastDocumentId: Long? = null
+    override suspend fun invoke(documentId: Long): com.kagzio.doc.core.result.AppResult<com.kagzio.doc.domain.model.ExportedFile> {
+        lastDocumentId = documentId
+        return result
     }
 }

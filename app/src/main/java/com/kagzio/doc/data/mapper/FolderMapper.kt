@@ -10,7 +10,7 @@ fun FolderEntity.toDomain(): Folder = Folder(
     description = description,
     color = color,
     isSeed = isSeed,
-    lastUpdatedAt = createdAt,
+    lastUpdatedAt = maxOf(lastUpdatedAt, createdAt),
 )
 
 fun Folder.toFolderEntity(): FolderEntity = FolderEntity(

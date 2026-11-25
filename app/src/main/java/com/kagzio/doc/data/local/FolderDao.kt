@@ -23,4 +23,10 @@ interface FolderDao {
 
     @Query("DELETE FROM folders WHERE id = :folderId")
     suspend fun delete(folderId: String): Int
+
+    @Query("UPDATE folders SET last_updated_at = :timestamp WHERE id = :folderId")
+    suspend fun updateLastUpdatedAt(folderId: String, timestamp: Long): Int
+
+    @Query("DELETE FROM folders WHERE is_seed = 1 AND id NOT IN (SELECT DISTINCT folder_id FROM documents WHERE folder_id IS NOT NULL)")
+    suspend fun deleteEmptySeedFolders(): Int
 }

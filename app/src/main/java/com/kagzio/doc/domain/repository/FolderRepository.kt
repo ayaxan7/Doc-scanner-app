@@ -30,4 +30,10 @@ interface FolderRepository {
 
     /** Ensures the predefined seed categories exist as folders. Safe to call repeatedly. */
     suspend fun ensureSeedFoldersExist()
+
+    /** Records the current time as the folder's last-updated timestamp in the database. */
+    suspend fun touchFolderTimestamp(folderId: String, timestamp: Long)
+
+    /** Deletes any seed folders that do not contain any documents. */
+    suspend fun deleteEmptySeedFolders()
 }

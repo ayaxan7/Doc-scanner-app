@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.core.result.fold
 import com.kagzio.doc.core.ui.UiText
+import com.kagzio.doc.domain.model.ExportedFile
+import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.usecase.SearchDocumentsUseCase
+import com.kagzio.doc.domain.usecase.ShareDocumentUseCase
 import com.kagzio.doc.presentation.home.HomeUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,7 +26,9 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchDocuments: SearchDocumentsUseCase,
+    private val documentRepository: DocumentRepository,
     private val recentSearchRepository: RecentSearchRepository,
+    private val shareDocumentUseCase: ShareDocumentUseCase,
     private val uiMapper: HomeUiMapper,
 ) : ViewModel() {
 
@@ -106,6 +111,29 @@ class SearchViewModel @Inject constructor(
     fun clearAllRecentSearches() {
         viewModelScope.launch {
             recentSearchRepository.clearAll()
+        }
+    }
+
+    fun shareDocument(documentId: Long, onShareReady: (ExportedFile) -> Unit) =
+        viewModelScope.launch {
+            when (val result = shareDocumentUseCase(documentId)) {
+                is com.kagzio.doc.core.result.AppResult.Success -> onShareReady(result.value)
+                is com.kagzio.doc.core.result.AppResult.Failure -> {
+                    _uiState.update { it.copy(error = UiText.Literal("Could not share document")) }
+                }
+            }
+        }
+
+    fun deleteDocument(documentId: Long) = viewModelScope.launch {
+        documentRepository.deleteDocument(documentId)
+        val currentQuery = query.value
+        if (currentQuery.isNotBlank()) {
+            searchDocuments(currentQuery).fold(
+                onSuccess = { documents ->
+                    _uiState.update { it.copy(results = uiMapper.mapAll(documents)) }
+                },
+                onFailure = {},
+            )
         }
     }
 
