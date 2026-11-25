@@ -1,3 +1,4 @@
+
 package com.kagzio.doc.presentation.folders
 
 import androidx.compose.foundation.background
@@ -48,10 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.platform.LocalContext
 import com.kagzio.doc.R
 import com.kagzio.doc.core.util.formatRelativeTime
-import com.kagzio.doc.core.util.launchSystemShareSheet
 import com.kagzio.doc.presentation.common.components.DocumentCard
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
@@ -62,10 +61,10 @@ fun FolderDetailScreen(
     selectedNavIndex: Int = 2,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
+    onDocumentShare: (Long) -> Unit = {},
     folderDetailViewModel: FolderDetailViewModel = hiltViewModel(),
 ) {
     val uiState by folderDetailViewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
 
     FolderDetailContent(
         uiState = uiState,
@@ -79,11 +78,7 @@ fun FolderDetailScreen(
             onDocumentClick(docId)
         },
         onSortSelected = folderDetailViewModel::onSortOptionSelected,
-        onDocumentShare = { docId ->
-            folderDetailViewModel.shareDocument(docId) { exported ->
-                launchSystemShareSheet(context, exported)
-            }
-        },
+        onDocumentShare = onDocumentShare,
         onDocumentDelete = {
             folderDetailViewModel.deleteDocument(it)
         },
@@ -140,6 +135,7 @@ fun FolderDetailContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // ── Search Bar ──────────────────────────────────────────
         FolderDetailSearchBar(
             query = searchQuery,
             onQueryChange = {
@@ -150,59 +146,7 @@ fun FolderDetailContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // ── Folder Title + File Count ────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${uiState.title} Folder",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1E293B),
-            )
-
-            // File Count Tag
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50.dp))
-                    .border(
-                        width = 1.dp,
-                        color = PrimaryBlue.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(50.dp),
-                    )
-                    .background(
-                        PrimaryBlue.copy(alpha = 0.08f)
-                    )
-                    .padding(
-                        horizontal = 10.dp,
-                        vertical = 3.dp,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "${filteredDocs.size} ${
-                        if (filteredDocs.size == 1) {
-                            "File"
-                        } else {
-                            "Files"
-                        }
-                    }",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = PrimaryBlue,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // ── Sort Button ──────────────────────────────────
+        // ── Sort Button + File Count Row ────────────────────────
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,8 +164,8 @@ fun FolderDetailContent(
                             sortMenuExpanded = true
                         }
                         .padding(
-                            horizontal = 10.dp,
-                            vertical = 6.dp,
+                            horizontal = 7.dp,
+                            vertical = 4.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -261,7 +205,6 @@ fun FolderDetailContent(
                                 Text(
                                     text = option.displayName,
                                     fontSize = 14.sp,
-                                    lineHeight = 16.sp,
                                     fontWeight = if (isSelected) {
                                         FontWeight.Bold
                                     } else {
@@ -274,10 +217,6 @@ fun FolderDetailContent(
                                     },
                                 )
                             },
-                            contentPadding = PaddingValues(
-                                horizontal = 12.dp,
-                                vertical = 0.dp,
-                            ),
                             onClick = {
                                 onSortSelected(option)
                                 sortMenuExpanded = false
@@ -286,10 +225,47 @@ fun FolderDetailContent(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // File Count Tag
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50.dp))
+                    .border(
+                        width = 1.dp,
+                        color = PrimaryBlue.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(50.dp),
+                    )
+                    .background(
+                        PrimaryBlue.copy(alpha = 0.08f)
+                    )
+                    .padding(
+                        horizontal = 8.dp,
+                        vertical = 0.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "${filteredDocs.size} ${
+                        if (filteredDocs.size == 1) {
+                            "File"
+                        } else {
+                            "Files"
+                        }
+                    }",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = PrimaryBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // ── Content ─────────────────────────────────────────────
         when {
             uiState.error != null -> {
                 Box(
@@ -468,6 +444,7 @@ private fun FolderDetailSearchBar(
                     fontSize = 15.sp,
                 )
             }
+
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
