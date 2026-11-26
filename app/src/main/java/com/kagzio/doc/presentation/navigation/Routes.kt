@@ -59,6 +59,10 @@ sealed class Routes {
         override val path = "merge_pdf"
         override val template = "merge_pdf"
     }
+    object CompressDoc : Routes() {
+        override val path = "compress_doc"
+        override val template = "compress_doc"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {
@@ -96,6 +100,7 @@ sealed class Routes {
             "folders" -> Folders
             "profile" -> Profile
             "merge_pdf" -> MergePdf
+            "compress_doc" -> CompressDoc
             "scan_graph" -> ScanGraph
             "camera" -> Camera
             else -> {

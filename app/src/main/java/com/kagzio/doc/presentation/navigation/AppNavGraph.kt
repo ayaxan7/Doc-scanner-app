@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import kotlinx.coroutines.launch
+import com.kagzio.doc.presentation.compress.CompressDocScreen
 import com.kagzio.doc.presentation.document.DocumentScreen
 import com.kagzio.doc.presentation.document.DocumentViewModel
 import com.kagzio.doc.presentation.folders.FolderDetailScreen
@@ -156,6 +157,7 @@ fun AppNavGraph(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
                 onMergePdf = { navController.navigate(Routes.MergePdf.path) },
+                onCompressDoc = { navController.navigate(Routes.CompressDoc.path) },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
@@ -222,6 +224,12 @@ fun AppNavGraph(
 
         composable(Routes.MergePdf.path) {
             MergePdfScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.CompressDoc.path) {
+            CompressDocScreen(
                 onBack = { navController.popBackStack() },
             )
         }

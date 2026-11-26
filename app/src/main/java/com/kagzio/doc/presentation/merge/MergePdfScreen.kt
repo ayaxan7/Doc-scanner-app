@@ -732,7 +732,7 @@ private fun BottomActionButton(
 ) {
     val (text, enabled, action) = when (uiState.step) {
         MergePdfStep.UPLOAD -> Triple(
-            "continue",
+            "Continue",
             uiState.files.size >= 2 && !uiState.isLoading,
             onContinue,
         )
