@@ -73,6 +73,7 @@ fun HomeScreen(
     onUpload: () -> Unit,
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
+    onConvertFiles: () -> Unit = {},
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
@@ -89,6 +90,7 @@ fun HomeScreen(
         onUpload = onUpload,
         onMergePdf = onMergePdf,
         onCompressDoc = onCompressDoc,
+        onConvertFiles = onConvertFiles,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
@@ -119,6 +121,7 @@ fun HomeContent(
     onUpload: () -> Unit = {},
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
+    onConvertFiles: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
@@ -212,6 +215,7 @@ fun HomeContent(
                             "Upload" -> onUpload()
                             "Merge Pdf" -> onMergePdf()
                             "Compress Doc" -> onCompressDoc()
+                            "Convert Files" -> onConvertFiles()
                         }
                     })
                 }

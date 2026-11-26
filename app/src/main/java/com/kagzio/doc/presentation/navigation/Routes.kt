@@ -63,6 +63,10 @@ sealed class Routes {
         override val path = "compress_doc"
         override val template = "compress_doc"
     }
+    object ConvertFiles : Routes() {
+        override val path = "convert_files"
+        override val template = "convert_files"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {
