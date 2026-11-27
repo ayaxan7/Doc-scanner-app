@@ -116,6 +116,17 @@ class FolderDetailViewModel @Inject constructor(
         documentRepository.deleteDocument(documentId)
         // 4. Reload remaining documents
         loadDocuments()
+        // 5. If folder has 0 documents left, delete it automatically
+        val remaining = folderRepository.getDocumentsInFolder(folderId)
+        if (remaining.isEmpty()) {
+            folderRepository.deleteFolder(folderId)
+        }
+    }
+
+    /** Deletes the folder, orphaning its documents (parent folder set to null). */
+    fun deleteFolder(onSuccess: () -> Unit) = viewModelScope.launch {
+        folderRepository.deleteFolder(folderId)
+        onSuccess()
     }
 
     fun shareDocument(documentId: Long, onShareReady: (ExportedFile) -> Unit) =

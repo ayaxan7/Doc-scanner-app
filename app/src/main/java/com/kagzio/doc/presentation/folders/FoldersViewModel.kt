@@ -47,7 +47,7 @@ class FoldersViewModel @Inject constructor(
     }
 
     /** Creates a new folder with the given name and color. */
-    fun createFolder(name: String, color: Long = 0xFF1E40AF) = viewModelScope.launch {
+    fun createFolder(name: String, color: Long = 0xFF1E40AFL) = viewModelScope.launch {
         val slug = com.kagzio.doc.core.util.FolderSlug.normalize(name)
         val folder = com.kagzio.doc.domain.model.Folder(
             id = slug,
@@ -59,8 +59,13 @@ class FoldersViewModel @Inject constructor(
         folderRepository.saveFolder(folder)
     }
 
-    /** Deletes a folder by id. Documents assigned to it keep their folder_id. */
+    /**
+     * Deletes a folder. Documents inside are orphaned (folder_id set to null).
+     * If the folder has zero documents, it deletes instantly.
+     * The caller is responsible for checking documentCount before calling.
+     */
     fun deleteFolder(id: String) = viewModelScope.launch {
         folderRepository.deleteFolder(id)
     }
 }
+

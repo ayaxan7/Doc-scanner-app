@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -101,6 +102,11 @@ fun FoldersScreen(
                 foldersViewModel.createFolder(name, color)
             }
         },
+        onDeleteFolder = { id ->
+            scope.launch {
+                foldersViewModel.deleteFolder(id)
+            }
+        },
     )
 }
 
@@ -114,10 +120,13 @@ fun FoldersContent(
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
     onCreateFolder: (String, Long) -> Unit = { _, _ -> },
+    onDeleteFolder: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
+    // Folder pending delete confirmation: Pair(folderId, folderLabel)
+    var folderToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scrollState = rememberScrollState()
     var controlsVisible by remember { mutableStateOf(true) }
 
@@ -129,6 +138,24 @@ fun FoldersContent(
         }
     }
 
+    // The full palette of available colours in ARGB Long
+    val fullPalette = remember {
+        listOf(
+            0xFF1E40AFL,  // Deep Blue
+            0xFFDC2626L,  // Red
+            0xFF16A34AL,  // Green
+            0xFF9333EAL,  // Purple
+            0xFFEA580CL,  // Orange
+            0xFF0891B2L,  // Cyan
+            0xFFDB2777L,  // Pink
+            0xFF65A30DL,  // Lime
+            0xFF7C3AEDL,  // Violet
+            0xFFB45309L,  // Amber Brown
+            0xFF0F766EL,  // Teal
+            0xFFBE123CL,  // Rose
+        )
+    }
+
     val displayFolders = remember(uiState.folders, searchQuery) {
         val baseList = uiState.folders.map { folder ->
             FolderItemUiModel(
@@ -137,7 +164,7 @@ fun FoldersContent(
                 description = folder.description,
                 fileCountText = "${folder.documentCount} Files",
                 updatedText = formatRelativeTime(folder.lastUpdatedAt),
-                accentColor = Color(folder.color),
+                accentColor = Color(folder.color.coerceAtLeast(0xFF000001L)),
                 iconRes = R.drawable.ic_notes_folder,
             )
         }
@@ -243,10 +270,15 @@ fun FoldersContent(
                                 FolderGridCard(
                                     item = folderItem,
                                     onClick = { onFolderClick(folderItem.id) },
+                                    onLongClick = {
+                                        folderToDelete = Pair(folderItem.id, folderItem.title)
+                                    },
+                                    onDeleteClick = {
+                                        folderToDelete = Pair(folderItem.id, folderItem.title)
+                                    },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            // If single item in the row, add spacer for symmetric grid alignment
                             if (rowItems.size == 1) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
@@ -314,14 +346,49 @@ fun FoldersContent(
 
         // ── Create Folder Dialog ─────────────────────────────────────
         if (showCreateFolderDialog) {
+            // Compute which colours are already in use
+            val usedColors = remember(uiState.folders) {
+                uiState.folders.map { it.color }.toSet()
+            }
+
+            // Pick the 4 palette colours most distinct from already-used ones
+            val suggestedColors = remember(usedColors, fullPalette) {
+                // Score each palette colour by minimum HSL-hue distance from all used colours
+                fun hue(argb: Long): Float {
+                    val r = ((argb shr 16) and 0xFF).toFloat() / 255f
+                    val g = ((argb shr 8) and 0xFF).toFloat() / 255f
+                    val b = (argb and 0xFF).toFloat() / 255f
+                    val max = maxOf(r, g, b); val min = minOf(r, g, b)
+                    if (max == min) return 0f
+                    return when (max) {
+                        r -> ((g - b) / (max - min) + if (g < b) 6 else 0) / 6f
+                        g -> ((b - r) / (max - min) + 2) / 6f
+                        else -> ((r - g) / (max - min) + 4) / 6f
+                    } * 360f
+                }
+                fun hueDist(a: Float, b: Float): Float {
+                    val d = Math.abs(a - b)
+                    return if (d > 180f) 360f - d else d
+                }
+
+                val usedHues = usedColors.map { hue(it) }
+                val sorted = fullPalette
+                    .filter { it !in usedColors }
+                    .sortedByDescending { candidate ->
+                        val h = hue(candidate)
+                        if (usedHues.isEmpty()) 180f
+                        else usedHues.minOf { hueDist(h, it) }
+                    }
+                // Always ensure 4 colours; cycle palette if fewer distinct ones remain
+                val result = sorted.toMutableList()
+                if (result.size < 4) result.addAll(fullPalette.filter { it !in result }.take(4 - result.size))
+                result.take(4)
+            }
+
             var newFolderName by remember { mutableStateOf("") }
-            var selectedColorIndex by remember { mutableIntStateOf(0) }
-            val colorOptions = listOf(
-                Color(0xFF1E40AF), // Blue
-                Color(0xFFDC2626), // Red
-                Color(0xFF16A34A), // Green
-                Color(0xFF9333EA), // Purple
-            )
+            // -1L means no colour selected yet (mandatory)
+            var selectedColorValue by remember { mutableStateOf(-1L) }
+            val canCreate = newFolderName.isNotBlank() && selectedColorValue != -1L
 
             AlertDialog(
                 onDismissRequest = { showCreateFolderDialog = false },
@@ -350,47 +417,124 @@ fun FoldersContent(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        Text(
-                            text = "Color Accent",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF64748B),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Color Accent",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF64748B),
+                            )
+                            Text(
+                                text = " *",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFDC2626),
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            colorOptions.forEachIndexed { index, color ->
+                            suggestedColors.forEach { colorValue ->
+                                val composeColor = Color(colorValue)
+                                val isSelected = selectedColorValue == colorValue
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(color)
+                                        .background(composeColor)
                                         .border(
-                                            width = if (selectedColorIndex == index) 2.5.dp else 0.dp,
-                                            color = if (selectedColorIndex == index) Color(0xFF1E293B) else Color.Transparent,
+                                            width = if (isSelected) 3.dp else 0.dp,
+                                            color = if (isSelected) Color(0xFF1E293B) else Color.Transparent,
                                             shape = CircleShape,
                                         )
-                                        .clickable { selectedColorIndex = index },
-                                )
+                                        .clickable { selectedColorValue = colorValue },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
+                        }
+
+                        if (selectedColorValue == -1L) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Please pick a colour to continue",
+                                fontSize = 11.sp,
+                                color = Color(0xFFDC2626),
+                            )
                         }
                     }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            if (newFolderName.isNotBlank()) {
-                                onCreateFolder(newFolderName.trim(), colorOptions[selectedColorIndex].value.toLong())
+                            if (canCreate) {
+                                onCreateFolder(newFolderName.trim(), selectedColorValue)
                                 showCreateFolderDialog = false
                             }
                         },
+                        enabled = canCreate,
                     ) {
-                        Text("Create", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Create",
+                            color = if (canCreate) PrimaryBlue else Color(0xFFB0B8C1),
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showCreateFolderDialog = false }) {
+                        Text("Cancel", color = Color(0xFF64748B))
+                    }
+                },
+            )
+        }
+
+        // ── Delete Folder Confirmation Dialog ─────────────────────────
+        folderToDelete?.let { (folderId, folderLabel) ->
+            val folder = uiState.folders.find { it.id == folderId }
+            val docCount = folder?.documentCount ?: 0
+            AlertDialog(
+                onDismissRequest = { folderToDelete = null },
+                title = {
+                    Text(
+                        text = "Delete \"$folderLabel\"?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E293B),
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (docCount == 0) {
+                            "This folder is empty and will be permanently deleted."
+                        } else {
+                            "The folder will be deleted. Its $docCount document${if (docCount == 1) "" else "s"} will not be deleted — they'll just no longer belong to any folder."
+                        },
+                        fontSize = 14.sp,
+                        color = Color(0xFF475569),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onDeleteFolder(folderId)
+                            folderToDelete = null
+                        },
+                    ) {
+                        Text("Delete", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { folderToDelete = null }) {
                         Text("Cancel", color = Color(0xFF64748B))
                     }
                 },

@@ -25,11 +25,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +85,9 @@ fun FolderDetailScreen(
         onDocumentDelete = {
             folderDetailViewModel.deleteDocument(it)
         },
+        onDeleteFolder = {
+            folderDetailViewModel.deleteFolder(onSuccess = onBack)
+        },
     )
 }
 
@@ -95,6 +101,7 @@ fun FolderDetailContent(
     onSortSelected: (FolderSortOption) -> Unit = {},
     onDocumentShare: (Long) -> Unit = {},
     onDocumentDelete: (Long) -> Unit = {},
+    onDeleteFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var searchQuery by remember {
@@ -106,6 +113,10 @@ fun FolderDetailContent(
     }
 
     var sortMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    var showDeleteFolderDialog by remember {
         mutableStateOf(false)
     }
 
@@ -131,6 +142,7 @@ fun FolderDetailContent(
                 null
             },
             onBack = onBack,
+            onDeleteFolder = { showDeleteFolderDialog = true },
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -341,6 +353,47 @@ fun FolderDetailContent(
                 }
             }
         }
+
+        if (showDeleteFolderDialog) {
+            val docCount = uiState.documents.size
+            AlertDialog(
+                onDismissRequest = { showDeleteFolderDialog = false },
+                title = {
+                    Text(
+                        text = "Delete \"${uiState.title}\"?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E293B),
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (docCount == 0) {
+                            "This folder is empty and will be permanently deleted."
+                        } else {
+                            "The folder will be deleted. Its $docCount document${if (docCount == 1) "" else "s"} will not be deleted — they'll just no longer belong to any folder."
+                        },
+                        fontSize = 14.sp,
+                        color = Color(0xFF475569),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteFolderDialog = false
+                            onDeleteFolder()
+                        },
+                    ) {
+                        Text("Delete", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteFolderDialog = false }) {
+                        Text("Cancel", color = Color(0xFF64748B))
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -349,6 +402,7 @@ private fun FolderDetailTopBar(
     title: String,
     subtitle: String?,
     onBack: () -> Unit,
+    onDeleteFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -380,7 +434,7 @@ private fun FolderDetailTopBar(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 36.dp),
+                .padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -389,6 +443,8 @@ private fun FolderDetailTopBar(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
             if (subtitle != null) {
@@ -399,6 +455,25 @@ private fun FolderDetailTopBar(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+
+        if (onDeleteFolder != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDeleteFolder),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete Folder",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.size(36.dp))
         }
     }
 }

@@ -46,7 +46,6 @@ class FolderDetailContentTest {
         }
 
         composeRule.onNodeWithText("Bills").assertIsDisplayed()
-        composeRule.onNodeWithText("Bills Folder").assertIsDisplayed()
         composeRule.onNodeWithText("1 File").assertIsDisplayed()
         composeRule.onNodeWithText("Sort").assertIsDisplayed()
     }
@@ -162,7 +161,7 @@ class FolderDetailContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Legal Folder").assertIsDisplayed()
+        composeRule.onNodeWithText("Legal").assertIsDisplayed()
         composeRule.onNodeWithText("2 Files").assertIsDisplayed()
     }
 

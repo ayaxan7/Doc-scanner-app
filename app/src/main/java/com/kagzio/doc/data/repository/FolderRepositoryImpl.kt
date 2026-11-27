@@ -82,6 +82,8 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun deleteFolder(id: String) =
         withContext(dispatchers.io) {
+            // Null-out folder_id on all documents that belong to this folder first (orphan them)
+            folderDao.orphanDocumentsInFolder(id)
             folderDao.delete(id)
         }
 
