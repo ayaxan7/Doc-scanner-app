@@ -67,6 +67,10 @@ sealed class Routes {
         override val path = "convert_files"
         override val template = "convert_files"
     }
+    object SplitFile : Routes() {
+        override val path = "split_file"
+        override val template = "split_file"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {

@@ -511,7 +511,7 @@ class FileConvertManager @Inject constructor(
     ): ExportedFile = withContext(dispatchers.io) {
         val baseName = originalFileName.substringBeforeLast('.')
         val ext = if (result.isZip) "zip" else result.targetFormat.extension
-        val downloadName = appendKagzioToFileName("$baseName converted", ext)
+        val downloadName = appendKagzioToFileName(baseName, ext)
         val mimeType = if (result.isZip) "application/zip" else result.targetFormat.mimeType
 
         val exportedFile = publishToDownloads(result.file, downloadName, mimeType)

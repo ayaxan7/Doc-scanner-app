@@ -32,6 +32,7 @@ import androidx.navigation.navigation
 import kotlinx.coroutines.launch
 import com.kagzio.doc.presentation.compress.CompressDocScreen
 import com.kagzio.doc.presentation.convert.ConvertFilesScreen
+import com.kagzio.doc.presentation.split.SplitFileScreen
 import com.kagzio.doc.presentation.document.DocumentScreen
 import com.kagzio.doc.presentation.document.DocumentViewModel
 import com.kagzio.doc.presentation.folders.FolderDetailScreen
@@ -157,6 +158,7 @@ fun AppNavGraph(
             HomeScreen(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
+                onSplitFile = { navController.navigate(Routes.SplitFile.path) },
                 onMergePdf = { navController.navigate(Routes.MergePdf.path) },
                 onCompressDoc = { navController.navigate(Routes.CompressDoc.path) },
                 onConvertFiles = { navController.navigate(Routes.ConvertFiles.path) },
@@ -238,6 +240,12 @@ fun AppNavGraph(
 
         composable(Routes.ConvertFiles.path) {
             ConvertFilesScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.SplitFile.path) {
+            SplitFileScreen(
                 onBack = { navController.popBackStack() },
             )
         }

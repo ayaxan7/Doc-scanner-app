@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onStartScan: () -> Unit,
     onUpload: () -> Unit,
+    onSplitFile: () -> Unit = {},
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
@@ -88,6 +89,7 @@ fun HomeScreen(
         uiState = uiState,
         onStartScan = onStartScan,
         onUpload = onUpload,
+        onSplitFile = onSplitFile,
         onMergePdf = onMergePdf,
         onCompressDoc = onCompressDoc,
         onConvertFiles = onConvertFiles,
@@ -119,6 +121,7 @@ fun HomeContent(
     uiState: HomeUiState,
     onStartScan: () -> Unit,
     onUpload: () -> Unit = {},
+    onSplitFile: () -> Unit = {},
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
@@ -213,6 +216,7 @@ fun HomeContent(
                         when (tool.title) {
                             "Scan" -> onStartScan()
                             "Upload" -> onUpload()
+                            "Split" -> onSplitFile()
                             "Merge Pdf" -> onMergePdf()
                             "Compress Doc" -> onCompressDoc()
                             "Convert Files" -> onConvertFiles()
