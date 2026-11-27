@@ -18,3 +18,4 @@ local.properties
 .kotlin
 /app/release/
 kagzio-keystore.jks
+app/google-services.json

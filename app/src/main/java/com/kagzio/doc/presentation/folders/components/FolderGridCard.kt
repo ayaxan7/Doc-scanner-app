@@ -192,46 +192,46 @@ fun FolderGridCard(
                         )
                     }
 
-                    if (onDeleteClick != null || onLongClick != null) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Box {
-                            IconButton(
-                                onClick = { menuExpanded = true },
-                                modifier = Modifier.size(26.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Options",
-                                    tint = Color(0xFF64748B),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Delete Folder", color = Color(0xFFDC2626)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = null,
-                                            tint = Color(0xFFDC2626),
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        if (onDeleteClick != null) {
-                                            onDeleteClick()
-                                        } else {
-                                            onLongClick?.invoke()
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
+//                    if (onDeleteClick != null || onLongClick != null) {
+//                        Spacer(modifier = Modifier.width(4.dp))
+//                        Box {
+//                            IconButton(
+//                                onClick = { menuExpanded = true },
+//                                modifier = Modifier.size(26.dp),
+//                            ) {
+//                                Icon(
+//                                    imageVector = Icons.Default.MoreVert,
+//                                    contentDescription = "Options",
+//                                    tint = Color(0xFF64748B),
+//                                    modifier = Modifier.size(18.dp),
+//                                )
+//                            }
+//
+//                            DropdownMenu(
+//                                expanded = menuExpanded,
+//                                onDismissRequest = { menuExpanded = false },
+//                            ) {
+//                                DropdownMenuItem(
+//                                    text = { Text("Delete Folder", color = Color(0xFFDC2626)) },
+//                                    leadingIcon = {
+//                                        Icon(
+//                                            imageVector = Icons.Default.Delete,
+//                                            contentDescription = null,
+//                                            tint = Color(0xFFDC2626),
+//                                        )
+//                                    },
+//                                    onClick = {
+//                                        menuExpanded = false
+//                                        if (onDeleteClick != null) {
+//                                            onDeleteClick()
+//                                        } else {
+//                                            onLongClick?.invoke()
+//                                        }
+//                                    },
+//                                )
+//                            }
+//                        }
+//                    }
                 }
             }
 

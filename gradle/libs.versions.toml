@@ -30,6 +30,8 @@ mlkitVisionCommon = "17.3.0"
 playServicesMlkitTextRecognitionCommon = "19.1.0"
 poiOoxml = "5.3.0"
 poiScratchpad = "5.3.0"
+googleGmsGoogleServices = "4.6.0"
+firebaseMessaging = "26.0.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -79,10 +81,12 @@ mlkit-vision-common = { group = "com.google.mlkit", name = "vision-common", vers
 play-services-mlkit-text-recognition-common = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition-common", version.ref = "playServicesMlkitTextRecognitionCommon" }
 poi-ooxml = { group = "org.apache.poi", name = "poi-ooxml", version.ref = "poiOoxml" }
 poi-scratchpad = { group = "org.apache.poi", name = "poi-scratchpad", version.ref = "poiScratchpad" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+google-gms-google-services = { id = "com.google.gms.google-services", version.ref = "googleGmsGoogleServices" }
 
