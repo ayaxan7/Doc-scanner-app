@@ -19,3 +19,5 @@ local.properties
 /app/release/
 kagzio-keystore.jks
 app/google-services.json
+push.sh
+push_all.py
