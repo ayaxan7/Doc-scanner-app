@@ -57,7 +57,7 @@ class ProfileViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        assertEquals("1.0", viewModel.uiState.value.appVersion)
+        assertEquals(com.kagzio.doc.BuildConfig.VERSION_NAME, viewModel.uiState.value.appVersion)
     }
 
     @Test

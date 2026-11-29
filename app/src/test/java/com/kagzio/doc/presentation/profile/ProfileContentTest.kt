@@ -1,13 +1,17 @@
 package com.kagzio.doc.presentation.profile
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.kagzio.doc.presentation.theme.ScanAppTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,35 +24,25 @@ class ProfileContentTest {
     val composeRule = createComposeRule()
 
     private val loadedState = ProfileUiState(
-        documentCount = 8,
+        userName = "Rohan Gaikwad",
+        userEmail = "rohangaikwad@gmail.com",
+        isPremium = true,
+        documentCount = 15,
         pageCount = 24,
         storageBytes = 5_120L,
-        appVersion = "1.0",
+        appVersion = "1.1",
         isLoading = false,
     )
 
-    @Test
-    fun showsTheLibraryStats() {
-        composeRule.setContent {
-            ScanAppTheme {
-                ProfileContent(
-                    uiState = loadedState,
-                    selectedNavIndex = 3,
-                    onNavItemSelected = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Documents").assertIsDisplayed()
-        composeRule.onNodeWithText("8").assertIsDisplayed()
-        composeRule.onNodeWithText("Pages").assertIsDisplayed()
-        composeRule.onNodeWithText("24").assertIsDisplayed()
-        composeRule.onNodeWithText("Storage").assertIsDisplayed()
-        composeRule.onNodeWithText("5 KB").assertIsDisplayed()
+    private fun scrollToText(text: String) {
+        composeRule
+            .onAllNodes(hasScrollAction())
+            .onFirst()
+            .performScrollToNode(hasText(text))
     }
 
     @Test
-    fun showsTheAppVersion() {
+    fun showsUserProfileDetails() {
         composeRule.setContent {
             ScanAppTheme {
                 ProfileContent(
@@ -59,12 +53,13 @@ class ProfileContentTest {
             }
         }
 
-        composeRule.onNodeWithText("App version").assertIsDisplayed()
-        composeRule.onNodeWithText("1.0").assertIsDisplayed()
+        composeRule.onNodeWithText("Rohan Gaikwad").assertIsDisplayed()
+        composeRule.onNodeWithText("rohangaikwad@gmail.com").assertIsDisplayed()
+        composeRule.onNodeWithText("Premium Member").assertIsDisplayed()
     }
 
     @Test
-    fun showsTheWorkspaceBranding() {
+    fun showsMyDocumentsCardWithDynamicCount() {
         composeRule.setContent {
             ScanAppTheme {
                 ProfileContent(
@@ -75,8 +70,118 @@ class ProfileContentTest {
             }
         }
 
-        composeRule.onNodeWithText("ScanApp").assertIsDisplayed()
-        composeRule.onNodeWithText("Your scanning workspace").assertIsDisplayed()
+        composeRule.onNodeWithText("My Document").assertIsDisplayed()
+        composeRule.onNodeWithText("15 Scan items").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsDefaultScanItemsWhenCountIsZero() {
+        composeRule.setContent {
+            ScanAppTheme {
+                ProfileContent(
+                    uiState = ProfileUiState(documentCount = 0),
+                    selectedNavIndex = 3,
+                    onNavItemSelected = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("My Document").assertIsDisplayed()
+        composeRule.onNodeWithText("220 Scan items").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsAllMenuItems() {
+        composeRule.setContent {
+            ScanAppTheme {
+                ProfileContent(
+                    uiState = loadedState,
+                    selectedNavIndex = 3,
+                    onNavItemSelected = {},
+                )
+            }
+        }
+
+        scrollToText("About App")
+        composeRule.onNodeWithText("About App").assertIsDisplayed()
+        scrollToText("Settings")
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        scrollToText("Trash")
+        composeRule.onNodeWithText("Trash").assertIsDisplayed()
+        scrollToText("Subscription")
+        composeRule.onNodeWithText("Subscription").assertIsDisplayed()
+        scrollToText("Help & Support")
+        composeRule.onNodeWithText("Help & Support").assertIsDisplayed()
+        scrollToText("Share App")
+        composeRule.onNodeWithText("Share App").assertIsDisplayed()
+        scrollToText("Sign Out")
+        composeRule.onNodeWithText("Sign Out").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsInviteAndShareBanner() {
+        composeRule.setContent {
+            ScanAppTheme {
+                ProfileContent(
+                    uiState = loadedState,
+                    selectedNavIndex = 3,
+                    onNavItemSelected = {},
+                )
+            }
+        }
+
+        scrollToText("Invite & Share")
+        composeRule.onNodeWithText("Invite & Share").assertIsDisplayed()
+        composeRule.onNodeWithText("Share it with your friends and simplify their document life").assertIsDisplayed()
+        composeRule.onNodeWithText("Share Now").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsMadeInIndiaFooter() {
+        composeRule.setContent {
+            ScanAppTheme {
+                ProfileContent(
+                    uiState = loadedState,
+                    selectedNavIndex = 3,
+                    onNavItemSelected = {},
+                )
+            }
+        }
+
+        scrollToText("Proudly Made in India")
+        composeRule.onNodeWithText("Proudly Made in India").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingMenuItemsInvokesCallbacks() {
+        var settingsClicked = false
+        var trashClicked = false
+        var signOutClicked = false
+
+        composeRule.setContent {
+            ScanAppTheme {
+                ProfileContent(
+                    uiState = loadedState,
+                    selectedNavIndex = 3,
+                    onNavItemSelected = {},
+                    onSettings = { settingsClicked = true },
+                    onTrash = { trashClicked = true },
+                    onSignOut = { signOutClicked = true },
+                )
+            }
+        }
+
+        scrollToText("Settings")
+        composeRule.onNodeWithText("Settings").performClick()
+        assertTrue(settingsClicked)
+
+        scrollToText("Trash")
+        composeRule.onNodeWithText("Trash").performClick()
+        assertTrue(trashClicked)
+
+        scrollToText("Sign Out")
+        composeRule.onNodeWithText("Sign Out").performClick()
+        assertTrue(signOutClicked)
     }
 
     @Test
@@ -93,26 +198,6 @@ class ProfileContentTest {
         }
 
         composeRule.onNodeWithContentDescription("Home").performClick()
-
         assertEquals(0, selected)
-    }
-
-    @Test
-    fun aFreshAccountShowsZeros() {
-        composeRule.setContent {
-            ScanAppTheme {
-                ProfileContent(
-                    uiState = ProfileUiState(appVersion = "1.0", isLoading = false),
-                    selectedNavIndex = 3,
-                    onNavItemSelected = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Documents").assertIsDisplayed()
-        composeRule.onNodeWithText("Storage").assertIsDisplayed()
-        composeRule.onNodeWithText("0 B").assertIsDisplayed()
-        val zeros = composeRule.onAllNodesWithText("0").fetchSemanticsNodes()
-        assertEquals(2, zeros.size)
     }
 }
