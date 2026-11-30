@@ -93,6 +93,11 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.firebase.messaging)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.play.app.update.ktx) {
+        exclude("org.jetbrains.compose", "foundation")
+        exclude("org.jetbrains.compose", "foundation-android")
+        exclude("org.jetbrains.compose", "runtime")
+    }
     implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

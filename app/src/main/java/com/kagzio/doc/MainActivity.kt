@@ -15,10 +15,13 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,20 +44,28 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.kagzio.doc.core.update.AppUpdateManager
+import com.kagzio.doc.core.update.AppUpdateUiState
 import com.kagzio.doc.data.local.SettingsPreferences
 import com.kagzio.doc.presentation.navigation.AppNavGraph
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.ScanAppTheme
+import com.kagzio.doc.presentation.update.UpdateProgressBanner
+import com.kagzio.doc.presentation.update.UpdateReadyBanner
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     @Inject lateinit var pendingScanPages: PendingScanPagesHolder
     @Inject lateinit var externalOpenIntentHolder: ExternalOpenIntentHolder
     @Inject lateinit var settingsPreferences: SettingsPreferences
+    @Inject lateinit var appUpdateManager: AppUpdateManager
 
     private var isUnlocked by mutableStateOf(false)
 
@@ -63,6 +74,18 @@ class MainActivity : FragmentActivity() {
         // Capture an external "open with" (PDF/CSV) intent before composing so AppNavGraph can
         // import and open it exactly once, even on a warm start (onNewIntent).
         externalOpenIntentHolder.submit(intent?.takeIf { isExternalOpenIntent(it) })
+
+        // One-time flexible update check at launch. Runs outside composition so it executes
+        // exactly once and does not retrigger on recomposition.
+        lifecycleScope.launch {
+            val appUpdateInfo = appUpdateManager.checkAvailability()
+            if (appUpdateInfo != null &&
+                appUpdateManager.uiState.value is AppUpdateUiState.UpdateAvailable
+            ) {
+                appUpdateManager.startFlexibleUpdate(appUpdateInfo, this@MainActivity)
+            }
+        }
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(
                 PrimaryBlue.toArgb()
@@ -71,17 +94,48 @@ class MainActivity : FragmentActivity() {
         setContent {
             ScanAppTheme(darkTheme = false) {
                 val appLockEnabled by settingsPreferences.appLockEnabled.collectAsStateWithLifecycle()
-                if (appLockEnabled && !isUnlocked) {
-                    LaunchedEffect(Unit) {
-                        promptBiometricUnlock()
+                val uiState by appUpdateManager.uiState.collectAsStateWithLifecycle()
+
+                val content = @Composable {
+                    if (appLockEnabled && !isUnlocked) {
+                        LaunchedEffect(Unit) {
+                            promptBiometricUnlock()
+                        }
+                        AppLockOverlay(onUnlockClick = { promptBiometricUnlock() })
+                    } else {
+                        NotificationPermissionRequest()
+                        AppNavGraph(
+                            pendingScanPages = pendingScanPages,
+                            externalOpenIntentHolder = externalOpenIntentHolder,
+                        )
                     }
-                    AppLockOverlay(onUnlockClick = { promptBiometricUnlock() })
-                } else {
-                    NotificationPermissionRequest()
-                    AppNavGraph(
-                        pendingScanPages = pendingScanPages,
-                        externalOpenIntentHolder = externalOpenIntentHolder,
-                    )
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Subtle, non-blocking progress banner while the flexible update downloads.
+                    val downloading = uiState as? AppUpdateUiState.Downloading
+                    if (downloading != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 56.dp), // below the top bar
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            UpdateProgressBanner(
+                                progress = downloading.progress,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
+
+                    // Update-ready banner: persists until the user restarts (install + app restart
+                    // is triggered by completeUpdate; we never call exitProcess()/System.exit()).
+                    if (uiState is AppUpdateUiState.Downloaded) {
+                        UpdateReadyBanner(onRestart = { appUpdateManager.completeUpdate() })
+                    }
                 }
             }
         }
@@ -92,6 +146,18 @@ class MainActivity : FragmentActivity() {
         if (settingsPreferences.appLockEnabled.value) {
             isUnlocked = false
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Reconcile listener after foreground return / Activity recreation without restarting
+        // any in-progress download.
+        appUpdateManager.ensureListenerRegistered()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        appUpdateManager.unregisterListener()
     }
 
     private fun promptBiometricUnlock() {
