@@ -11,4 +11,6 @@ data class Document(
     val documentType: DocumentType = DocumentType.SCANNED,
     /** The id of the folder this document is filed under, or null if uncategorized. */
     val folderId: String? = null,
+    /** Whether this document has been marked as a favourite by the user. */
+    val isFavourite: Boolean = false,
 )

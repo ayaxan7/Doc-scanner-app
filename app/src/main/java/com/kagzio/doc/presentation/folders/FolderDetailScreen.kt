@@ -81,6 +81,9 @@ fun FolderDetailScreen(
             onDocumentClick(docId)
         },
         onSortSelected = folderDetailViewModel::onSortOptionSelected,
+        onDocumentFavourite = { docId, isFav ->
+            folderDetailViewModel.toggleFavourite(docId, isFav)
+        },
         onDocumentShare = onDocumentShare,
         onDocumentDelete = {
             folderDetailViewModel.deleteDocument(it)
@@ -99,6 +102,7 @@ fun FolderDetailContent(
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long, String, Boolean) -> Unit = { _, _, _ -> },
     onSortSelected: (FolderSortOption) -> Unit = {},
+    onDocumentFavourite: (Long, Boolean) -> Unit = { _, _ -> },
     onDocumentShare: (Long) -> Unit = {},
     onDocumentDelete: (Long) -> Unit = {},
     onDeleteFolder: () -> Unit = {},
@@ -339,6 +343,10 @@ fun FolderDetailContent(
                             menuExpanded = expandedMenuDocId == docId,
                             onMenuDismiss = {
                                 expandedMenuDocId = null
+                            },
+                            onFavourite = {
+                                expandedMenuDocId = null
+                                onDocumentFavourite(docId, !document.isFavourite)
                             },
                             onShare = {
                                 expandedMenuDocId = null

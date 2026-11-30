@@ -25,6 +25,7 @@ fun DocumentEntity.toDomain(pageSizeProvider: PageSizeProvider): Document = Docu
     hashtags = hashtags.orEmpty(),
     documentType = DocumentType.fromStoredValue(documentType),
     folderId = folderId,
+    isFavourite = isFavourite,
 )
 
 fun DocumentEntity.toDetail(): DocumentDetail = DocumentDetail(

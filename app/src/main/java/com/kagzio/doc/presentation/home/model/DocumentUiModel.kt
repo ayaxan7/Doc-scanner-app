@@ -14,4 +14,5 @@ data class DocumentUiModel(
     val thumbnailPath: String? = null,
     val documentType: DocumentType = DocumentType.SCANNED,
     val createdAt: Long = 0L,
+    val isFavourite: Boolean = false,
 )

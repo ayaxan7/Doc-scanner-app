@@ -56,6 +56,7 @@ fun DocumentCard(
     onMenuClick: () -> Unit = {},
     menuExpanded: Boolean = false,
     onMenuDismiss: () -> Unit = {},
+    onFavourite: () -> Unit = {},
     onShare: () -> Unit = {},
     onDelete: () -> Unit = {}
 ) {
@@ -182,6 +183,38 @@ fun DocumentCard(
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, Color(0xFFF1F5F9), RoundedCornerShape(12.dp)),
                 ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (document.isFavourite) "Unfavourite" else "Favourite",
+                                fontSize = 14.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF1E293B),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (document.isFavourite) R.drawable.ic_heart else R.drawable.ic_profile_heart
+                                ),
+                                contentDescription = "Favourite",
+                                tint = if (document.isFavourite) PrimaryBlue else Color(0xFF64748B),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        contentPadding = PaddingValues(
+                            horizontal = 14.dp,
+                            vertical = 0.dp,
+                        ),
+                        onClick = onFavourite,
+                    )
+
+                    HorizontalDivider(
+                        color = Color(0xFFF1F5F9),
+                        thickness = 1.dp,
+                    )
+
                     DropdownMenuItem(
                         text = {
                             Text(

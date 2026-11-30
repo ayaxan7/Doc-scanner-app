@@ -95,3 +95,10 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         """.trimIndent())
     }
 }
+
+/** Adds the is_favourite column so documents can be marked as favourites. */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN is_favourite INTEGER NOT NULL DEFAULT 0")
+    }
+}

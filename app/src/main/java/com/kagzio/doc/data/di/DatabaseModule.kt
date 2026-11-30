@@ -12,6 +12,7 @@ import com.kagzio.doc.data.local.MIGRATION_5_6
 import com.kagzio.doc.data.local.MIGRATION_6_7
 import com.kagzio.doc.data.local.MIGRATION_7_8
 import com.kagzio.doc.data.local.MIGRATION_8_9
+import com.kagzio.doc.data.local.MIGRATION_9_10
 import com.kagzio.doc.data.local.RecentSearchDao
 import com.kagzio.doc.data.local.ScanDatabase
 import com.kagzio.doc.data.local.TrashDao
@@ -39,6 +40,7 @@ object DatabaseModule {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
+                MIGRATION_9_10,
             )
             .build()
 

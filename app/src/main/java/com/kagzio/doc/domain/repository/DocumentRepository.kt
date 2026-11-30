@@ -53,4 +53,10 @@ interface DocumentRepository {
 
     /** Removes a document record (and its page image files, plus its source file) from app storage. */
     suspend fun deleteDocument(documentId: Long) {}
+
+    /** Toggles the favourite flag for a document. */
+    suspend fun setFavourite(documentId: Long, isFavourite: Boolean) {}
+
+    /** Observes the list of favourite documents, emitting on every change. */
+    fun observeFavouriteDocuments(): Flow<List<Document>> = kotlinx.coroutines.flow.flowOf(emptyList())
 }

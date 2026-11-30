@@ -89,4 +89,10 @@ interface DocumentDao {
         """
     )
     suspend fun updateFolderId(documentId: Long, folderId: String?): Int
+
+    @Query("UPDATE documents SET is_favourite = :isFavourite WHERE id = :documentId")
+    suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Int
+
+    @Query("SELECT * FROM documents WHERE is_favourite = 1 ORDER BY createdAt DESC")
+    fun observeFavourites(): Flow<List<DocumentEntity>>
 }

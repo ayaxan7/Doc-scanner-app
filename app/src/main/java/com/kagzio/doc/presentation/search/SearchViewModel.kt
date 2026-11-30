@@ -137,6 +137,17 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun toggleFavourite(documentId: Long, isFavourite: Boolean) = viewModelScope.launch {
+        documentRepository.setFavourite(documentId, isFavourite)
+        _uiState.update { state ->
+            state.copy(
+                results = state.results.map { doc ->
+                    if (doc.id == documentId.toString()) doc.copy(isFavourite = isFavourite) else doc
+                }
+            )
+        }
+    }
+
     private companion object {
         const val SEARCH_DEBOUNCE_MILLIS = 300L
     }

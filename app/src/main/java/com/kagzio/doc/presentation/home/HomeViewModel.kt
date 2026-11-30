@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.core.result.AppResult
 import com.kagzio.doc.core.ui.UiText
+import com.kagzio.doc.data.local.SettingsPreferences
 import com.kagzio.doc.domain.model.DocumentDetail
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportedFile
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 import android.content.Context
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.flow.combine
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -32,6 +34,7 @@ class HomeViewModel @Inject constructor(
     private val documentRepository: DocumentRepository,
     private val exportDocumentPdf: ExportDocumentPdfUseCase,
     private val getDocumentDetail: GetDocumentDetailUseCase,
+    private val settingsPreferences: SettingsPreferences,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -40,7 +43,13 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            observeDocuments()
+            combine(
+                observeDocuments(),
+                documentRepository.observeFavouriteDocuments(),
+                settingsPreferences.favouriteDocumentsEnabled,
+            ) { documents, favourites, showFavourites ->
+                Triple(documents, favourites, showFavourites)
+            }
                 .catch { throwable ->
                     _uiState.update {
                         it.copy(
@@ -51,16 +60,23 @@ class HomeViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { documents ->
+                .collect { (documents, favourites, showFavourites) ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             documents = uiMapper.mapAll(documents),
+                            favouriteDocuments = uiMapper.mapAll(favourites),
+                            showFavourites = showFavourites,
                             error = null,
                         )
                     }
                 }
         }
+    }
+
+    /** Toggles the favourite status of a document. */
+    fun toggleFavourite(documentId: Long, isFavourite: Boolean) = viewModelScope.launch {
+        documentRepository.setFavourite(documentId, isFavourite)
     }
 
     /** Removes the document from Room and app storage. The observed list refreshes automatically. */

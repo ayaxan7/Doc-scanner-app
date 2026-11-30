@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,22 +46,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.kagzio.doc.R
+import com.kagzio.doc.presentation.common.components.ReceiptThumbnail
+import java.io.File
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.common.components.AiSmartTagsBanner
 import com.kagzio.doc.presentation.common.components.DocumentCard
 import com.kagzio.doc.presentation.common.components.SectionHeader
 import com.kagzio.doc.presentation.home.components.OpenFileBanner
+import com.kagzio.doc.presentation.home.model.DocumentUiModel
 import com.kagzio.doc.presentation.home.model.ToolItem
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.SecondaryColor
@@ -96,6 +105,9 @@ fun HomeScreen(
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
+        onDocumentFavourite = { docId, isFav ->
+            homeViewModel.toggleFavourite(docId, isFav)
+        },
         onDocumentDelete = { docId ->
             homeViewModel.deleteDocument(docId)
         },
@@ -128,6 +140,7 @@ fun HomeContent(
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
+    onDocumentFavourite: (Long, Boolean) -> Unit = { _, _ -> },
     onDocumentDelete: (Long) -> Unit = {},
     onDocumentShare: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -136,9 +149,13 @@ fun HomeContent(
     val tools = HomeDefaults.tools
     val favoriteDocs = HomeDefaults.favoriteDocuments
 
-    val recentDocs = uiState.documents
+    val recentDocs = if (uiState.showFavourites) {
+        uiState.documents.filterNot { it.isFavourite }
+    } else {
+        uiState.documents
+    }
 
-    var expandedMenuDocId by remember { mutableStateOf<Long?>(null) }
+    var expandedMenuKey by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val listState = rememberLazyListState()
 
     var controlsVisible by remember { mutableStateOf(true) }
@@ -236,7 +253,7 @@ fun HomeContent(
                     )
                 }
 
-                if (uiState.documents.isNotEmpty()) {
+                if (recentDocs.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -244,25 +261,30 @@ fun HomeContent(
                             title = "Recent Documents", onActionClick = {})
                     }
 
-                    items(uiState.documents.take(4)) { doc ->
+                    items(recentDocs.take(4)) { doc ->
                         val docId = doc.id.toLongOrNull() ?: 0L
+                        val menuKey = "recent" to docId
                         Spacer(modifier= Modifier.height(4.dp))
                         DocumentCard(
                             document = doc,
                             onClick = { onDocumentClick(docId) },
                             onMenuClick = {
-                                expandedMenuDocId = docId
+                                expandedMenuKey = menuKey
                             },
-                            menuExpanded = expandedMenuDocId == docId,
+                            menuExpanded = expandedMenuKey == menuKey,
                             onMenuDismiss = {
-                                expandedMenuDocId = null
+                                expandedMenuKey = null
+                            },
+                            onFavourite = {
+                                expandedMenuKey = null
+                                onDocumentFavourite(docId, !doc.isFavourite)
                             },
                             onShare = {
-                                expandedMenuDocId = null
+                                expandedMenuKey = null
                                 onDocumentShare(docId)
                             },
                             onDelete = {
-                                expandedMenuDocId = null
+                                expandedMenuKey = null
                                 onDocumentDelete(docId)
                             }
                         )
@@ -302,26 +324,44 @@ fun HomeContent(
 //                    }
                 }
 
-                // Favourite Documents - hidden until feature is implemented
-                if (false) {
+                // Favourite Documents
+                if (uiState.favouriteDocuments.isNotEmpty() && uiState.showFavourites) {
                     item {
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         SectionHeader(
-                            title = "Favourite Doc", actionText = null, onActionClick = null
+                            title = "Favourite Documents",
+                            actionText = null,
+                            onActionClick = null,
                         )
-
-                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Favourite Documents
-                    items(favoriteDocs) { doc ->
+                    items(uiState.favouriteDocuments) { doc ->
+                        val docId = doc.id.toLongOrNull() ?: 0L
+                        val menuKey = "fav" to docId
+                        Spacer(modifier = Modifier.height(4.dp))
                         DocumentCard(
                             document = doc,
-                            modifier = Modifier.padding(
-                                horizontal = 16.dp, vertical = 6.dp
-                            ),
-                            onClick = { onDocumentClick(doc.id.toLongOrNull() ?: 0L) },
+                            onClick = { onDocumentClick(docId) },
+                            onMenuClick = {
+                                expandedMenuKey = menuKey
+                            },
+                            menuExpanded = expandedMenuKey == menuKey,
+                            onMenuDismiss = {
+                                expandedMenuKey = null
+                            },
+                            onFavourite = {
+                                expandedMenuKey = null
+                                onDocumentFavourite(docId, !doc.isFavourite)
+                            },
+                            onShare = {
+                                expandedMenuKey = null
+                                onDocumentShare(docId)
+                            },
+                            onDelete = {
+                                expandedMenuKey = null
+                                onDocumentDelete(docId)
+                            },
                         )
                     }
                 }

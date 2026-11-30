@@ -106,6 +106,11 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
+    fun toggleFavourite(documentId: Long, isFavourite: Boolean) = viewModelScope.launch {
+        documentRepository.setFavourite(documentId, isFavourite)
+        loadDocuments()
+    }
+
     fun deleteDocument(documentId: Long) = viewModelScope.launch {
         val now = System.currentTimeMillis()
         // 1. Immediately update UI state so user sees "Updated just now" without delay

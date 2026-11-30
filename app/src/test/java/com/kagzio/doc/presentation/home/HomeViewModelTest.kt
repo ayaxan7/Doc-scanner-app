@@ -57,6 +57,7 @@ class HomeViewModelTest {
                 documentExporter = FakeDocumentExporter(),
             ),
             getDocumentDetail = GetDocumentDetailUseCase(repository),
+            settingsPreferences = com.kagzio.doc.data.local.SettingsPreferences(ApplicationProvider.getApplicationContext()),
             context = ApplicationProvider.getApplicationContext(),
         )
 
@@ -159,6 +160,7 @@ class HomeViewModelTest {
                 documentExporter = FakeDocumentExporter(),
             ),
             getDocumentDetail = GetDocumentDetailUseCase(broken),
+            settingsPreferences = com.kagzio.doc.data.local.SettingsPreferences(ApplicationProvider.getApplicationContext()),
             context = ApplicationProvider.getApplicationContext(),
         )
         advanceUntilIdle()

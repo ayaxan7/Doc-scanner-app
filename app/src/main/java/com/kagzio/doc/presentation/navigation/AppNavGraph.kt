@@ -41,7 +41,9 @@ import com.kagzio.doc.presentation.home.HomeScreen
 import com.kagzio.doc.presentation.home.ImportViewModel
 import com.kagzio.doc.presentation.home.buildImportFilePickerIntent
 import com.kagzio.doc.presentation.about.AboutAppScreen
+import com.kagzio.doc.presentation.about.PrivacyPolicyScreen
 import com.kagzio.doc.presentation.about.ThirdPartyLicensesScreen
+import com.kagzio.doc.presentation.settings.SettingsScreen
 import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
@@ -227,7 +229,14 @@ fun AppNavGraph(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
+                onSettings = { navController.navigate(Routes.Settings.path) },
                 onTrash = { navController.navigate(Routes.Trash.path) },
+            )
+        }
+
+        composable(Routes.Settings.path) {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 
@@ -241,6 +250,13 @@ fun AppNavGraph(
             AboutAppScreen(
                 onBack = { navController.popBackStack() },
                 onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
+                onPrivacyPolicy = { navController.navigate(Routes.PrivacyPolicy.path) },
+            )
+        }
+
+        composable(Routes.PrivacyPolicy.path) {
+            PrivacyPolicyScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 

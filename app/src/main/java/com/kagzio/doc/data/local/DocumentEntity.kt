@@ -26,4 +26,6 @@ data class DocumentEntity(
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String? = null,
     /** The id of the folder this document is filed under, or null if uncategorized. */
     @ColumnInfo(name = "folder_id") val folderId: String? = null,
+    /** Whether this document has been marked as a favourite by the user. */
+    @ColumnInfo(name = "is_favourite") val isFavourite: Boolean = false,
 )

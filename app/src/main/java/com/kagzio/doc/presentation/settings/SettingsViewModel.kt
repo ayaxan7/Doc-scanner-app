@@ -1,0 +1,29 @@
+package com.kagzio.doc.presentation.settings
+
+import androidx.lifecycle.ViewModel
+import com.kagzio.doc.data.local.SettingsPreferences
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.StateFlow
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsPreferences: SettingsPreferences,
+) : ViewModel() {
+
+    val appLockEnabled: StateFlow<Boolean> = settingsPreferences.appLockEnabled
+    val notificationsEnabled: StateFlow<Boolean> = settingsPreferences.notificationsEnabled
+    val favouriteDocumentsEnabled: StateFlow<Boolean> = settingsPreferences.favouriteDocumentsEnabled
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        settingsPreferences.setAppLockEnabled(enabled)
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        settingsPreferences.setNotificationsEnabled(enabled)
+    }
+
+    fun setFavouriteDocumentsEnabled(enabled: Boolean) {
+        settingsPreferences.setFavouriteDocumentsEnabled(enabled)
+    }
+}

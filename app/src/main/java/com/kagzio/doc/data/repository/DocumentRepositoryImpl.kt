@@ -164,4 +164,14 @@ class DocumentRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Unit =
+        withContext(dispatchers.io) {
+            documentDao.setFavourite(documentId, isFavourite)
+        }
+
+    override fun observeFavouriteDocuments(): Flow<List<Document>> =
+        documentDao.observeFavourites().map { entities ->
+            entities.map { it.toDomain(pageSizeProvider) }
+        }
 }

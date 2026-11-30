@@ -92,6 +92,9 @@ fun SearchScreen(
         },
         onRemoveRecentItem = searchViewModel::removeRecentSearch,
         onClearAllRecent = searchViewModel::clearAllRecentSearches,
+        onDocumentFavourite = { docId, isFav ->
+            searchViewModel.toggleFavourite(docId, isFav)
+        },
         onDocumentShare = { docId ->
             searchViewModel.shareDocument(docId) { exported ->
                 launchSystemShareSheet(context, exported)
@@ -113,6 +116,7 @@ fun SearchContent(
     onDocumentClick: (Long, String) -> Unit = { _, _ -> },
     onRemoveRecentItem: (Long) -> Unit = {},
     onClearAllRecent: () -> Unit = {},
+    onDocumentFavourite: (Long, Boolean) -> Unit = { _, _ -> },
     onDocumentShare: (Long) -> Unit = {},
     onDocumentDelete: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -257,6 +261,10 @@ fun SearchContent(
                             menuExpanded = expandedMenuDocId == docId,
                             onMenuDismiss = {
                                 expandedMenuDocId = null
+                            },
+                            onFavourite = {
+                                expandedMenuDocId = null
+                                onDocumentFavourite(docId, !document.isFavourite)
                             },
                             onShare = {
                                 expandedMenuDocId = null

@@ -32,6 +32,7 @@ class HomeUiMapper @Inject constructor() {
         thumbnailPath = document.thumbnailPath,
         documentType = document.documentType,
         createdAt = document.createdAt,
+        isFavourite = document.isFavourite,
     )
 
     fun mapAll(documents: List<Document>): List<DocumentUiModel> = documents.map(::map)
