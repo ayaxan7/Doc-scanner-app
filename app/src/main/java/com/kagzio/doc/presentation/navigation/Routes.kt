@@ -71,6 +71,14 @@ sealed class Routes {
         override val path = "split_file"
         override val template = "split_file"
     }
+    object AboutApp : Routes() {
+        override val path = "about_app"
+        override val template = "about_app"
+    }
+    object ThirdPartyLicenses : Routes() {
+        override val path = "third_party_licenses"
+        override val template = "third_party_licenses"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {

@@ -40,6 +40,8 @@ import com.kagzio.doc.presentation.folders.FoldersScreen
 import com.kagzio.doc.presentation.home.HomeScreen
 import com.kagzio.doc.presentation.home.ImportViewModel
 import com.kagzio.doc.presentation.home.buildImportFilePickerIntent
+import com.kagzio.doc.presentation.about.AboutAppScreen
+import com.kagzio.doc.presentation.about.ThirdPartyLicensesScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
@@ -223,6 +225,28 @@ fun AppNavGraph(
                 onNavItemSelected = onNavItemSelected,
                 onStartScan = onStartScan,
                 onUpload = onUpload,
+                onAboutApp = { navController.navigate(Routes.AboutApp.path) },
+            )
+        }
+
+        composable(Routes.AboutApp.path) {
+            AboutAppScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onStartScan = onStartScan,
+                onUpload = onUpload,
+                onBack = { navController.popBackStack() },
+                onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
+            )
+        }
+
+        composable(Routes.ThirdPartyLicenses.path) {
+            ThirdPartyLicensesScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onStartScan = onStartScan,
+                onUpload = onUpload,
+                onBack = { navController.popBackStack() },
             )
         }
 

@@ -58,6 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.BottomNavigationBar
+import com.kagzio.doc.presentation.common.components.InviteAndShareCard
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -547,82 +548,7 @@ private fun ProfileMenuItem(
     }
 }
 
-@Composable
-private fun InviteAndShareCard(
-    onShareNow: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFF3B0764),
-                            Color(0xFF1E40AF),
-                            Color(0xFF0284C7),
-                        ),
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                )
-                .padding(16.dp),
-        ) {
-            // Watermark decoration in background
-            Icon(
-                painter = painterResource(id = R.drawable.ic_profile_share_now),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.15f),
-                modifier = Modifier
-                    .size(90.dp)
-                    .align(Alignment.BottomEnd),
-            )
 
-            Column(
-                modifier = Modifier.fillMaxWidth(0.85f),
-            ) {
-                Text(
-                    text = "Invite & Share",
-                    style = tightStyle(16, FontWeight.Bold, Color.White),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Share it with your friends and simplify their document life",
-                    style = tightStyle(12, FontWeight.Normal, Color.White.copy(alpha = 0.85f)),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // "Share Now" pill button
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFF0F399B).copy(alpha = 0.7f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                        .clickable(onClick = onShareNow)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_profile_share_now),
-                        contentDescription = "Share Now",
-                        tint = Color.White,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Share Now",
-                        style = tightStyle(11, FontWeight.SemiBold, Color.White),
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun MadeInIndiaFooter(
@@ -636,8 +562,8 @@ private fun MadeInIndiaFooter(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(id = R.drawable.ic_profile_heart),
-            contentDescription = null,
+            painter = painterResource(id = R.drawable.ic_heart),
+            contentDescription = "Made in India",
             tint = PrimaryBlue,
             modifier = Modifier.size(16.dp),
         )

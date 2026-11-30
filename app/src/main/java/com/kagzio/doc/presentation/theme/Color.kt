@@ -28,3 +28,7 @@ val NavInactive = Color(0xFF78AAF5)
 
 /** Colour for currently-inactive/unselected UI elements (icons in bottom-sheets, etc.). */
 val InactiveGray = Color(0xFF575757)
+
+// Card gradient colors (#0052CC -> #520067)
+val GradientBlueStart = Color(0xFF0052CC)
+val GradientPurpleEnd = Color(0xFF520067)
