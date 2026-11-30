@@ -257,9 +257,8 @@ private fun AboutAppMenuSection(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // Resolve icon resource or fallback until user places their XML assets in res/drawable/
-    val rateAppIcon = remember(context) { getDrawableId(context, "ic_rate_the_app_icon", R.drawable.ic_heart) }
-    val termsIcon = remember(context) { getDrawableId(context, "ic_terms_conditions_icon", R.drawable.ic_profile_document) }
+    val rateAppIcon = remember(context) { getDrawableId(context, "ic_rate_app", R.drawable.ic_heart) }
+    val termsIcon = remember(context) { getDrawableId(context, "ic_terms", R.drawable.ic_profile_document) }
     val licensesIcon = remember(context) { getDrawableId(context, "ic_third_party_licenses_icon", R.drawable.ic_profile_settings) }
     val privacyIcon = remember(context) { getDrawableId(context, "ic_privacy_policy_icon", R.drawable.ic_profile_about) }
 
@@ -394,7 +393,7 @@ private fun MadeInIndiaFooter(
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_heart),
-            contentDescription = null,
+            contentDescription = "Made In India",
             tint = PrimaryBlue,
             modifier = Modifier.size(16.dp),
         )
