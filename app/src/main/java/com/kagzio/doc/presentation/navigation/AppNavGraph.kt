@@ -42,6 +42,7 @@ import com.kagzio.doc.presentation.home.ImportViewModel
 import com.kagzio.doc.presentation.home.buildImportFilePickerIntent
 import com.kagzio.doc.presentation.about.AboutAppScreen
 import com.kagzio.doc.presentation.about.PrivacyPolicyScreen
+import com.kagzio.doc.presentation.about.TermsAndConditionsScreen
 import com.kagzio.doc.presentation.about.ThirdPartyLicensesScreen
 import com.kagzio.doc.presentation.settings.SettingsScreen
 import com.kagzio.doc.presentation.trash.TrashScreen
@@ -249,8 +250,15 @@ fun AppNavGraph(
         composable(Routes.AboutApp.path) {
             AboutAppScreen(
                 onBack = { navController.popBackStack() },
+                onTermsConditions = { navController.navigate(Routes.TermsAndConditions.path) },
                 onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
                 onPrivacyPolicy = { navController.navigate(Routes.PrivacyPolicy.path) },
+            )
+        }
+
+        composable(Routes.TermsAndConditions.path) {
+            TermsAndConditionsScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 

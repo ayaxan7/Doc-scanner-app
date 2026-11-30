@@ -91,6 +91,10 @@ sealed class Routes {
         override val path = "privacy_policy"
         override val template = "privacy_policy"
     }
+    object TermsAndConditions : Routes() {
+        override val path = "terms_and_conditions"
+        override val template = "terms_and_conditions"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {
