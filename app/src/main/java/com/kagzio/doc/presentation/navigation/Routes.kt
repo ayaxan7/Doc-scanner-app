@@ -79,6 +79,10 @@ sealed class Routes {
         override val path = "third_party_licenses"
         override val template = "third_party_licenses"
     }
+    object Trash : Routes() {
+        override val path = "trash"
+        override val template = "trash"
+    }
 
     // ── Scan graph destinations ────────────────────────────────────
     object ScanGraph : Routes() {

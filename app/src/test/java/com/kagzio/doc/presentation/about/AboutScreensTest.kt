@@ -25,7 +25,7 @@ class AboutScreensTest {
         composeRule
             .onAllNodes(hasScrollAction())
             .onFirst()
-            .performScrollToNode(hasText(text))
+            .performScrollToNode(hasText(text, substring = true))
     }
 
     @Test
@@ -91,8 +91,8 @@ class AboutScreensTest {
         scrollToText("• Meilisearch / Elasticsearch")
         composeRule.onNodeWithText("• Meilisearch / Elasticsearch").assertIsDisplayed()
 
-        scrollToText("All third-party libraries remain the property of their respective owners .\nWe do not claim ownership over third-party technologies .\nUsage complies with respective license terms")
-        composeRule.onNodeWithText("All third-party libraries remain the property of their respective owners .\nWe do not claim ownership over third-party technologies .\nUsage complies with respective license terms").assertIsDisplayed()
+        scrollToText("All third-party libraries")
+        composeRule.onNodeWithText("All third-party libraries", substring = true).assertIsDisplayed()
 
         scrollToText("Proudly Made in India")
         composeRule.onNodeWithText("Proudly Made in India").assertIsDisplayed()

@@ -42,6 +42,7 @@ import com.kagzio.doc.presentation.home.ImportViewModel
 import com.kagzio.doc.presentation.home.buildImportFilePickerIntent
 import com.kagzio.doc.presentation.about.AboutAppScreen
 import com.kagzio.doc.presentation.about.ThirdPartyLicensesScreen
+import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
@@ -226,6 +227,17 @@ fun AppNavGraph(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
+                onTrash = { navController.navigate(Routes.Trash.path) },
+            )
+        }
+
+        composable(Routes.Trash.path) {
+            TrashScreen(
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
+                onStartScan = onStartScan,
+                onUpload = onUpload,
+                onBack = { navController.popBackStack() },
             )
         }
 

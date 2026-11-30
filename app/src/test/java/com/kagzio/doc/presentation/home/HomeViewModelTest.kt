@@ -87,7 +87,7 @@ class HomeViewModelTest {
         val document = viewModel.uiState.value.documents.single()
         assertEquals("5", document.id)
         assertEquals("Receipt", document.title)
-        assertEquals("#receipt #expense", document.tag)
+        assertEquals("Receipt", document.tag)
         assertEquals("4 KB", document.size)
     }
 

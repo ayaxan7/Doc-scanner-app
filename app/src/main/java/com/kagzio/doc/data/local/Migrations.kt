@@ -70,3 +70,28 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE folders ADD COLUMN last_updated_at INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/** Adds the trash_documents table for soft-deleted documents with 30-day retention. */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `trash_documents` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `original_document_id` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `deleted_at` INTEGER NOT NULL,
+                `pageCount` INTEGER NOT NULL,
+                `pagePaths` TEXT NOT NULL,
+                `pdf_path` TEXT,
+                `summary` TEXT,
+                `keyPoints` TEXT,
+                `hashtags` TEXT,
+                `document_type` INTEGER NOT NULL DEFAULT 0,
+                `source_path` TEXT,
+                `thumbnail_path` TEXT,
+                `folder_id` TEXT
+            )
+        """.trimIndent())
+    }
+}

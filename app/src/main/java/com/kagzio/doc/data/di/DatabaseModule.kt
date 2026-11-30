@@ -11,8 +11,10 @@ import com.kagzio.doc.data.local.MIGRATION_4_5
 import com.kagzio.doc.data.local.MIGRATION_5_6
 import com.kagzio.doc.data.local.MIGRATION_6_7
 import com.kagzio.doc.data.local.MIGRATION_7_8
+import com.kagzio.doc.data.local.MIGRATION_8_9
 import com.kagzio.doc.data.local.RecentSearchDao
 import com.kagzio.doc.data.local.ScanDatabase
+import com.kagzio.doc.data.local.TrashDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -28,7 +30,16 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ScanDatabase =
         Room.databaseBuilder(context, ScanDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7,
+                MIGRATION_7_8,
+                MIGRATION_8_9,
+            )
             .build()
 
     @Provides
@@ -39,6 +50,9 @@ object DatabaseModule {
 
     @Provides
     fun provideRecentSearchDao(database: ScanDatabase): RecentSearchDao = database.recentSearchDao()
+
+    @Provides
+    fun provideTrashDao(database: ScanDatabase): TrashDao = database.trashDao()
 
     private const val DATABASE_NAME = "scan_app.db"
 }

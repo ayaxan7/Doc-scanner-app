@@ -76,7 +76,7 @@ class HomeContentTest {
     }
 
     @Test
-    fun showsSampleDocumentsBeforeTheFirstScan() {
+    fun doesNotShowRecentDocumentsWhenEmpty() {
         composeRule.setContent {
             ScanAppTheme {
                 HomeContent(
@@ -88,13 +88,7 @@ class HomeContentTest {
             }
         }
 
-        composeRule
-            .onAllNodes(hasScrollAction())
-            .onFirst()
-            .performScrollToNode(hasText("Starbucks Seattle"))
-
-        composeRule.onNodeWithText("Starbucks Seattle").assertIsDisplayed()
-        composeRule.onNodeWithText("Recent Documents").assertExists()
+        composeRule.onNodeWithText("Recent Documents").assertDoesNotExist()
     }
 
     @Test

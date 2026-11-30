@@ -13,8 +13,10 @@ import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.PageSizeProvider
 import com.kagzio.doc.data.local.FolderDao
 import com.kagzio.doc.data.local.FolderEntity
+import com.kagzio.doc.data.local.TrashDao
+import com.kagzio.doc.data.mapper.toTrashEntity
 import com.kagzio.doc.domain.model.SeedFolders
-import java.io.File
+import com.kagzio.doc.domain.time.CloudTimeProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,8 @@ import kotlinx.coroutines.withContext
 class DocumentRepositoryImpl @Inject constructor(
     private val documentDao: DocumentDao,
     private val folderDao: FolderDao,
+    private val trashDao: TrashDao,
+    private val cloudTimeProvider: CloudTimeProvider,
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
 ) : DocumentRepository {
@@ -135,8 +139,9 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
         val folderId = entity.folderId
-        entity.pagePaths.forEach { path -> File(path).delete() }
-        entity.sourcePath?.let { File(it).delete() }
+        val deletedAt = cloudTimeProvider.nowMillis()
+        // Move to Trash table without deleting physical files so it can be restored within 30 days.
+        trashDao.insert(entity.toTrashEntity(deletedAt))
         documentDao.deleteDocumentById(documentId)
         if (!folderId.isNullOrBlank()) {
             val now = System.currentTimeMillis()

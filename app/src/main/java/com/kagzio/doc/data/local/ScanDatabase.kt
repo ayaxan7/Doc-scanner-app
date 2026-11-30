@@ -5,8 +5,13 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [DocumentEntity::class, FolderEntity::class, RecentSearchEntity::class],
-    version = 8,
+    entities = [
+        DocumentEntity::class,
+        FolderEntity::class,
+        RecentSearchEntity::class,
+        TrashDocumentEntity::class,
+    ],
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -17,4 +22,6 @@ abstract class ScanDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
 
     abstract fun recentSearchDao(): RecentSearchDao
+
+    abstract fun trashDao(): TrashDao
 }

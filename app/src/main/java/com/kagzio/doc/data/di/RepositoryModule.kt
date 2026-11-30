@@ -11,6 +11,8 @@ import com.kagzio.doc.data.ocr.MlKitOcrEngine
 import com.kagzio.doc.data.repository.DocumentRepositoryImpl
 import com.kagzio.doc.data.repository.FolderRepositoryImpl
 import com.kagzio.doc.data.repository.RecentSearchRepositoryImpl
+import com.kagzio.doc.data.repository.TrashRepositoryImpl
+import com.kagzio.doc.data.time.FirebaseCloudTimeProvider
 import com.kagzio.doc.domain.repository.DocumentAnalyzer
 import com.kagzio.doc.domain.repository.DocumentExporter
 import com.kagzio.doc.domain.repository.DocumentRepository
@@ -22,6 +24,8 @@ import com.kagzio.doc.domain.repository.PageImageEncoder
 import com.kagzio.doc.domain.repository.PageImageProcessor
 import com.kagzio.doc.domain.repository.RecentSearchRepository
 import com.kagzio.doc.domain.repository.ScanSessionRepository
+import com.kagzio.doc.domain.repository.TrashRepository
+import com.kagzio.doc.domain.time.CloudTimeProvider
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -63,4 +67,10 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindRecentSearchRepository(impl: RecentSearchRepositoryImpl): RecentSearchRepository
+
+    @Binds
+    abstract fun bindTrashRepository(impl: TrashRepositoryImpl): TrashRepository
+
+    @Binds
+    abstract fun bindCloudTimeProvider(impl: FirebaseCloudTimeProvider): CloudTimeProvider
 }
