@@ -55,6 +55,8 @@ import com.kagzio.doc.presentation.scanner.CropScreen
 import com.kagzio.doc.presentation.scanner.ScanViewModel
 import com.kagzio.doc.presentation.scanner.ScannerEvent
 import com.kagzio.doc.presentation.search.SearchScreen
+import com.kagzio.doc.core.util.launchShareAppSheet
+import com.kagzio.doc.core.util.openRateAppLink
 
 @Composable
 fun AppNavGraph(
@@ -232,12 +234,14 @@ fun AppNavGraph(
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
                 onSettings = { navController.navigate(Routes.Settings.path) },
                 onTrash = { navController.navigate(Routes.Trash.path) },
+                onShareApp = { launchShareAppSheet(context) },
             )
         }
 
         composable(Routes.Settings.path) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
+                onShareApp = { launchShareAppSheet(context) },
             )
         }
 
@@ -250,9 +254,11 @@ fun AppNavGraph(
         composable(Routes.AboutApp.path) {
             AboutAppScreen(
                 onBack = { navController.popBackStack() },
+                onRateApp = { openRateAppLink(context) },
                 onTermsConditions = { navController.navigate(Routes.TermsAndConditions.path) },
                 onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
                 onPrivacyPolicy = { navController.navigate(Routes.PrivacyPolicy.path) },
+                onShareNow = { launchShareAppSheet(context) },
             )
         }
 
