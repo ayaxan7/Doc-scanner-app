@@ -35,8 +35,6 @@ class TrashContentTest {
             ScanAppTheme {
                 TrashContent(
                     uiState = TrashUiState(documents = sampleItems),
-                    selectedNavIndex = 3,
-                    onNavItemSelected = {},
                 )
             }
         }
@@ -47,6 +45,20 @@ class TrashContentTest {
         composeRule.onNodeWithText("Bill").assertIsDisplayed()
         composeRule.onNodeWithText("Restore").assertIsDisplayed()
         composeRule.onNodeWithText("Delete").assertIsDisplayed()
+    }
+
+    @Test
+    fun doesNotShowBottomBarOrFloatingActionButtons() {
+        composeRule.setContent {
+            ScanAppTheme {
+                TrashContent(
+                    uiState = TrashUiState(documents = sampleItems),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Profile").assertDoesNotExist()
     }
 
     @Test

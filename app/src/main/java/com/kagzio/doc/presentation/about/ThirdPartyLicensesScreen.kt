@@ -1,12 +1,5 @@
 package com.kagzio.doc.presentation.about
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -37,12 +30,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +49,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kagzio.doc.R
-import com.kagzio.doc.presentation.common.BottomNavigationBar
-import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.theme.GradientBlueStart
 import com.kagzio.doc.presentation.theme.GradientPurpleEnd
 import com.kagzio.doc.presentation.theme.PrimaryBlue
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 private fun tightStyle(
     fontSize: Int,
@@ -86,116 +72,57 @@ private val TextDarkColor = Color(0xFF1E293B)
 
 @Composable
 fun ThirdPartyLicensesScreen(
-    selectedNavIndex: Int,
-    onNavItemSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    selectedNavIndex: Int = 3,
+    onNavItemSelected: (Int) -> Unit = {},
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
-    onBack: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
-    var controlsVisible by remember { mutableStateOf(true) }
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }.distinctUntilChanged().collect { isAtTop ->
-            controlsVisible = isAtTop
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                ThirdPartyLicensesTopBar(onBack = onBack)
-            },
-            containerColor = BackgroundOffWhite,
-        ) { innerPadding ->
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                // Last Updated Badge
-                item {
-                    LastUpdatedBadge(date = "April 2026")
-                }
-
-                // Intro Text
-                item {
-                    Text(
-                        text = "Cogzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
-                        style = tightStyle(14, FontWeight.Normal, TextDarkColor, lineHeight = 14),
-                    )
-                }
-
-                // Gradient Licenses Card
-                item {
-                    LicensesGradientCard()
-                }
-
-                // Yellow Warning Card
-                item {
-                    LicenseWarningCard()
-                }
-
-                // Footer: Proudly Made in India
-                item {
-                    MadeInIndiaFooter()
-                }
-            }
-        }
-
-        // Floating Action Buttons
-        AnimatedVisibility(
-            visible = controlsVisible,
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            ThirdPartyLicensesTopBar(onBack = onBack)
+        },
+        containerColor = BackgroundOffWhite,
+    ) { innerPadding ->
+        LazyColumn(
+            state = listState,
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                    end = 16.dp,
-                    bottom = 100.dp,
-                ),
-            enter = slideInHorizontally(
-                initialOffsetX = { it },
-            ) + fadeIn(),
-            exit = slideOutHorizontally(
-                targetOffsetX = { it },
-            ) + fadeOut(),
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload,
-                    onClick = onUpload,
-                )
+            // Last Updated Badge
+            item {
+                LastUpdatedBadge(date = "April 2026")
+            }
 
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan,
-                    onClick = onStartScan,
+            // Intro Text
+            item {
+                Text(
+                    text = "Cogzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
+                    style = tightStyle(14, FontWeight.Normal, TextDarkColor, lineHeight = 14),
                 )
             }
-        }
 
-        // Floating bottom navigation
-        AnimatedVisibility(
-            visible = controlsVisible,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 36.dp),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            BottomNavigationBar(
-                selectedIndex = selectedNavIndex,
-                onItemSelected = onNavItemSelected,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Gradient Licenses Card
+            item {
+                LicensesGradientCard()
+            }
+
+            // Yellow Warning Card
+            item {
+                LicenseWarningCard()
+            }
+
+            // Footer: Proudly Made in India
+            item {
+                MadeInIndiaFooter()
+            }
         }
     }
 }

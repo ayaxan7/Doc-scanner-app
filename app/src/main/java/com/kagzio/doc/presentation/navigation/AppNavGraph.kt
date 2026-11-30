@@ -233,20 +233,12 @@ fun AppNavGraph(
 
         composable(Routes.Trash.path) {
             TrashScreen(
-                selectedNavIndex = selectedNavIndex,
-                onNavItemSelected = onNavItemSelected,
-                onStartScan = onStartScan,
-                onUpload = onUpload,
                 onBack = { navController.popBackStack() },
             )
         }
 
         composable(Routes.AboutApp.path) {
             AboutAppScreen(
-                selectedNavIndex = selectedNavIndex,
-                onNavItemSelected = onNavItemSelected,
-                onStartScan = onStartScan,
-                onUpload = onUpload,
                 onBack = { navController.popBackStack() },
                 onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
             )
@@ -254,10 +246,6 @@ fun AppNavGraph(
 
         composable(Routes.ThirdPartyLicenses.path) {
             ThirdPartyLicensesScreen(
-                selectedNavIndex = selectedNavIndex,
-                onNavItemSelected = onNavItemSelected,
-                onStartScan = onStartScan,
-                onUpload = onUpload,
                 onBack = { navController.popBackStack() },
             )
         }

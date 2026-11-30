@@ -97,4 +97,33 @@ class AboutScreensTest {
         scrollToText("Proudly Made in India")
         composeRule.onNodeWithText("Proudly Made in India").assertIsDisplayed()
     }
+
+    @Test
+    fun aboutAppScreen_doesNotShowBottomBarOrFloatingActionButtons() {
+        composeRule.setContent {
+            ScanAppTheme {
+                AboutAppScreen(
+                    onBack = {},
+                    appVersion = "1.0.0",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun thirdPartyLicensesScreen_doesNotShowBottomBarOrFloatingActionButtons() {
+        composeRule.setContent {
+            ScanAppTheme {
+                ThirdPartyLicensesScreen(
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Profile").assertDoesNotExist()
+    }
 }

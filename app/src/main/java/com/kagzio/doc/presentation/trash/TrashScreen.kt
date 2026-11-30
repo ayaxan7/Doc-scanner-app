@@ -1,12 +1,5 @@
 package com.kagzio.doc.presentation.trash
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,12 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,11 +52,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.kagzio.doc.R
-import com.kagzio.doc.presentation.common.BottomNavigationBar
-import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TagBlueBg
-import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 
 private fun tightStyle(
@@ -94,12 +80,12 @@ private val DialogButtonGradient = Brush.horizontalGradient(
 
 @Composable
 fun TrashScreen(
-    selectedNavIndex: Int,
-    onNavItemSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    selectedNavIndex: Int = 3,
+    onNavItemSelected: (Int) -> Unit = {},
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
-    onBack: () -> Unit = {},
     trashViewModel: TrashViewModel = hiltViewModel(),
 ) {
     val uiState by trashViewModel.uiState.collectAsStateWithLifecycle()
@@ -144,9 +130,9 @@ fun TrashScreen(
 @Composable
 fun TrashContent(
     uiState: TrashUiState,
-    selectedNavIndex: Int,
-    onNavItemSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    selectedNavIndex: Int = 3,
+    onNavItemSelected: (Int) -> Unit = {},
     onStartScan: () -> Unit = {},
     onUpload: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -154,109 +140,50 @@ fun TrashContent(
     onDeletePermanentlyClick: (TrashItemUiModel) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
-    var controlsVisible by remember { mutableStateOf(true) }
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }.distinctUntilChanged().collect { isAtTop ->
-            controlsVisible = isAtTop
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                TrashTopBar(onBack = onBack)
-            },
-            containerColor = BackgroundOffWhite,
-        ) { innerPadding ->
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (uiState.documents.isEmpty() && !uiState.isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Trash is empty",
-                                style = tightStyle(15, FontWeight.Medium, TextMutedColor),
-                            )
-                        }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TrashTopBar(onBack = onBack)
+        },
+        containerColor = BackgroundOffWhite,
+    ) { innerPadding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (uiState.documents.isEmpty() && !uiState.isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Trash is empty",
+                            style = tightStyle(15, FontWeight.Medium, TextMutedColor),
+                        )
                     }
                 }
-
-                items(uiState.documents, key = { it.id }) { item ->
-                    TrashDocumentCard(
-                        item = item,
-                        onRestore = { onRestoreClick(item) },
-                        onDelete = { onDeletePermanentlyClick(item) },
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    MadeInIndiaFooter()
-                }
             }
-        }
 
-        // Floating Action Buttons
-        AnimatedVisibility(
-            visible = controlsVisible,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                    end = 16.dp,
-                    bottom = 100.dp,
-                ),
-            enter = slideInHorizontally(
-                initialOffsetX = { it },
-            ) + fadeIn(),
-            exit = slideOutHorizontally(
-                targetOffsetX = { it },
-            ) + fadeOut(),
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload,
-                    onClick = onUpload,
-                )
-
-                FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan,
-                    onClick = onStartScan,
+            items(uiState.documents, key = { it.id }) { item ->
+                TrashDocumentCard(
+                    item = item,
+                    onRestore = { onRestoreClick(item) },
+                    onDelete = { onDeletePermanentlyClick(item) },
                 )
             }
-        }
 
-        // Floating bottom navigation
-        AnimatedVisibility(
-            visible = controlsVisible,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 36.dp),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            BottomNavigationBar(
-                selectedIndex = selectedNavIndex,
-                onItemSelected = onNavItemSelected,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                MadeInIndiaFooter()
+            }
         }
     }
 }
