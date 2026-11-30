@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kagzio.doc.R
+import com.kagzio.doc.presentation.theme.GradientBlueStart
+import com.kagzio.doc.presentation.theme.GradientPurpleEnd
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 
 private fun tightStyle(
@@ -81,7 +83,7 @@ fun PrivacyPolicyScreen(
                         .clip(CircleShape)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF4A1078), Color(0xFF0F4C97)),
+                                listOf(GradientPurpleEnd, GradientBlueStart),
                             ),
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -97,11 +99,7 @@ fun PrivacyPolicyScreen(
             item {
                 Text(
                     text = "Welcome to Cogzio. Your privacy is important to us. This policy explains how we collect, use, and protect your information.",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = Color(0xFF1E293B),
-                    ),
+                    style = tightStyle(14, FontWeight.Normal, Color(0xFF1E293B)),
                 )
             }
 
@@ -112,11 +110,9 @@ fun PrivacyPolicyScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(
-                            Brush.verticalGradient(
+                            Brush.horizontalGradient(
                                 listOf(
-                                    Color(0xFF4A1078),
-                                    Color(0xFF1E3A8A),
-                                    Color(0xFF0F4C97),
+                                    GradientBlueStart,GradientPurpleEnd
                                 ),
                             ),
                         )
@@ -171,11 +167,7 @@ fun PrivacyPolicyScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "However, no system is 100% secure.",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            color = Color.White.copy(alpha = 0.9f),
-                        ),
+                        style = tightStyle(13, FontWeight.Normal, Color.White.copy(alpha = 0.9f)),
                     )
 
                     DashedPolicyDivider()
@@ -208,14 +200,8 @@ fun PrivacyPolicyScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "We collect basic account and document data to provide scanning and AI features.\nYour data is not sold and is handled securely.",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = PrimaryBlue,
-                            textAlign = TextAlign.Center,
-                        ),
+                        text = "We collect basic account and document data to provide scanning and AI features. Your data is not sold and is handled securely.",
+                        style = tightStyle(13, FontWeight.Medium, PrimaryBlue, TextAlign.Center),
                     )
                 }
             }
@@ -289,12 +275,7 @@ private fun PolicySectionTitle(text: String) {
 private fun PolicySubTitle(text: String) {
     Text(
         text = text,
-        style = TextStyle(
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-        ),
+        style = tightStyle(13, FontWeight.SemiBold, Color.White),
     )
 }
 
@@ -308,20 +289,12 @@ private fun PolicyBullet(text: String) {
     ) {
         Text(
             text = "•",
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = Color.White.copy(alpha = 0.9f),
-            ),
+            style = tightStyle(13, FontWeight.Normal, Color.White.copy(alpha = 0.9f)),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = text,
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = Color.White.copy(alpha = 0.9f),
-            ),
+            style = tightStyle(13, FontWeight.Normal, Color.White.copy(alpha = 0.9f)),
         )
     }
 }
