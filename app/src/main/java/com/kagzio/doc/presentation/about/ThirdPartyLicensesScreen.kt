@@ -427,7 +427,7 @@ private fun MadeInIndiaFooter(
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_heart),
-            contentDescription = null,
+            contentDescription = "Made in India",
             tint = PrimaryBlue,
             modifier = Modifier.size(16.dp),
         )
