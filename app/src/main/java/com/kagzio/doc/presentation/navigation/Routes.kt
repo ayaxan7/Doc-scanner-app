@@ -27,6 +27,10 @@ sealed class Routes {
         override val path = "home"
         override val template = "home"
     }
+    object Auth : Routes() {
+        override val path = "auth"
+        override val template = "auth"
+    }
     object Search : Routes() {
         override val path = "search"
         override val template = "search"
@@ -131,6 +135,7 @@ sealed class Routes {
          * Used to match the current back stack entry's route against known types.
          */
         fun fromString(path: String?): Routes? = when (path) {
+            "auth" -> Auth
             "home" -> Home
             "search" -> Search
             "folders" -> Folders

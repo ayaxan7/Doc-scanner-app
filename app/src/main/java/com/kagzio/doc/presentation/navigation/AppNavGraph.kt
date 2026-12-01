@@ -48,6 +48,7 @@ import com.kagzio.doc.presentation.settings.SettingsScreen
 import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
+import com.kagzio.doc.presentation.auth.AuthScreen
 import com.kagzio.doc.presentation.support.HelpSupportScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
@@ -161,8 +162,18 @@ fun AppNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.Home.path,
+        startDestination = Routes.Auth.path,
     ) {
+        composable(Routes.Auth.path) {
+            AuthScreen(
+                onMockLogin = {
+                    navController.navigate(Routes.Home.path) {
+                        popUpTo(Routes.Auth.path) { inclusive = true }
+                    }
+                },
+            )
+        }
+
         composable(Routes.Home.path) {
             HomeScreen(
                 onStartScan = onStartScan,

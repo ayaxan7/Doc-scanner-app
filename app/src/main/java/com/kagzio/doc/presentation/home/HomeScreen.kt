@@ -173,49 +173,6 @@ fun HomeContent(
                 HeaderSection(onScanNowClick = onStartScan)
             },
             containerColor = Color.White
-//        bottomBar = {
-//            AnimatedVisibility(
-//                visible = controlsVisible, enter = slideInVertically(
-//                initialOffsetY = { it }) + fadeIn(), exit = slideOutVertically(
-//                targetOffsetY = { it }) + fadeOut()) {
-//                Box(
-//                    modifier = Modifier
-//                        .fillMaxWidth()
-//                        .background(Color.Transparent)
-//                ) {
-//                    BottomNavigationBar(
-//                        selectedIndex = selectedNavIndex,
-//                        onItemSelected = onNavItemSelected,
-//                        modifier = Modifier.padding(
-//                            horizontal = 16.dp, vertical = 14.dp
-//                        )
-//                    )
-//                }
-//            }
-//        },
-
-//            floatingActionButton = {
-//                AnimatedVisibility(
-//                    visible = controlsVisible, enter = slideInVertically(
-//                        initialOffsetY = { it }) + fadeIn(), exit = slideOutVertically(
-//                        targetOffsetY = { it }) + fadeOut()
-//                ) {
-//                    Column(
-//                        verticalArrangement = Arrangement.spacedBy(10.dp),
-//                        horizontalAlignment = Alignment.CenterHorizontally
-//                    ) {
-//                        FloatingActionButtonItem(
-//                            iconRes = R.drawable.ic_upload, onClick = onUpload
-//                        )
-//
-//                        FloatingActionButtonItem(
-//                            iconRes = R.drawable.ic_scan, onClick = onStartScan
-//                        )
-//                    }
-//                }
-//            },
-//
-//            floatingActionButtonPosition = FabPosition.End, containerColor = Color.White
         ) { innerPadding ->
             SnackbarHost(hostState = snackbarHostState)
             LazyColumn(
@@ -441,7 +398,6 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
                     start = 16.dp, end = 16.dp, top = 12.dp
                 )
         ) {
-
             // Top Bar
             Row(
                 modifier = Modifier
@@ -459,7 +415,7 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
                         )
                 ) {
                     Image(
-                        painter = painterResource(R.drawable.app_logo_with_title),
+                        painter = painterResource(R.drawable.ic_app_logo),
                         contentDescription = "Logo",
                         modifier = Modifier.fillMaxSize()
                             .background(
