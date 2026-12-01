@@ -3,6 +3,7 @@ package com.kagzio.doc.presentation.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.BuildConfig
+import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.domain.usecase.GetDocumentStatsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -16,12 +17,20 @@ import com.kagzio.doc.core.result.fold
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val getDocumentStats: GetDocumentStatsUseCase,
+    authUserStore: AuthUserStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(appVersion = BuildConfig.VERSION_NAME))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            authUserStore.user.collect { user ->
+                _uiState.update {
+                    it.copy(userName = user?.name.orEmpty(), userPhone = user?.phone.orEmpty())
+                }
+            }
+        }
         viewModelScope.launch {
             getDocumentStats().fold(
                 onSuccess = { stats ->

@@ -1,8 +1,8 @@
 package com.kagzio.doc.presentation.profile
 
 data class ProfileUiState(
-    val userName: String = "Rohan Gaikwad",
-    val userEmail: String = "rohangaikwad@gmail.com",
+    val userName: String = "",
+    val userPhone: String = "",
     val isPremium: Boolean = true,
     val documentCount: Int = 0,
     val pageCount: Int = 0,

@@ -1,5 +1,10 @@
 package com.kagzio.doc.presentation.auth
 
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +29,9 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -33,7 +41,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
@@ -51,6 +64,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.core.content.ContextCompat
+import com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 
@@ -60,15 +79,81 @@ private val AuthGradient = Brush.linearGradient(
 
 @Composable
 fun AuthScreen(
-    onMockLogin: () -> Unit,
+    onAuthenticated: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: AuthViewModel = hiltViewModel(),
 ) {
+    val networkState by viewModel.state.collectAsStateWithLifecycle()
     var isSignUp by remember { mutableStateOf(false) }
     var loginValue by remember { mutableStateOf("") }
     var nameValue by remember { mutableStateOf("") }
     var otp by remember { mutableStateOf(List(6) { "" }) }
     var otpRequested by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
+
+    val otpConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val message = result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE).orEmpty()
+            Regex("\\b\\d{6}\\b").find(message)?.value?.let { code ->
+                otp = code.map(Char::toString)
+            }
+        }
+    }
+    val latestOtpConsentLauncher by rememberUpdatedState(otpConsentLauncher)
+    val smsReceiver = remember {
+        object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                if (intent.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
+                val status = intent.getParcelableExtra<Status>(SmsRetriever.EXTRA_STATUS)
+                if (status?.statusCode != CommonStatusCodes.SUCCESS) return
+                val consentIntent = intent.getParcelableExtra<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT) ?: return
+                latestOtpConsentLauncher.launch(consentIntent)
+            }
+        }
+    }
+    DisposableEffect(context, smsReceiver) {
+        ContextCompat.registerReceiver(
+            context,
+            smsReceiver,
+            IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION),
+            SmsRetriever.SEND_PERMISSION,
+            null,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(smsReceiver) }
+    }
+    val phoneHintLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            runCatching { Identity.getSignInClient(context).getPhoneNumberFromIntent(result.data) }
+                .getOrNull()
+                ?.filter(Char::isDigit)
+                ?.takeLast(10)
+                ?.let { loginValue = it }
+        }
+    }
+    val requestPhoneHint: () -> Unit = {
+        Identity.getSignInClient(context)
+            .getPhoneNumberHintIntent(GetPhoneNumberHintIntentRequest.builder().build())
+            .addOnSuccessListener { pendingIntent ->
+                phoneHintLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+            }
+        Unit
+    }
+    LaunchedEffect(Unit) { requestPhoneHint() }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                AuthEvent.OtpSent -> otpRequested = true
+                AuthEvent.Authenticated -> onAuthenticated()
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -135,11 +220,13 @@ Spacer(modifier= Modifier.height(12.dp))
                         isSignUp = false
                         otpRequested = false
                         otp = List(6) { "" }
+                        viewModel.clearError()
                     },
                     onSignUp = {
                         isSignUp = true
                         otpRequested = false
                         otp = List(6) { "" }
+                        viewModel.clearError()
                     })
                 Spacer(Modifier.height(10.dp))
                 AuthField(
@@ -152,6 +239,7 @@ Spacer(modifier= Modifier.height(12.dp))
                     onValueChange = { input ->
                         loginValue = input.filter { it.isDigit() }.take(10)
                     },
+                    onPhoneHintClick = requestPhoneHint,
                 )
                 Spacer(Modifier.height(2.dp))
                 if (isSignUp) {
@@ -180,6 +268,10 @@ Spacer(modifier= Modifier.height(12.dp))
                 } else {
                     Spacer(Modifier.height(24.dp))
                 }
+                networkState.error?.let { message ->
+                    Text(message, color = Color(0xFFB91C1C), fontSize = 13.sp, lineHeight = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -187,12 +279,18 @@ Spacer(modifier= Modifier.height(12.dp))
                         .clip(RoundedCornerShape(24.dp))
                         .background(PrimaryBlue)
                         .clickable {
-                            if (otpRequested) onMockLogin() else otpRequested = true
+                            if (networkState.isLoading) return@clickable
+                            if (otpRequested) {
+                                viewModel.verifyOtp(loginValue, nameValue, otp.joinToString(""), isSignUp)
+                            } else {
+                                SmsRetriever.getClient(context).startSmsUserConsent(null)
+                                viewModel.requestOtp(loginValue, isSignUp)
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (!otpRequested) "Send OTP" else if (isSignUp) "Create Account" else "Login",
+                        if (networkState.isLoading) "Please wait…" else if (!otpRequested) "Send OTP" else if (isSignUp) "Create Account" else "Login",
                         color = Color.White,
                         fontSize = 14.sp
                     )
@@ -258,6 +356,7 @@ private fun AuthField(
     value: String,
     keyboardOptions: KeyboardOptions,
     onValueChange: (String) -> Unit,
+    onPhoneHintClick: (() -> Unit)? = null,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var hasFocus by remember { mutableStateOf(false) }
@@ -309,6 +408,18 @@ private fun AuthField(
                 innerTextField()
             },
         )
+        if (onPhoneHintClick != null && value.isEmpty()) {
+            Text(
+                text = "Use my number",
+                color = PrimaryBlue,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
+                    .clickable(onClick = onPhoneHintClick),
+            )
+        }
     }
 }
 

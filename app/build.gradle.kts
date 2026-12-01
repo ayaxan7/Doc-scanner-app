@@ -17,6 +17,10 @@ val localProperties = Properties().apply {
 fun propertyOf(name: String): String =
     (localProperties.getProperty(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
+val authBaseUrl = (localProperties.getProperty("AUTH_BASE_URL") ?: "http://10.0.2.2:3000/")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "com.kagzio.doc"
     compileSdk {
@@ -36,6 +40,7 @@ android {
         buildConfigField("String", "AZURE_OPENAI_API_KEY", "\"${propertyOf("AZURE_OPENAI_API_KEY")}\"")
         buildConfigField("String", "AZURE_OPENAI_ENDPOINT", "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\"")
         buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
+        buildConfigField("String", "AUTH_BASE_URL", "\"$authBaseUrl\"")
     }
 
     buildTypes {
@@ -99,6 +104,8 @@ dependencies {
         exclude("org.jetbrains.compose", "runtime")
     }
     implementation(libs.androidx.biometric)
+    implementation(libs.play.services.auth)
+    implementation(libs.play.services.auth.api.phone)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

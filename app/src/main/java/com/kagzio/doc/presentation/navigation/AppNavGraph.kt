@@ -166,7 +166,7 @@ fun AppNavGraph(
     ) {
         composable(Routes.Auth.path) {
             AuthScreen(
-                onMockLogin = {
+                onAuthenticated = {
                     navController.navigate(Routes.Home.path) {
                         popUpTo(Routes.Auth.path) { inclusive = true }
                     }

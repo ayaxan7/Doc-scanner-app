@@ -173,7 +173,7 @@ fun ProfileContent(
                 item {
                     UserProfileSection(
                         userName = uiState.userName,
-                        userEmail = uiState.userEmail,
+                        userPhone = uiState.userPhone,
                         isPremium = uiState.isPremium,
                         onEditClick = onEditProfile,
                     )
@@ -298,7 +298,7 @@ private fun ProfileTopBar(
 @Composable
 private fun UserProfileSection(
     userName: String,
-    userEmail: String,
+    userPhone: String,
     isPremium: Boolean,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -350,7 +350,7 @@ private fun UserProfileSection(
 
         // Email
         Text(
-            text = userEmail,
+            text = userPhone,
             style = tightStyle(13, FontWeight.Normal, TextMutedColor),
         )
 
