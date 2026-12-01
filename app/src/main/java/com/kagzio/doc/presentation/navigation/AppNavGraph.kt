@@ -48,6 +48,7 @@ import com.kagzio.doc.presentation.settings.SettingsScreen
 import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
+import com.kagzio.doc.presentation.support.HelpSupportScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
 import com.kagzio.doc.presentation.scanner.CameraScreen
@@ -234,6 +235,7 @@ fun AppNavGraph(
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
                 onSettings = { navController.navigate(Routes.Settings.path) },
                 onTrash = { navController.navigate(Routes.Trash.path) },
+                onHelpSupport = { navController.navigate(Routes.HelpSupport.path) },
                 onShareApp = { launchShareAppSheet(context) },
             )
         }
@@ -249,6 +251,10 @@ fun AppNavGraph(
             TrashScreen(
                 onBack = { navController.popBackStack() },
             )
+        }
+
+        composable(Routes.HelpSupport.path) {
+            HelpSupportScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.AboutApp.path) {
