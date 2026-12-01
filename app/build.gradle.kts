@@ -20,6 +20,7 @@ fun propertyOf(name: String): String =
 val authBaseUrl = (localProperties.getProperty("AUTH_BASE_URL") ?: "http://10.0.2.2:3000/")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val logAuthResponses = localProperties.getProperty("LOG_AUTH_RESPONSES")?.toBoolean() ?: false
 
 android {
     namespace = "com.kagzio.doc"
@@ -31,8 +32,8 @@ android {
         applicationId = "com.kagzio.doc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -41,13 +42,13 @@ android {
         buildConfigField("String", "AZURE_OPENAI_ENDPOINT", "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\"")
         buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
         buildConfigField("String", "AUTH_BASE_URL", "\"$authBaseUrl\"")
+        buildConfigField("boolean", "LOG_AUTH_RESPONSES", logAuthResponses.toString())
     }
 
     buildTypes {
         release {
             optimization {
-                enable = false
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = true
             }
         }
     }

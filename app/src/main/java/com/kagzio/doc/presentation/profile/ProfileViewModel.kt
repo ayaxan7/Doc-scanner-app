@@ -20,8 +20,8 @@ import com.kagzio.doc.core.result.fold
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val getDocumentStats: GetDocumentStatsUseCase,
-    authUserStore: AuthUserStore,
-    private val authRepository: AuthRepository,
+    authUserStore: AuthUserStore? = null,
+    private val authRepository: AuthRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(appVersion = BuildConfig.VERSION_NAME))
@@ -30,10 +30,12 @@ class ProfileViewModel @Inject constructor(
     val events = _events.asSharedFlow()
 
     init {
-        viewModelScope.launch {
-            authUserStore.user.collect { user ->
-                _uiState.update {
-                    it.copy(userName = user?.name.orEmpty(), userPhone = user?.phone.orEmpty())
+        authUserStore?.let { userStore ->
+            viewModelScope.launch {
+                userStore.user.collect { user ->
+                    _uiState.update {
+                        it.copy(userName = user?.name.orEmpty(), userPhone = user?.phone.orEmpty())
+                    }
                 }
             }
         }
@@ -57,7 +59,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun signOut() = viewModelScope.launch {
-        authRepository.signOut()
+        authRepository?.signOut()
         _events.emit(ProfileEvent.SignedOut)
     }
 }

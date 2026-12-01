@@ -1,6 +1,8 @@
 package com.kagzio.doc.data.auth
 
+import android.util.Log
 import com.google.gson.Gson
+import com.kagzio.doc.BuildConfig
 import java.io.IOException
 import javax.inject.Inject
 
@@ -16,12 +18,12 @@ class AuthRepository @Inject constructor(
 
     suspend fun verifyOtp(phone: String, name: String, otp: String, signUp: Boolean): Result<AuthResponse> = call {
         api.verifyOtp(OtpVerifyRequest(phone, if (signUp) "signup" else "login", otp, name.takeIf { signUp }))
-    }.onSuccess { userStore.save(it.user) }
+    }.onSuccess(::saveUserSafely)
 
     suspend fun restoreSession(): Result<AuthResponse> = call {
         val current = api.me()
         if (current.isSuccessful) current else api.refresh().let { refreshed -> if (refreshed.isSuccessful) api.me() else refreshed }
-    }.onSuccess { userStore.save(it.user) }
+    }.onSuccess(::saveUserSafely)
 
     suspend fun signOut() {
         runCatching { api.logout() }
@@ -33,9 +35,13 @@ class AuthRepository @Inject constructor(
         try {
             val response = request()
             if (response.isSuccessful) {
-                response.body() ?: throw AuthRequestException("We couldn't complete that request. Please try again.")
+                val body = response.body()
+                    ?: throw AuthRequestException("We couldn't complete that request. Please try again.")
+                logResponse(response, gson.toJson(body))
+                body
             } else {
                 val code = response.errorBody()?.string()?.let { body ->
+                    logResponse(response, body)
                     runCatching { gson.fromJson(body, ApiErrorBody::class.java).error?.code }.getOrNull()
                 }
                 throw AuthRequestException(userMessage(code, response.code()))
@@ -47,6 +53,17 @@ class AuthRepository @Inject constructor(
         } catch (_: Exception) {
             throw AuthRequestException("Something went wrong on our end. Please try again.")
         }
+    }
+
+    private fun logResponse(response: retrofit2.Response<*>, body: String) {
+        if (BuildConfig.LOG_AUTH_RESPONSES) {
+            Log.d("KagzioAuth", "${response.raw().request.method} ${response.raw().request.url.encodedPath} ${response.code()} response=$body")
+        }
+    }
+
+    private fun saveUserSafely(response: AuthResponse) {
+        runCatching { userStore.save(response.user) }
+            .onFailure { Log.e("KagzioAuth", "Could not persist authenticated user", it) }
     }
 
     private fun userMessage(errorCode: String?, statusCode: Int): String = when (errorCode) {

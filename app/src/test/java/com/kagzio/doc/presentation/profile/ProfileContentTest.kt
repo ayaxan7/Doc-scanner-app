@@ -25,7 +25,7 @@ class ProfileContentTest {
 
     private val loadedState = ProfileUiState(
         userName = "Rohan Gaikwad",
-        userEmail = "rohangaikwad@gmail.com",
+        userPhone = "+91 95461 77737",
         isPremium = true,
         documentCount = 15,
         pageCount = 24,
