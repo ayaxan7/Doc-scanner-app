@@ -3,6 +3,9 @@ package com.kagzio.doc.presentation.support
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,12 +149,31 @@ private fun RowScope.SupportTab(text: String, selected: Boolean, onClick: () -> 
 @Composable
 private fun FaqItem(faq: Faq) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "FAQ arrow rotation",
+    )
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(12.dp)).clickable { expanded = !expanded }.padding(12.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(12.dp))
+            .clickable { expanded = !expanded }
+            .animateContentSize(animationSpec = tween(durationMillis = 250))
+            .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Q: ${faq.question}", Modifier.weight(1f), color = DarkText, fontSize = 14.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.ExpandMore, "Expand answer", tint = PrimaryBlue, modifier = Modifier.size(22.dp))
+            Icon(
+                Icons.Default.ExpandMore,
+                "${if (expanded) "Collapse" else "Expand"} answer",
+                tint = PrimaryBlue,
+                modifier = Modifier
+                    .size(22.dp)
+                    .rotate(arrowRotation),
+            )
         }
         if (expanded) {
             Spacer(Modifier.height(8.dp))
