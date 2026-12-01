@@ -23,6 +23,11 @@ class AuthUserStore @Inject constructor(@ApplicationContext context: Context) {
         _user.value = user
     }
 
+    fun clear() {
+        prefs.edit().clear().apply()
+        _user.value = null
+    }
+
     private fun readUser(): AuthUser? {
         val id = prefs.getString(KEY_ID, null)
         val name = prefs.getString(KEY_NAME, null)

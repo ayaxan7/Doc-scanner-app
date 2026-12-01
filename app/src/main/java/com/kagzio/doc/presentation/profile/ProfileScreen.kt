@@ -104,6 +104,12 @@ fun ProfileScreen(
 ) {
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(profileViewModel) {
+        profileViewModel.events.collect { event ->
+            if (event is ProfileEvent.SignedOut) onSignOut()
+        }
+    }
+
     ProfileContent(
         uiState = uiState,
         selectedNavIndex = selectedNavIndex,
@@ -119,7 +125,7 @@ fun ProfileScreen(
         onSubscription = onSubscription,
         onHelpSupport = onHelpSupport,
         onShareApp = onShareApp,
-        onSignOut = onSignOut,
+        onSignOut = profileViewModel::signOut,
     )
 }
 

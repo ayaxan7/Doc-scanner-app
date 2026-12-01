@@ -23,6 +23,9 @@ interface AuthApi {
     @POST("api/auth/refresh")
     suspend fun refresh(): Response<AuthResponse>
 
+    @POST("api/auth/logout")
+    suspend fun logout(): Response<Unit>
+
     @GET("api/auth/me")
     suspend fun me(): Response<AuthResponse>
 }

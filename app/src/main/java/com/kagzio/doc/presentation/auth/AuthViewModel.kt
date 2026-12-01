@@ -21,8 +21,6 @@ class AuthViewModel @Inject constructor(private val repository: AuthRepository) 
     private val _events = MutableSharedFlow<AuthEvent>()
     val events = _events.asSharedFlow()
 
-    init { viewModelScope.launch { if (repository.restoreSession().isSuccess) _events.emit(AuthEvent.Authenticated) } }
-
     fun requestOtp(phone: String, signUp: Boolean) = runRequest {
         repository.requestOtp(phone, signUp).getOrThrow()
         _events.emit(AuthEvent.OtpSent)

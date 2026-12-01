@@ -1,12 +1,8 @@
 package com.kagzio.doc.presentation.navigation
 
-import android.Manifest.permission
 import android.app.Activity
 import android.content.Context
-import android.content.pm.PackageManager
 import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -49,6 +45,7 @@ import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.auth.AuthScreen
+import com.kagzio.doc.presentation.splash.SplashScreen
 import com.kagzio.doc.presentation.support.HelpSupportScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
@@ -115,37 +112,8 @@ fun AppNavGraph(
         }
     }
 
-    // Storage permission → system dialog; on grant open the file picker,
-    // on denial show a snackbar at the bottom.
-    val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
-        if (granted) {
-            filePickerLauncher.launch(buildImportFilePickerIntent())
-        } else {
-            scope.launch {
-                snackbarHostState.showSnackbar(
-                    "Storage permission is required, please try again"
-                )
-            }
-        }
-    }
-
     val onStartScan = { navController.navigate(Routes.ScanGraph.path) }
-    val onUpload = {
-        val readPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            permission.READ_MEDIA_IMAGES
-        } else {
-            permission.READ_EXTERNAL_STORAGE
-        }
-        if (ContextCompat.checkSelfPermission(
-                context,
-                readPermission,
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            filePickerLauncher.launch(buildImportFilePickerIntent())
-        } else {
-            permissionLauncher.launch(readPermission)
-        }
-    }
+    val onUpload = { filePickerLauncher.launch(buildImportFilePickerIntent()) }
 
     val onNavItemSelected: (Int) -> Unit = { index ->
         val target = Routes.tabs[index].path
@@ -162,8 +130,16 @@ fun AppNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.Auth.path,
+        startDestination = Routes.Splash.path,
     ) {
+        composable(Routes.Splash.path) {
+            SplashScreen(onSessionResolved = { authenticated ->
+                navController.navigate(if (authenticated) Routes.Home.path else Routes.Auth.path) {
+                    popUpTo(Routes.Splash.path) { inclusive = true }
+                    launchSingleTop = true
+                }
+            })
+        }
         composable(Routes.Auth.path) {
             AuthScreen(
                 onAuthenticated = {
@@ -248,6 +224,12 @@ fun AppNavGraph(
                 onTrash = { navController.navigate(Routes.Trash.path) },
                 onHelpSupport = { navController.navigate(Routes.HelpSupport.path) },
                 onShareApp = { launchShareAppSheet(context) },
+                onSignOut = {
+                    navController.navigate(Routes.Auth.path) {
+                        popUpTo(Routes.Home.path) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 

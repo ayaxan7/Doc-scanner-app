@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.BuildConfig
 import com.kagzio.doc.data.auth.AuthUserStore
+import com.kagzio.doc.data.auth.AuthRepository
 import com.kagzio.doc.domain.usecase.GetDocumentStatsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import com.kagzio.doc.core.result.fold
 
@@ -18,10 +21,13 @@ import com.kagzio.doc.core.result.fold
 class ProfileViewModel @Inject constructor(
     private val getDocumentStats: GetDocumentStatsUseCase,
     authUserStore: AuthUserStore,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(appVersion = BuildConfig.VERSION_NAME))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
+    private val _events = MutableSharedFlow<ProfileEvent>()
+    val events = _events.asSharedFlow()
 
     init {
         viewModelScope.launch {
@@ -49,4 +55,11 @@ class ProfileViewModel @Inject constructor(
             )
         }
     }
+
+    fun signOut() = viewModelScope.launch {
+        authRepository.signOut()
+        _events.emit(ProfileEvent.SignedOut)
+    }
 }
+
+sealed interface ProfileEvent { data object SignedOut : ProfileEvent }

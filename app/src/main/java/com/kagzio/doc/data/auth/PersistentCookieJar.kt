@@ -31,6 +31,10 @@ class PersistentCookieJar @Inject constructor(@ApplicationContext context: Conte
         valid.mapNotNull { it.toCookie() }.filter { it.matches(url) }
     }
 
+    fun clear() = synchronized(lock) {
+        prefs.edit().remove("cookies").apply()
+    }
+
     private fun load(): List<StoredCookie> = prefs.getString("cookies", null)?.let {
         gson.fromJson(it, Array<StoredCookie>::class.java).toList()
     }.orEmpty()

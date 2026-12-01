@@ -8,6 +8,7 @@ class AuthRepository @Inject constructor(
     private val api: AuthApi,
     private val gson: Gson,
     private val userStore: AuthUserStore,
+    private val cookieJar: PersistentCookieJar,
 ) {
     suspend fun requestOtp(phone: String, signUp: Boolean): Result<OtpRequestResponse> = call {
         api.requestOtp(OtpRequest(phone, if (signUp) "signup" else "login"))
@@ -21,6 +22,12 @@ class AuthRepository @Inject constructor(
         val current = api.me()
         if (current.isSuccessful) current else api.refresh().let { refreshed -> if (refreshed.isSuccessful) api.me() else refreshed }
     }.onSuccess { userStore.save(it.user) }
+
+    suspend fun signOut() {
+        runCatching { api.logout() }
+        cookieJar.clear()
+        userStore.clear()
+    }
 
     private suspend fun <T> call(request: suspend () -> retrofit2.Response<T>): Result<T> = runCatching {
         try {
