@@ -8,6 +8,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -20,6 +21,19 @@ object AuthModule {
     @Provides @Singleton fun gson(): Gson = Gson()
     @Provides @Singleton fun authApi(cookieJar: PersistentCookieJar, gson: Gson): AuthApi = Retrofit.Builder()
         .baseUrl(BuildConfig.AUTH_BASE_URL)
-        .client(OkHttpClient.Builder().cookieJar(cookieJar).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build())
+        .client(
+            OkHttpClient.Builder()
+                .cookieJar(cookieJar)
+                .addInterceptor(Interceptor { chain ->
+                    chain.proceed(
+                        chain.request().newBuilder()
+                            .header("X-Requested-With", "XMLHttpRequest")
+                            .build(),
+                    )
+                })
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build(),
+        )
         .addConverterFactory(GsonConverterFactory.create(gson)).build().create(AuthApi::class.java)
 }

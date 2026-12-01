@@ -5,11 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,47 +25,46 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.phone.SmsRetriever
@@ -87,7 +87,7 @@ fun AuthScreen(
     var isSignUp by remember { mutableStateOf(false) }
     var loginValue by remember { mutableStateOf("") }
     var nameValue by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf(List(6) { "" }) }
+    var otp by remember { mutableStateOf("") }
     var otpRequested by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val context = LocalContext.current
@@ -98,7 +98,7 @@ fun AuthScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val message = result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE).orEmpty()
             Regex("\\b\\d{6}\\b").find(message)?.value?.let { code ->
-                otp = code.map(Char::toString)
+                otp = code
             }
         }
     }
@@ -109,7 +109,8 @@ fun AuthScreen(
                 if (intent.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
                 val status = intent.getParcelableExtra<Status>(SmsRetriever.EXTRA_STATUS)
                 if (status?.statusCode != CommonStatusCodes.SUCCESS) return
-                val consentIntent = intent.getParcelableExtra<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT) ?: return
+                val consentIntent =
+                    intent.getParcelableExtra<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT) ?: return
                 latestOtpConsentLauncher.launch(consentIntent)
             }
         }
@@ -140,7 +141,9 @@ fun AuthScreen(
         Identity.getSignInClient(context)
             .getPhoneNumberHintIntent(GetPhoneNumberHintIntentRequest.builder().build())
             .addOnSuccessListener { pendingIntent ->
-                phoneHintLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                phoneHintLauncher.launch(
+                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                )
             }
         Unit
     }
@@ -188,7 +191,7 @@ fun AuthScreen(
             }
 
             ImageHeader()
-Spacer(modifier= Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = if (isSignUp) "Create Account" else "Welcome Back",
                 color = Color.White,
@@ -219,13 +222,13 @@ Spacer(modifier= Modifier.height(12.dp))
                     onSignIn = {
                         isSignUp = false
                         otpRequested = false
-                        otp = List(6) { "" }
+                        otp = ""
                         viewModel.clearError()
                     },
                     onSignUp = {
                         isSignUp = true
                         otpRequested = false
-                        otp = List(6) { "" }
+                        otp = ""
                         viewModel.clearError()
                     })
                 Spacer(Modifier.height(10.dp))
@@ -281,7 +284,12 @@ Spacer(modifier= Modifier.height(12.dp))
                         .clickable {
                             if (networkState.isLoading) return@clickable
                             if (otpRequested) {
-                                viewModel.verifyOtp(loginValue, nameValue, otp.joinToString(""), isSignUp)
+                                viewModel.verifyOtp(
+                                    loginValue,
+                                    nameValue,
+                                otp,
+                                    isSignUp
+                                )
                             } else {
                                 SmsRetriever.getClient(context).startSmsUserConsent(null)
                                 viewModel.requestOtp(loginValue, isSignUp)
@@ -403,71 +411,70 @@ private fun AuthField(
                         color = Color(0xFF6B7280),
                         fontSize = 14.sp,
                         lineHeight = 14.sp,
-                )
+                    )
                 }
                 innerTextField()
             },
         )
-        if (onPhoneHintClick != null && value.isEmpty()) {
-            Text(
-                text = "Use my number",
-                color = PrimaryBlue,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 14.dp)
-                    .clickable(onClick = onPhoneHintClick),
-            )
-        }
     }
 }
 
 @Composable
-private fun OtpFields(otp: List<String>, onOtpChanged: (List<String>) -> Unit) {
+private fun OtpFields(otp: String, onOtpChanged: (String) -> Unit) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val focusRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
     LaunchedEffect(hasFocus) {
         if (hasFocus) bringIntoViewRequester.bringIntoView()
     }
 
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(bringIntoViewRequester)
-            .onFocusEvent { hasFocus = it.hasFocus },
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .clickable { focusRequester.requestFocus() },
     ) {
-        otp.forEachIndexed { index, value ->
-            val isFilled = value.isNotEmpty()
-            OutlinedTextField(
-                value = value,
-                onValueChange = { input ->
-                    onOtpChanged(
-                        otp.toMutableList().also { it[index] = input.take(1) })
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = if (index == otp.lastIndex) ImeAction.Done else ImeAction.Next,
-                ),
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    textAlign = TextAlign.Center,
-                    fontSize = 12.sp
-                ),
-                shape = RoundedCornerShape(9.dp),
-                enabled = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = if (isFilled) Color.White else Color(0xFFE5E7EB),
-                    unfocusedContainerColor = if (isFilled) Color.White else Color(0xFFE5E7EB),
-                    focusedBorderColor = if (isFilled) PrimaryBlue else Color.Transparent,
-                    unfocusedBorderColor = if (isFilled) PrimaryBlue else Color.Transparent,
-                ),
-            )
+        BasicTextField(
+            value = otp,
+            onValueChange = { input -> onOtpChanged(input.filter(Char::isDigit).take(6)) },
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .focusRequester(focusRequester)
+                .onFocusEvent { hasFocus = it.hasFocus },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(6) { index ->
+                val digit = otp.getOrNull(index)?.toString().orEmpty()
+                val isActive = hasFocus && index == otp.length.coerceAtMost(5)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (digit.isEmpty() && !isActive) Color(0xFFE5E7EB) else Color.White)
+                        .border(
+                            width = if (digit.isNotEmpty() || isActive) 2.dp else 0.dp,
+                            color = PrimaryBlue,
+                            shape = RoundedCornerShape(9.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = digit,
+                        color = Color(0xFF111827),
+                        fontSize = 20.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }

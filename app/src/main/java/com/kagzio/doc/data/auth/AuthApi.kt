@@ -8,7 +8,7 @@ import retrofit2.http.POST
 data class OtpRequest(val phone: String, val purpose: String)
 data class OtpVerifyRequest(val phone: String, val purpose: String, val otp: String, val name: String? = null)
 data class OtpRequestResponse(val message: String, val ttlSec: Int, val cooldownSec: Int)
-data class AuthUser(val id: Long, val name: String, val phone: String)
+data class AuthUser(val id: String, val name: String, val phone: String)
 data class AuthResponse(val user: AuthUser)
 data class ApiErrorBody(val error: ApiError? = null)
 data class ApiError(val code: String? = null, val message: String? = null)
