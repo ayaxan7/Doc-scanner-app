@@ -60,6 +60,8 @@ import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.components.InviteAndShareCard
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
+import com.kagzio.doc.presentation.theme.GradientBlueStart
+import com.kagzio.doc.presentation.theme.GradientPurpleEnd
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -405,9 +407,7 @@ private fun MyDocumentCard(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            Color(0xFF3B0764),
-                            Color(0xFF1E3A8A),
-                            Color(0xFF0284C7),
+                            GradientPurpleEnd,GradientBlueStart
                         ),
                     ),
                     shape = RoundedCornerShape(16.dp),
@@ -426,8 +426,7 @@ private fun MyDocumentCard(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_profile_document),
-                        contentDescription = null,
-                        tint = PrimaryBlue,
+                        contentDescription = "My documents",
                         modifier = Modifier.size(24.dp),
                     )
                 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -201,14 +202,18 @@ fun FoldersContent(
             ) {
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Search Bar
-                FoldersSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                val isEmptyState = uiState.folders.isEmpty() && uiState.isLoading == false
 
-                Spacer(modifier = Modifier.height(16.dp))
+                if (!isEmptyState) {
+                    // Search Bar
+                    FoldersSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
                 // Error message if any
                 if (uiState.error != null) {
@@ -221,7 +226,7 @@ fun FoldersContent(
                 }
 
                 // Empty state: no folders yet
-                if (uiState.folders.isEmpty() && uiState.isLoading == false) {
+                if (isEmptyState) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -230,32 +235,32 @@ fun FoldersContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_notes_folder),
+                            painter = painterResource(id = R.drawable.ic_empty_folder),
                             contentDescription = "No folders",
-                            modifier = Modifier.size(64.dp),
-                            colorFilter = ColorFilter.tint(Color(0xFFCBD5E1)),
+                            modifier = Modifier.size(190.dp),
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "No folders yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFF475569),
+                            fontSize = 20.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF111827),
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Scan or upload a document and it will be sorted into a folder automatically, or create your first folder below.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Create folders to organize your documents easily.",
+                            fontSize = 14.sp,
+                            lineHeight = 14.sp,
                             color = Color(0xFF64748B),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.width(260.dp),
                         )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        ElevatedButton(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        CreateFolderButton(
                             onClick = { showCreateFolderDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Create Folder")
-                        }
+                            modifier = Modifier.width(280.dp),
+                        )
                     }
                 } else {
                     // 2-Column Folders Grid
@@ -660,4 +665,24 @@ private fun FoldersSearchBar(
             )
         }
     }
+}
+
+@Preview(
+    name = "Folders - Empty State",
+    showBackground = true,
+    backgroundColor = 0xFFFFFFFF,
+    widthDp = 390,
+    heightDp = 844,
+)
+@Composable
+private fun FoldersEmptyStatePreview() {
+    FoldersContent(
+        uiState = FoldersUiState(isLoading = false),
+        onFolderClick = {},
+        selectedNavIndex = 2,
+        onNavItemSelected = {},
+        onBack = {},
+        onStartScan = {},
+        onUpload = {},
+    )
 }
