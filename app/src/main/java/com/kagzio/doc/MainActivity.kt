@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -62,6 +63,7 @@ import com.razorpay.Checkout
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
 import com.kagzio.doc.data.auth.AuthUser
+import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.data.auth.BillingOrder
 import org.json.JSONObject
 import android.content.Context
@@ -72,6 +74,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     @Inject lateinit var externalOpenIntentHolder: ExternalOpenIntentHolder
     @Inject lateinit var settingsPreferences: SettingsPreferences
     @Inject lateinit var appUpdateManager: AppUpdateManager
+    @Inject lateinit var authUserStore: AuthUserStore
 
     private var isUnlocked by mutableStateOf(false)
     private var paymentSuccess: ((String, String, String) -> Unit)? = null
@@ -179,7 +182,9 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         paymentError = onError
         try {
             val options = JSONObject().apply {
-                put("key", order.keyId)
+                // The order and signature were created with the backend's key.
+                // Use that same public key to prevent test/live key mismatches.
+                put("key", order.keyId.ifBlank { BuildConfig.RAZORPAY_KEY_ID })
                 put("order_id", order.orderId)
                 put("amount", order.amount)
                 put("currency", order.currency)
@@ -187,8 +192,17 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 put("name", "Kagzio")
                 put("theme.color", "#2346B5")
                 put("retry", JSONObject().apply { put("enabled", true); put("max_count", 4) })
+                authUserStore.user.value?.phone
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { phone ->
+                        put("prefill", JSONObject().apply { put("contact", phone) })
+                        put("readonly", JSONObject().apply { put("contact", true) })
+                    }
             }
-            Checkout().open(this, options)
+            val checkout = Checkout().apply {
+                setKeyID(order.keyId.ifBlank { BuildConfig.RAZORPAY_KEY_ID })
+            }
+            checkout.open(this, options)
         } catch (_: Exception) {
             paymentError?.invoke("We couldn't open the payment screen. Please try again.")
             paymentSuccess = null
@@ -209,6 +223,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     }
 
     override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        Log.e("Razorpay", "Payment failed: code=$code response=$response")
         paymentError?.invoke("Payment was not completed. Please try again.")
         paymentSuccess = null
         paymentError = null

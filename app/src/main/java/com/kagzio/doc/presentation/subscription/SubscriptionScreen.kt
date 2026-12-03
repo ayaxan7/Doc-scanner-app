@@ -115,11 +115,11 @@ fun SubscriptionScreen(
                 )
             }
         },
-        bottomBar = {
-            Box(Modifier.background(PremiumGradient).padding(horizontal = 10.dp, vertical = 20.dp)) {
-                BottomNavigationBar(selectedNavIndex, onNavItemSelected, Modifier.fillMaxWidth())
-            }
-        },
+//        bottomBar = {
+//            Box(Modifier.background(PremiumGradient).padding(horizontal = 10.dp, vertical = 20.dp)) {
+//                BottomNavigationBar(selectedNavIndex, onNavItemSelected, Modifier.fillMaxWidth())
+//            }
+//        },
     ) { padding ->
         Box(Modifier.fillMaxSize().background(PremiumGradient).padding(padding)) {
             LazyColumn(
@@ -175,12 +175,12 @@ private fun PlanCard(plan: BillingPlan, selected: Boolean, onClick: () -> Unit) 
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
+            .clickable(onClick = onClick)
             .fillMaxWidth()
             .height(80.dp)
             .clip(shape)
             .then(if (selected) Modifier.background(White) else Modifier.background(PremiumGradient).border(1.dp, White, shape))
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clickable(onClick = onClick),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

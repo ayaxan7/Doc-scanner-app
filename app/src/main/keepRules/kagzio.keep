@@ -1,19 +1,16 @@
-# Hilt
--keep class androidx.hilt.** { *; }
--keep class dagger.hilt.** { *; }
--keep class * extends dagger.hilt.android.AndroidInjector
--keep @interface dagger.hilt.android.*
--keep @interface dagger.hilt.*
--keep class * extends dagger.hilt.android.EntryPointAccessor
--dontnote dagger.hilt.android.*
--dontwarn dagger.hilt.**
+# AGP loads this file automatically. AndroidX, Hilt, Retrofit, CameraX and
+# ML Kit supply consumer rules; do not keep their entire packages.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*,Exceptions
 
-# Retrofit / Gson
--keep class com.google.gson.** { *; }
--keep class * implements com.google.gson.TypeAdapter
--keep class * implements com.google.gson.JsonSerializer
--keep class * implements com.google.gson.JsonDeserializer
--keepattributes Signature
+# Gson constructs transport models reflectively. Wire names come from
+# SerializedName; class and field names may still be obfuscated.
+-keepclasseswithmembers,allowobfuscation class com.kagzio.doc.** {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+# Cookie field names are also the persisted format used by previous releases.
+-keep class com.kagzio.doc.data.auth.PersistentCookieJar$StoredCookie { *; }
+-keep,allowobfuscation class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation class * extends com.google.gson.reflect.TypeToken
 
 # Apache POI's optional desktop/server integrations are not present on Android.
 -dontwarn aQute.bnd.annotation.baseline.BaselineIgnore
@@ -38,12 +35,6 @@
 -dontwarn javax.xml.stream.XMLStreamReader
 -dontwarn net.sf.saxon.**
 -dontwarn org.osgi.framework.**
--keepattributes EnclosingMethod
--keepnames class * implements com.google.gson.reflect.TypeToken
--dontwarn com.google.gson.**
-
-# Retrofit and Gson inspect the auth API and DTO metadata at runtime.
--keep,allowoptimization class com.kagzio.doc.data.auth.** { *; }
 
 # Razorpay checkout uses reflection and Javascript interfaces in release builds.
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
@@ -51,32 +42,19 @@
 -keep class com.razorpay.** { *; }
 -dontwarn com.razorpay.**
 
-# Room
--keep class androidx.room.** { *; }
--keep class * extends androidx.room.RoomDatabase
--keep class * extends androidx.room.RoomMigration
+# Razorpay reflects on the host BuildConfig.DEBUG field and callback names.
+-keep class com.kagzio.doc.BuildConfig { public static final boolean DEBUG; }
+-keepclassmembers class * implements com.razorpay.PaymentResultWithDataListener {
+    public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
+    public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
 
-# Jetpack Compose
--keep class androidx.compose.** { *; }
--keep @androidx.compose.runtime.Composable interface *
--keep @interface androidx.compose.runtime.Composable
-
-# ML Kit / CameraX / Coil / Navigation
--keep class com.google.mlkit.** { *; }
--keep class androidx.camera.** { *; }
--keep class coil.** { *; }
--keep class androidx.navigation.** { *; }
-
-# Keep R class and generated build config
--keep class com.kagzio.doc.R { *; }
--keep class com.kagzio.doc.BuildConfig { *; }
--keepnames class * extends android.app.Activity
--keepnames class * extends android.app.Application
--keepnames class * extends android.app.Service
--keepnames class * extends android.content.BroadcastReceiver
--keepnames class * extends android.content.ContentProvider
-
--keepattributes *Annotation*
--keepattributes Exceptions
--keepattributes InnerClasses
--keepattributes Signature
+# Diagnostic payloads can include OCR text, API bodies and payment data.
+# Strip Android logging calls from optimized releases only.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+    public static int w(...);
+    public static int e(...);
+}

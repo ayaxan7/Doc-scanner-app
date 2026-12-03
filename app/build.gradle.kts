@@ -21,6 +21,7 @@ val authBaseUrl = (localProperties.getProperty("AUTH_BASE_URL") ?: "http://10.0.
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 val logAuthResponses = localProperties.getProperty("LOG_AUTH_RESPONSES")?.toBoolean() ?: false
+val razorpayKeyId = propertyOf("RAZORPAY_KEY_ID")
 
 android {
     namespace = "com.kagzio.doc"
@@ -34,6 +35,7 @@ android {
         targetSdk = 37
         versionCode = 4
         versionName = "1.1.2"
+        manifestPlaceholders["razorpayApiKey"] = razorpayKeyId
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -43,11 +45,17 @@ android {
         buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
         buildConfigField("String", "AUTH_BASE_URL", "\"$authBaseUrl\"")
         buildConfigField("boolean", "LOG_AUTH_RESPONSES", logAuthResponses.toString())
+        // Only the public Razorpay key ID is allowed in the Android app.
+        // RAZORPAY_KEY_SECRET must remain in the backend environment.
+        buildConfigField("String", "RAZORPAY_KEY_ID", "\"$razorpayKeyId\"")
     }
 
     buildTypes {
         release {
+            isDebuggable = false
+            buildConfigField("boolean", "LOG_AUTH_RESPONSES", "false")
             optimization {
+                // AGP 9.3+: enables code shrinking, obfuscation and resource shrinking.
                 enable = true
             }
         }

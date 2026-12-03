@@ -20,6 +20,9 @@
         android:usesCleartextTraffic="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.ScanApp">
+        <meta-data
+            android:name="com.razorpay.ApiKey"
+            android:value="${razorpayApiKey}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
