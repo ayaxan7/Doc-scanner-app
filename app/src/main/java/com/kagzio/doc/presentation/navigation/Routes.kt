@@ -95,6 +95,10 @@ sealed class Routes {
         override val path = "settings"
         override val template = "settings"
     }
+    object Subscription : Routes() {
+        override val path = "subscription"
+        override val template = "subscription"
+    }
     object HelpSupport : Routes() {
         override val path = "help_support"
         override val template = "help_support"
@@ -150,6 +154,7 @@ sealed class Routes {
             "scan_graph" -> ScanGraph
             "camera" -> Camera
             "help_support" -> HelpSupport
+            "subscription" -> Subscription
             else -> {
                 path?.let { p ->
                     if (p.startsWith("crop/")) Crop(p.removePrefix("crop/"))

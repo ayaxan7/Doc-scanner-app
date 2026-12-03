@@ -58,16 +58,24 @@ import com.kagzio.doc.presentation.update.UpdateProgressBanner
 import com.kagzio.doc.presentation.update.UpdateReadyBanner
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import com.razorpay.Checkout
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
+import com.kagzio.doc.data.auth.AuthUser
+import com.kagzio.doc.data.auth.BillingOrder
+import org.json.JSONObject
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 @AndroidEntryPoint
-class MainActivity : FragmentActivity() {
+class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     @Inject lateinit var pendingScanPages: PendingScanPagesHolder
     @Inject lateinit var externalOpenIntentHolder: ExternalOpenIntentHolder
     @Inject lateinit var settingsPreferences: SettingsPreferences
     @Inject lateinit var appUpdateManager: AppUpdateManager
 
     private var isUnlocked by mutableStateOf(false)
+    private var paymentSuccess: ((String, String, String) -> Unit)? = null
+    private var paymentError: ((String) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -158,6 +166,52 @@ class MainActivity : FragmentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         appUpdateManager.unregisterListener()
+        paymentSuccess = null
+        paymentError = null
+    }
+
+    fun startRazorpayCheckout(
+        order: BillingOrder,
+        onSuccess: (orderId: String, paymentId: String, signature: String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        paymentSuccess = onSuccess
+        paymentError = onError
+        try {
+            val options = JSONObject().apply {
+                put("key", order.keyId)
+                put("order_id", order.orderId)
+                put("amount", order.amount)
+                put("currency", order.currency)
+                put("description", order.description)
+                put("name", "Kagzio")
+                put("theme.color", "#2346B5")
+                put("retry", JSONObject().apply { put("enabled", true); put("max_count", 4) })
+            }
+            Checkout().open(this, options)
+        } catch (_: Exception) {
+            paymentError?.invoke("We couldn't open the payment screen. Please try again.")
+            paymentSuccess = null
+            paymentError = null
+        }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val orderId = paymentData?.orderId
+        val signature = paymentData?.signature
+        if (!razorpayPaymentId.isNullOrBlank() && !orderId.isNullOrBlank() && !signature.isNullOrBlank()) {
+            paymentSuccess?.invoke(orderId, razorpayPaymentId, signature)
+        } else {
+            paymentError?.invoke("Payment completed, but verification details were missing.")
+        }
+        paymentSuccess = null
+        paymentError = null
+    }
+
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        paymentError?.invoke("Payment was not completed. Please try again.")
+        paymentSuccess = null
+        paymentError = null
     }
 
     private fun promptBiometricUnlock() {

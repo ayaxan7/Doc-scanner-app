@@ -184,15 +184,15 @@ fun ProfileContent(
                         onEditClick = onEditProfile,
                     )
                 }
-
-                // 2. "My Document" Gradient Card
-                item {
-                    MyDocumentCard(
-                        documentCount = uiState.documentCount,
-                        onClick = onMyDocuments,
-                    )
+                if(uiState.documentCount>0) {
+                    // 2. "My Document" Gradient Card
+                    item {
+                        MyDocumentCard(
+                            documentCount = uiState.documentCount,
+                            onClick = onMyDocuments,
+                        )
+                    }
                 }
-
                 // 3. Settings / Options Menu Card
                 item {
                     ProfileMenuCard(
@@ -439,17 +439,18 @@ private fun MyDocumentCard(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column {
-                    Text(
-                        text = "My Document",
-                        style = tightStyle(16, FontWeight.Bold, Color.White),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = countText,
-                        style = tightStyle(12, FontWeight.Normal, Color.White.copy(alpha = 0.85f)),
-                    )
-                }
+    Column {
+        Text(
+            text = "My Document",
+            style = tightStyle(16, FontWeight.Bold, Color.White),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = countText,
+            style = tightStyle(12, FontWeight.Normal, Color.White.copy(alpha = 0.85f)),
+        )
+    }
+
             }
         }
     }

@@ -5,6 +5,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 data class OtpRequest(
     @SerializedName("phone") val phone: String,
@@ -33,6 +34,61 @@ data class ApiError(
     @SerializedName("message") val message: String? = null,
 )
 
+data class BillingPlan(
+    @SerializedName("id") val id: String,
+    @SerializedName("label") val label: String,
+    @SerializedName("amount") val amount: Long,
+    @SerializedName("days") val days: Int,
+)
+
+data class BillingPlansResponse(
+    @SerializedName("configured") val configured: Boolean,
+    @SerializedName("currency") val currency: String,
+    @SerializedName("plans") val plans: List<BillingPlan>,
+)
+
+data class BillingMeResponse(
+    @SerializedName("premium") val premium: Boolean,
+    @SerializedName("plan") val plan: String? = null,
+    @SerializedName("currentPeriodEnd") val currentPeriodEnd: String? = null,
+)
+
+data class CreateOrderRequest(@SerializedName("plan") val plan: String)
+
+data class BillingOrder(
+    @SerializedName("orderId") val orderId: String,
+    @SerializedName("amount") val amount: Long,
+    @SerializedName("currency") val currency: String,
+    @SerializedName("keyId") val keyId: String,
+    @SerializedName("plan") val plan: String,
+    @SerializedName("description") val description: String,
+)
+
+data class VerifyPaymentRequest(
+    @SerializedName("razorpay_order_id") val orderId: String,
+    @SerializedName("razorpay_payment_id") val paymentId: String,
+    @SerializedName("razorpay_signature") val signature: String,
+)
+
+data class VerifyPaymentResponse(
+    @SerializedName("ok") val ok: Boolean,
+    @SerializedName("plan") val plan: String? = null,
+    @SerializedName("premium") val premium: Boolean = false,
+)
+
+data class UsageStatusResponse(
+    @SerializedName("paywallEnabled") val paywallEnabled: Boolean,
+    @SerializedName("allowed") val allowed: Boolean,
+    @SerializedName("unlimited") val unlimited: Boolean,
+    @SerializedName("premium") val premium: Boolean = false,
+    @SerializedName("tier") val tier: String,
+    @SerializedName("used") val used: Int? = null,
+    @SerializedName("remaining") val remaining: Int? = null,
+    @SerializedName("limit") val limit: Int? = null,
+    @SerializedName("window") val window: String? = null,
+    @SerializedName("reason") val reason: String? = null,
+)
+
 interface AuthApi {
     @POST("api/auth/otp/request")
     suspend fun requestOtp(@Body request: OtpRequest): Response<OtpRequestResponse>
@@ -48,4 +104,19 @@ interface AuthApi {
 
     @GET("api/auth/me")
     suspend fun me(): Response<AuthResponse>
+
+    @GET("api/billing/plans")
+    suspend fun billingPlans(): Response<BillingPlansResponse>
+
+    @GET("api/billing/me")
+    suspend fun billingMe(): Response<BillingMeResponse>
+
+    @POST("api/billing/orders")
+    suspend fun createBillingOrder(@Body request: CreateOrderRequest): Response<BillingOrder>
+
+    @POST("api/billing/verify")
+    suspend fun verifyBillingPayment(@Body request: VerifyPaymentRequest): Response<VerifyPaymentResponse>
+
+    @GET("api/usage")
+    suspend fun usageStatus(): Response<UsageStatusResponse>
 }

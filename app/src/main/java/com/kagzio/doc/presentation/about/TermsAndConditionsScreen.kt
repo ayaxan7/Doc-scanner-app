@@ -98,7 +98,7 @@ fun TermsAndConditionsScreen(
             // Intro text
             item {
                 Text(
-                    text = "Welcome to Cogzio. By using our app, you agree to the following terms. Please read them carefully.",
+                    text = "Welcome to Kagzio. By using our app, you agree to the following terms. Please read them carefully.",
                     style = tightStyle(14, FontWeight.Normal, Color(0xFF1E293B)),
                 )
             }
@@ -118,7 +118,7 @@ fun TermsAndConditionsScreen(
                 ) {
                     TermsSectionTitle("1. Acceptance of Terms")
                     Spacer(modifier = Modifier.height(8.dp))
-                    TermsBody("By accessing or using Cogzio, you agree to be bound by these Terms & Conditions.")
+                    TermsBody("By accessing or using Kagzio, you agree to be bound by these Terms & Conditions.")
                     Spacer(modifier = Modifier.height(4.dp))
                     TermsBody("If you do not agree, please do not use the app.")
 
@@ -126,7 +126,7 @@ fun TermsAndConditionsScreen(
 
                     TermsSectionTitle("2. Description of Service")
                     Spacer(modifier = Modifier.height(8.dp))
-                    TermsSubTitle("Cogzio provides:")
+                    TermsSubTitle("Kagzio provides:")
                     TermsBullet("Document scanning")
                     TermsBullet("OCR (text extraction)")
                     TermsBullet("AI-based document organization")
@@ -184,13 +184,13 @@ fun TermsAndConditionsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     TermsBullet("Some features may require a paid plan")
                     TermsBullet("Payments are handled through app stores or payment providers")
-                    TermsBullet("Subscriptions renew automatically unless canceled")
+                    TermsBullet("Subscriptions renew automatically unless cancelled")
 
                     DashedTermsDivider()
 
                     TermsSectionTitle("9. Intellectual Property")
                     Spacer(modifier = Modifier.height(8.dp))
-                    TermsBullet("The app, design, and technology belong to Cogzio")
+                    TermsBullet("The app, design, and technology belong to Kagzio")
                     TermsBullet("Users retain ownership of their uploaded documents")
                     TermsBullet("You grant us permission to process your content to provide services")
                 }

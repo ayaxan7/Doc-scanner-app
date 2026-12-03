@@ -47,6 +47,7 @@ import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.auth.AuthScreen
 import com.kagzio.doc.presentation.splash.SplashScreen
 import com.kagzio.doc.presentation.support.HelpSupportScreen
+import com.kagzio.doc.presentation.subscription.SubscriptionScreen
 import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
 import com.kagzio.doc.presentation.scanner.CameraScreen
@@ -222,6 +223,7 @@ fun AppNavGraph(
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
                 onSettings = { navController.navigate(Routes.Settings.path) },
                 onTrash = { navController.navigate(Routes.Trash.path) },
+                onSubscription = { navController.navigate(Routes.Subscription.path) },
                 onHelpSupport = { navController.navigate(Routes.HelpSupport.path) },
                 onShareApp = { launchShareAppSheet(context) },
                 onSignOut = {
@@ -237,6 +239,14 @@ fun AppNavGraph(
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onShareApp = { launchShareAppSheet(context) },
+            )
+        }
+
+        composable(Routes.Subscription.path) {
+            SubscriptionScreen(
+                onBack = { navController.popBackStack() },
+                selectedNavIndex = selectedNavIndex,
+                onNavItemSelected = onNavItemSelected,
             )
         }
 

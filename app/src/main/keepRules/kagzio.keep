@@ -45,6 +45,12 @@
 # Retrofit and Gson inspect the auth API and DTO metadata at runtime.
 -keep,allowoptimization class com.kagzio.doc.data.auth.** { *; }
 
+# Razorpay checkout uses reflection and Javascript interfaces in release builds.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+-keepattributes JavascriptInterface
+-keep class com.razorpay.** { *; }
+-dontwarn com.razorpay.**
+
 # Room
 -keep class androidx.room.** { *; }
 -keep class * extends androidx.room.RoomDatabase
