@@ -354,7 +354,7 @@ private fun UserProfileSection(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // Email
+        // Phone
         Text(
             text = userPhone,
             style = tightStyle(13, FontWeight.Normal, TextMutedColor),

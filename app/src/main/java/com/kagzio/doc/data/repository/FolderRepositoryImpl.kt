@@ -1,5 +1,7 @@
 package com.kagzio.doc.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.data.local.DocumentDao
 import com.kagzio.doc.data.local.FolderDao
@@ -10,6 +12,10 @@ import com.kagzio.doc.domain.model.Document
 import com.kagzio.doc.domain.model.Folder
 import com.kagzio.doc.domain.model.SeedFolders
 import com.kagzio.doc.domain.repository.FolderRepository
+import com.kagzio.doc.data.local.SettingsPreferences
+import com.kagzio.doc.data.local.SyncTombstoneDao
+import com.kagzio.doc.data.local.SyncTombstoneEntity
+import com.kagzio.doc.data.worker.CloudSyncScheduler
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.combine
@@ -19,6 +25,9 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class FolderRepositoryImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val settingsPreferences: SettingsPreferences,
+    private val syncTombstones: SyncTombstoneDao,
     private val folderDao: FolderDao,
     private val documentDao: DocumentDao,
     private val pageSizeProvider: com.kagzio.doc.domain.repository.PageSizeProvider,
@@ -77,19 +86,27 @@ class FolderRepositoryImpl @Inject constructor(
     override suspend fun saveFolder(folder: Folder): String =
         withContext(dispatchers.io) {
             folderDao.insert(folder.toFolderEntity())
+            scheduleSync()
             folder.id
         }
 
     override suspend fun deleteFolder(id: String) =
         withContext(dispatchers.io) {
+            if (settingsPreferences.cloudSyncEnabled.value) {
+                folderDao.getFolder(id)?.let {
+                    syncTombstones.insert(SyncTombstoneEntity(kind = "folder", syncId = it.syncId))
+                }
+            }
             // Null-out folder_id on all documents that belong to this folder first (orphan them)
             folderDao.orphanDocumentsInFolder(id)
-            folderDao.delete(id)
+            val removed = folderDao.delete(id)
+            scheduleSync()
+            removed
         }
 
     override suspend fun assignDocumentToFolder(documentId: Long, folderId: String?): Int =
         withContext(dispatchers.io) {
-            documentDao.updateFolderId(documentId, folderId)
+            documentDao.updateFolderId(documentId, folderId).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun getDocumentsInFolder(folderId: String): List<Document> =
@@ -121,6 +138,7 @@ class FolderRepositoryImpl @Inject constructor(
     override suspend fun touchFolderTimestamp(folderId: String, timestamp: Long) =
         withContext(dispatchers.io) {
             val affected = folderDao.updateLastUpdatedAt(folderId, timestamp)
+            if (affected > 0) scheduleSync()
             if (affected == 0) {
                 val seed = SeedFolders.categories.find { it.id == folderId }
                 val label = seed?.label ?: folderId.replaceFirstChar { it.uppercase() }
@@ -136,6 +154,7 @@ class FolderRepositoryImpl @Inject constructor(
                         lastUpdatedAt = timestamp,
                     ),
                 )
+                scheduleSync()
             }
         }
 
@@ -144,4 +163,8 @@ class FolderRepositoryImpl @Inject constructor(
             folderDao.deleteEmptySeedFolders()
             Unit
         }
+
+    private fun scheduleSync() {
+        if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+    }
 }

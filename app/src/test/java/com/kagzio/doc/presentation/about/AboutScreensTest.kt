@@ -77,7 +77,7 @@ class AboutScreensTest {
         }
 
         composeRule.onNodeWithText("Third-Party Licenses").assertIsDisplayed()
-        composeRule.onNodeWithText("Cogzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.").assertIsDisplayed()
+        composeRule.onNodeWithText("Kagzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.").assertIsDisplayed()
 
         scrollToText("• Tesseract OCR")
         composeRule.onNodeWithText("• Tesseract OCR").assertIsDisplayed()

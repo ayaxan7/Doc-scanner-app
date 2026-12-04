@@ -1,5 +1,7 @@
 package com.kagzio.doc.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.data.local.DocumentDao
 import com.kagzio.doc.data.local.DocumentEntity
@@ -14,9 +16,13 @@ import com.kagzio.doc.domain.repository.PageSizeProvider
 import com.kagzio.doc.data.local.FolderDao
 import com.kagzio.doc.data.local.FolderEntity
 import com.kagzio.doc.data.local.TrashDao
+import com.kagzio.doc.data.local.SettingsPreferences
+import com.kagzio.doc.data.local.SyncTombstoneDao
+import com.kagzio.doc.data.local.SyncTombstoneEntity
 import com.kagzio.doc.data.mapper.toTrashEntity
 import com.kagzio.doc.domain.model.SeedFolders
 import com.kagzio.doc.domain.time.CloudTimeProvider
+import com.kagzio.doc.data.worker.CloudSyncScheduler
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +31,9 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class DocumentRepositoryImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val settingsPreferences: SettingsPreferences,
+    private val syncTombstones: SyncTombstoneDao,
     private val documentDao: DocumentDao,
     private val folderDao: FolderDao,
     private val trashDao: TrashDao,
@@ -71,7 +80,7 @@ class DocumentRepositoryImpl @Inject constructor(
         sourcePath: String?,
         thumbnailPath: String?,
     ): Long = withContext(dispatchers.io) {
-        documentDao.insert(
+        val id = documentDao.insert(
             DocumentEntity(
                 title = title,
                 createdAt = createdAt,
@@ -80,8 +89,11 @@ class DocumentRepositoryImpl @Inject constructor(
                 documentType = documentType,
                 sourcePath = sourcePath,
                 thumbnailPath = thumbnailPath,
+                originalFileName = sourcePath?.let { java.io.File(it).name } ?: "${title.ifBlank { "document" }}.pdf",
             ),
         )
+        scheduleSync()
+        id
     }
 
     override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? =
@@ -102,6 +114,7 @@ class DocumentRepositoryImpl @Inject constructor(
             keyPoints = analysis?.keyPoints,
             hashtags = analysis?.hashtags,
         )
+        scheduleSync()
     }
 
     override suspend fun updateDocument(
@@ -118,31 +131,35 @@ class DocumentRepositoryImpl @Inject constructor(
         } else {
             title
         }
-        documentDao.updateDocument(documentId, finalTitle, pageCount, pagePaths, documentType, sourcePath)
+        documentDao.updateDocument(documentId, finalTitle, pageCount, pagePaths, documentType, sourcePath).also { if (it > 0) scheduleSync() }
     }
 
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
         withContext(dispatchers.io) {
-            documentDao.updateDocumentPdf(documentId, pdfPath)
+            documentDao.updateDocumentPdf(documentId, pdfPath).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int =
         withContext(dispatchers.io) {
-            documentDao.updateDocumentThumbnail(documentId, thumbnailPath)
+            documentDao.updateDocumentThumbnail(documentId, thumbnailPath).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun updateFolderId(documentId: Long, folderId: String?): Int =
         withContext(dispatchers.io) {
-            documentDao.updateFolderId(documentId, folderId)
+            documentDao.updateFolderId(documentId, folderId).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
+        if (settingsPreferences.cloudSyncEnabled.value) {
+            syncTombstones.insert(SyncTombstoneEntity(kind = "document", syncId = entity.syncId))
+        }
         val folderId = entity.folderId
         val deletedAt = cloudTimeProvider.nowMillis()
         // Move to Trash table without deleting physical files so it can be restored within 30 days.
         trashDao.insert(entity.toTrashEntity(deletedAt))
         documentDao.deleteDocumentById(documentId)
+        scheduleSync()
         if (!folderId.isNullOrBlank()) {
             val now = System.currentTimeMillis()
             val affected = folderDao.updateLastUpdatedAt(folderId, now)
@@ -167,11 +184,15 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Unit =
         withContext(dispatchers.io) {
-            documentDao.setFavourite(documentId, isFavourite)
+            documentDao.setFavourite(documentId, isFavourite).also { if (it > 0) scheduleSync() }
         }
 
     override fun observeFavouriteDocuments(): Flow<List<Document>> =
         documentDao.observeFavourites().map { entities ->
             entities.map { it.toDomain(pageSizeProvider) }
         }
+
+    private fun scheduleSync() {
+        if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+    }
 }

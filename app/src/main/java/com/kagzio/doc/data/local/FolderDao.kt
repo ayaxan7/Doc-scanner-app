@@ -15,6 +15,15 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY label ASC")
     suspend fun getAllFolders(): List<FolderEntity>
 
+    @androidx.room.Upsert
+    suspend fun upsert(folder: FolderEntity)
+
+    @Query("UPDATE folders SET sync_revision=:revision, sync_fingerprint=:fingerprint WHERE sync_id=:syncId")
+    suspend fun acknowledgeSync(syncId: String, revision: Long, fingerprint: String)
+
+    @Query("UPDATE folders SET sync_id=:newId, sync_revision=0, sync_fingerprint=NULL WHERE sync_id=:oldId")
+    suspend fun reassignSyncId(oldId: String, newId: String)
+
     @Query("SELECT * FROM folders WHERE id = :folderId")
     suspend fun getFolder(folderId: String): FolderEntity?
 

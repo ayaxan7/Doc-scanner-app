@@ -1,15 +1,19 @@
 package com.kagzio.doc.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.data.local.DocumentDao
 import com.kagzio.doc.data.local.FolderDao
 import com.kagzio.doc.data.local.TrashDao
 import com.kagzio.doc.data.local.TrashDocumentEntity
+import com.kagzio.doc.data.local.SettingsPreferences
 import com.kagzio.doc.data.mapper.toDocumentEntity
 import com.kagzio.doc.data.mapper.toDomain
 import com.kagzio.doc.domain.model.TrashDocument
 import com.kagzio.doc.domain.repository.PageSizeProvider
 import com.kagzio.doc.domain.repository.TrashRepository
+import com.kagzio.doc.data.worker.CloudSyncScheduler
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,6 +23,8 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class TrashRepositoryImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val settingsPreferences: SettingsPreferences,
     private val trashDao: TrashDao,
     private val documentDao: DocumentDao,
     private val folderDao: FolderDao,
@@ -44,6 +50,7 @@ class TrashRepositoryImpl @Inject constructor(
             }
             documentDao.insert(entity.toDocumentEntity(restoredFolderId))
             trashDao.deleteById(trashId)
+            if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
             if (!restoredFolderId.isNullOrBlank()) {
                 folderDao.updateLastUpdatedAt(restoredFolderId, System.currentTimeMillis())
             }

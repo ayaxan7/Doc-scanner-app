@@ -14,6 +14,7 @@ class SettingsViewModel @Inject constructor(
     val appLockEnabled: StateFlow<Boolean> = settingsPreferences.appLockEnabled
     val notificationsEnabled: StateFlow<Boolean> = settingsPreferences.notificationsEnabled
     val favouriteDocumentsEnabled: StateFlow<Boolean> = settingsPreferences.favouriteDocumentsEnabled
+    val cloudSyncEnabled: StateFlow<Boolean> = settingsPreferences.cloudSyncEnabled
 
     fun setAppLockEnabled(enabled: Boolean) {
         settingsPreferences.setAppLockEnabled(enabled)
@@ -25,5 +26,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setFavouriteDocumentsEnabled(enabled: Boolean) {
         settingsPreferences.setFavouriteDocumentsEnabled(enabled)
+    }
+
+    fun setCloudSyncEnabled(enabled: Boolean) {
+        settingsPreferences.setCloudSyncEnabled(enabled)
     }
 }

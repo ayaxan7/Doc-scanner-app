@@ -6,6 +6,12 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Query
+import retrofit2.http.PUT
+import retrofit2.http.DELETE
+import retrofit2.http.Path
+import retrofit2.http.Streaming
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 
 data class OtpRequest(
     @SerializedName("phone") val phone: String,
@@ -89,7 +95,49 @@ data class UsageStatusResponse(
     @SerializedName("reason") val reason: String? = null,
 )
 
+data class SyncManifestResponse(
+    @SerializedName("items") val items: List<CloudSyncItem>,
+    @SerializedName("nextCursor") val nextCursor: String?,
+)
+data class CloudSyncItem(
+    @SerializedName("kind") val kind: String,
+    @SerializedName("sync_id") val syncId: String,
+    @SerializedName("payload") val payload: Map<String, Any?>,
+    @SerializedName("metadata_fingerprint") val metadataFingerprint: String,
+    @SerializedName("content_fingerprint") val contentFingerprint: String?,
+    @SerializedName("revision") val revision: Long,
+    @SerializedName("deleted_at") val deletedAt: String?,
+)
+data class SyncItemRequest(
+    @SerializedName("syncId") val syncId: String,
+    @SerializedName("payload") val payload: Map<String, Any?>,
+    @SerializedName("metadataFingerprint") val metadataFingerprint: String,
+    @SerializedName("contentFingerprint") val contentFingerprint: String?,
+    @SerializedName("baseRevision") val baseRevision: Long,
+)
+data class SyncItemAck(
+    @SerializedName("ok") val ok: Boolean,
+    @SerializedName("syncId") val syncId: String,
+    @SerializedName("revision") val revision: Long,
+)
+
 interface AuthApi {
+    @GET("api/sync/manifest")
+    suspend fun syncManifest(@Query("limit") limit: Int = 100, @Query("cursor") cursor: String? = null): Response<SyncManifestResponse>
+
+    @PUT("api/sync/{kind}/{syncId}")
+    suspend fun putSyncItem(@Path("kind") kind: String, @Path("syncId") syncId: String, @Body body: SyncItemRequest): Response<SyncItemAck>
+
+    @DELETE("api/sync/{kind}/{syncId}")
+    suspend fun deleteSyncItem(@Path("kind") kind: String, @Path("syncId") syncId: String): Response<ResponseBody>
+
+    @PUT("api/sync/blobs/{hash}")
+    suspend fun putSyncBlob(@Path("hash") hash: String, @Body body: RequestBody): Response<ResponseBody>
+
+    @Streaming
+    @GET("api/sync/blobs/{hash}")
+    suspend fun getSyncBlob(@Path("hash") hash: String): Response<ResponseBody>
+
     @POST("api/auth/otp/request")
     suspend fun requestOtp(@Body request: OtpRequest): Response<OtpRequestResponse>
 

@@ -98,7 +98,7 @@ fun PrivacyPolicyScreen(
             // Intro text
             item {
                 Text(
-                    text = "Welcome to Cogzio. Your privacy is important to us. This policy explains how we collect, use, and protect your information.",
+                    text = "Welcome to Kagzio. Your privacy is important to us. This policy explains how we collect, use, and protect your information.",
                     style = tightStyle(14, FontWeight.Normal, Color(0xFF1E293B)),
                 )
             }

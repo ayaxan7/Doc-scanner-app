@@ -45,6 +45,7 @@ import com.kagzio.doc.BuildConfig
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.components.InviteAndShareCard
 import com.kagzio.doc.presentation.theme.PrimaryBlue
+import com.kagzio.doc.data.worker.CloudSyncScheduler
 
 private fun tightStyle(
     fontSize: Int,
@@ -70,6 +71,7 @@ fun SettingsScreen(
     val appLockEnabled by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
     val notificationsEnabled by settingsViewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val favouriteDocumentsEnabled by settingsViewModel.favouriteDocumentsEnabled.collectAsStateWithLifecycle()
+    val cloudSyncEnabled by settingsViewModel.cloudSyncEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     SettingsContent(
@@ -77,6 +79,7 @@ fun SettingsScreen(
         appLockEnabled = appLockEnabled,
         notificationsEnabled = notificationsEnabled,
         favouriteDocumentsEnabled = favouriteDocumentsEnabled,
+        cloudSyncEnabled = cloudSyncEnabled,
         onBack = onBack,
         onAppLockToggle = { enabled ->
             if (enabled) {
@@ -97,6 +100,10 @@ fun SettingsScreen(
         },
         onNotificationsToggle = settingsViewModel::setNotificationsEnabled,
         onFavouriteDocumentsToggle = settingsViewModel::setFavouriteDocumentsEnabled,
+        onCloudSyncToggle = { enabled ->
+            settingsViewModel.setCloudSyncEnabled(enabled)
+            if (enabled) CloudSyncScheduler.enable(context) else CloudSyncScheduler.disable(context)
+        },
         onShareApp = onShareApp,
     )
 }
@@ -107,10 +114,12 @@ fun SettingsContent(
     appLockEnabled: Boolean,
     notificationsEnabled: Boolean,
     favouriteDocumentsEnabled: Boolean,
+    cloudSyncEnabled: Boolean = false,
     onBack: () -> Unit = {},
     onAppLockToggle: (Boolean) -> Unit = {},
     onNotificationsToggle: (Boolean) -> Unit = {},
     onFavouriteDocumentsToggle: (Boolean) -> Unit = {},
+    onCloudSyncToggle: (Boolean) -> Unit = {},
     onShareApp: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -146,6 +155,17 @@ fun SettingsContent(
                     subtitle = "PIN or Biometric unlock",
                     checked = appLockEnabled,
                     onCheckedChange = onAppLockToggle,
+                )
+                HorizontalDivider(color = DividerColor, thickness = 1.dp)
+            }
+
+            item {
+                SettingsToggleRow(
+                    iconRes = R.drawable.ic_notifications,
+                    title = "Cloud Sync",
+                    subtitle = "Back up and sync your files across devices",
+                    checked = cloudSyncEnabled,
+                    onCheckedChange = onCloudSyncToggle,
                 )
                 HorizontalDivider(color = DividerColor, thickness = 1.dp)
             }

@@ -28,4 +28,8 @@ data class DocumentEntity(
     @ColumnInfo(name = "folder_id") val folderId: String? = null,
     /** Whether this document has been marked as a favourite by the user. */
     @ColumnInfo(name = "is_favourite") val isFavourite: Boolean = false,
+    @ColumnInfo(name = "sync_id", defaultValue = "''") val syncId: String = java.util.UUID.randomUUID().toString(),
+    @ColumnInfo(name = "sync_revision", defaultValue = "0") val syncRevision: Long = 0,
+    @ColumnInfo(name = "sync_fingerprint") val syncFingerprint: String? = null,
+    @ColumnInfo(name = "original_file_name", defaultValue = "") val originalFileName: String = "",
 )

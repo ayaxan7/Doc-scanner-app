@@ -10,8 +10,9 @@ import androidx.room.TypeConverters
         FolderEntity::class,
         RecentSearchEntity::class,
         TrashDocumentEntity::class,
+        SyncTombstoneEntity::class,
     ],
-    version = 10,
+    version = 13,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -24,4 +25,6 @@ abstract class ScanDatabase : RoomDatabase() {
     abstract fun recentSearchDao(): RecentSearchDao
 
     abstract fun trashDao(): TrashDao
+
+    abstract fun syncTombstoneDao(): SyncTombstoneDao
 }

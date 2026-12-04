@@ -3,6 +3,7 @@ package com.kagzio.doc.presentation.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.BuildConfig
+import com.kagzio.doc.data.billing.BillingRepository
 import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.data.auth.AuthRepository
 import com.kagzio.doc.domain.usecase.GetDocumentStatsUseCase
@@ -22,6 +23,7 @@ class ProfileViewModel @Inject constructor(
     private val getDocumentStats: GetDocumentStatsUseCase,
     authUserStore: AuthUserStore? = null,
     private val authRepository: AuthRepository? = null,
+    private val billingRepository: BillingRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(appVersion = BuildConfig.VERSION_NAME))
@@ -55,6 +57,11 @@ class ProfileViewModel @Inject constructor(
                     _uiState.update { state -> state.copy(isLoading = false) }
                 },
             )
+        }
+        viewModelScope.launch {
+            billingRepository?.getSubscription()?.onSuccess { subscription ->
+                _uiState.update { it.copy(isPremium = subscription.premium) }
+            }
         }
     }
 

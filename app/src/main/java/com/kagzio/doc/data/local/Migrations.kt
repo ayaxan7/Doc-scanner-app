@@ -2,6 +2,7 @@ package com.kagzio.doc.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.UUID
 
 /** Adds the AI analysis columns. Title is rewritten in place when it changes. */
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -100,5 +101,35 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
 val MIGRATION_9_10 = object : Migration(9, 10) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE documents ADD COLUMN is_favourite INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Stable cloud identities and last acknowledged revisions for conflict-safe sync. */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE documents ADD COLUMN sync_revision INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE documents ADD COLUMN sync_fingerprint TEXT")
+        db.execSQL("ALTER TABLE folders ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE folders ADD COLUMN sync_revision INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE folders ADD COLUMN sync_fingerprint TEXT")
+        db.query("SELECT id FROM documents").use { cursor ->
+            while (cursor.moveToNext()) db.execSQL("UPDATE documents SET sync_id=? WHERE id=?", arrayOf<Any?>(UUID.randomUUID().toString(), cursor.getLong(0)))
+        }
+        db.query("SELECT id FROM folders").use { cursor ->
+            while (cursor.moveToNext()) db.execSQL("UPDATE folders SET sync_id=? WHERE id=?", arrayOf<Any?>(UUID.randomUUID().toString(), cursor.getString(0)))
+        }
+    }
+}
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_tombstones (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT NOT NULL, syncId TEXT NOT NULL)")
+    }
+}
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN original_file_name TEXT NOT NULL DEFAULT ''")
     }
 }

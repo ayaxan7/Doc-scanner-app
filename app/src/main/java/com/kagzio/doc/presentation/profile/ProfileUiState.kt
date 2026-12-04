@@ -3,7 +3,7 @@ package com.kagzio.doc.presentation.profile
 data class ProfileUiState(
     val userName: String = "",
     val userPhone: String = "",
-    val isPremium: Boolean = true,
+    val isPremium: Boolean = false,
     val documentCount: Int = 0,
     val pageCount: Int = 0,
     val storageBytes: Long = 0L,

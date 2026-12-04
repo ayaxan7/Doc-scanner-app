@@ -104,7 +104,7 @@ fun ThirdPartyLicensesScreen(
             // Intro Text
             item {
                 Text(
-                    text = "Cogzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
+                    text = "Kagzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
                     style = tightStyle(14, FontWeight.Normal, TextDarkColor, lineHeight = 14),
                 )
             }

@@ -18,4 +18,7 @@ data class FolderEntity(
     val createdAt: Long = 0,
     @ColumnInfo(name = "last_updated_at", defaultValue = "0")
     val lastUpdatedAt: Long = 0,
+    @ColumnInfo(name = "sync_id", defaultValue = "''") val syncId: String = java.util.UUID.randomUUID().toString(),
+    @ColumnInfo(name = "sync_revision", defaultValue = "0") val syncRevision: Long = 0,
+    @ColumnInfo(name = "sync_fingerprint") val syncFingerprint: String? = null,
 )

@@ -13,9 +13,13 @@ import com.kagzio.doc.data.local.MIGRATION_6_7
 import com.kagzio.doc.data.local.MIGRATION_7_8
 import com.kagzio.doc.data.local.MIGRATION_8_9
 import com.kagzio.doc.data.local.MIGRATION_9_10
+import com.kagzio.doc.data.local.MIGRATION_10_11
+import com.kagzio.doc.data.local.MIGRATION_11_12
+import com.kagzio.doc.data.local.MIGRATION_12_13
 import com.kagzio.doc.data.local.RecentSearchDao
 import com.kagzio.doc.data.local.ScanDatabase
 import com.kagzio.doc.data.local.TrashDao
+import com.kagzio.doc.data.local.SyncTombstoneDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,6 +45,9 @@ object DatabaseModule {
                 MIGRATION_7_8,
                 MIGRATION_8_9,
                 MIGRATION_9_10,
+                MIGRATION_10_11,
+                MIGRATION_11_12,
+                MIGRATION_12_13,
             )
             .build()
 
@@ -55,6 +62,9 @@ object DatabaseModule {
 
     @Provides
     fun provideTrashDao(database: ScanDatabase): TrashDao = database.trashDao()
+
+    @Provides
+    fun provideSyncTombstoneDao(database: ScanDatabase): SyncTombstoneDao = database.syncTombstoneDao()
 
     private const val DATABASE_NAME = "scan_app.db"
 }

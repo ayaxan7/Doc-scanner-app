@@ -247,7 +247,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
             },
         )
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Cogzio")
+            .setTitle("Unlock Kagzio")
             .setSubtitle("Verify your identity to continue")
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
             .build()
@@ -310,7 +310,7 @@ private fun AppLockOverlay(onUnlockClick: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Cogzio is Locked",
+            text = "Kagzio is Locked",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF1E293B),
