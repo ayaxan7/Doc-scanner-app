@@ -8,6 +8,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.core.content.edit
 
 @Singleton
 class PersistentCookieJar @Inject constructor(@ApplicationContext context: Context) : CookieJar {
@@ -32,7 +33,7 @@ class PersistentCookieJar @Inject constructor(@ApplicationContext context: Conte
     }
 
     fun clear() = synchronized(lock) {
-        prefs.edit().remove("cookies").apply()
+        prefs.edit { remove("cookies") }
     }
 
     private fun load(): List<StoredCookie> = prefs.getString("cookies", null)?.let {
@@ -40,7 +41,7 @@ class PersistentCookieJar @Inject constructor(@ApplicationContext context: Conte
     }.orEmpty()
 
     private fun save(cookies: List<StoredCookie>) {
-        prefs.edit().putString("cookies", gson.toJson(cookies)).apply()
+        prefs.edit { putString("cookies", gson.toJson(cookies)) }
     }
 
     private data class StoredCookie(

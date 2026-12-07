@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.kagzio.doc.BuildConfig
 import com.kagzio.doc.data.auth.AuthApi
 import com.kagzio.doc.data.auth.PersistentCookieJar
+import com.kagzio.doc.data.auth.SessionAuthenticator
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,11 +20,12 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AuthModule {
     @Provides @Singleton fun gson(): Gson = Gson()
-    @Provides @Singleton fun authApi(cookieJar: PersistentCookieJar, gson: Gson): AuthApi = Retrofit.Builder()
+    @Provides @Singleton fun authApi(cookieJar: PersistentCookieJar, sessionAuthenticator: SessionAuthenticator, gson: Gson): AuthApi = Retrofit.Builder()
         .baseUrl(BuildConfig.AUTH_BASE_URL)
         .client(
             OkHttpClient.Builder()
                 .cookieJar(cookieJar)
+                .authenticator(sessionAuthenticator)
                 .addInterceptor(Interceptor { chain ->
                     chain.proceed(
                         chain.request().newBuilder()
