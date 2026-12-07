@@ -15,6 +15,7 @@ import com.kagzio.doc.domain.repository.FolderRepository
 import com.kagzio.doc.data.local.SettingsPreferences
 import com.kagzio.doc.data.local.SyncTombstoneDao
 import com.kagzio.doc.data.local.SyncTombstoneEntity
+import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.data.worker.CloudSyncScheduler
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,12 +33,14 @@ class FolderRepositoryImpl @Inject constructor(
     private val documentDao: DocumentDao,
     private val pageSizeProvider: com.kagzio.doc.domain.repository.PageSizeProvider,
     private val dispatchers: AppDispatchers,
+    private val authUserStore: AuthUserStore,
 ) : FolderRepository {
+    private val owner: String? get() = authUserStore.user.value?.id
 
     override fun observeFolders(): Flow<List<Folder>> =
         combine(folderDao.observeFolders(), documentDao.observeDocuments()) { folderEntities, docs ->
-            val grouped = docs.groupBy { it.folderId }
-            folderEntities.map { entity ->
+            val grouped = docs.filter { it.ownerUserId == owner }.groupBy { it.folderId }
+            folderEntities.filter { it.ownerUserId == owner }.map { entity ->
                 val folder = entity.toDomain()
                 val docsInFolder = grouped[folder.id].orEmpty()
                 val lastDocAt = docsInFolder.maxOfOrNull { it.createdAt } ?: 0L
@@ -51,14 +54,15 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun getAllFolders(): List<Folder> =
         withContext(dispatchers.io) {
-            folderDao.getAllFolders().map { it.toDomain() }
+            owner?.let { folderDao.adoptLegacyFolders(it); documentDao.adoptLegacyDocuments(it) }
+            folderDao.getAllFolders().filter { it.ownerUserId == owner }.map { it.toDomain() }
         }
 
     override suspend fun getFolder(id: String): Folder? =
         withContext(dispatchers.io) {
-            val entity = folderDao.getFolder(id)
+            val entity = folderDao.getFolder(id)?.takeIf { it.ownerUserId == owner }
             if (entity != null) {
-                val docs = documentDao.getAllDocuments().filter { it.folderId == id }
+                val docs = documentDao.getAllDocuments().filter { it.ownerUserId == owner && it.folderId == id }
                 val lastDocAt = docs.maxOfOrNull { it.createdAt } ?: 0L
                 val lastUpdated = maxOf(entity.lastUpdatedAt, lastDocAt)
                 entity.toDomain().copy(
@@ -68,7 +72,7 @@ class FolderRepositoryImpl @Inject constructor(
             } else {
                 val seed = SeedFolders.categories.find { it.id == id }
                 if (seed != null) {
-                    val docs = documentDao.getAllDocuments().filter { it.folderId == id }
+                    val docs = documentDao.getAllDocuments().filter { it.ownerUserId == owner && it.folderId == id }
                     val lastDocAt = docs.maxOfOrNull { it.createdAt } ?: 0L
                     Folder(
                         id = seed.id,
@@ -85,7 +89,7 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun saveFolder(folder: Folder): String =
         withContext(dispatchers.io) {
-            folderDao.insert(folder.toFolderEntity())
+            folderDao.insert(folder.toFolderEntity().copy(ownerUserId = requireNotNull(owner) { "Authentication required" }))
             scheduleSync()
             folder.id
         }
@@ -94,7 +98,7 @@ class FolderRepositoryImpl @Inject constructor(
         withContext(dispatchers.io) {
             if (settingsPreferences.cloudSyncEnabled.value) {
                 folderDao.getFolder(id)?.let {
-                    syncTombstones.insert(SyncTombstoneEntity(kind = "folder", syncId = it.syncId))
+                    syncTombstones.insert(SyncTombstoneEntity(kind = "folder", syncId = it.syncId, ownerUserId = requireNotNull(owner)))
                 }
             }
             // Null-out folder_id on all documents that belong to this folder first (orphan them)
@@ -112,13 +116,13 @@ class FolderRepositoryImpl @Inject constructor(
     override suspend fun getDocumentsInFolder(folderId: String): List<Document> =
         withContext(dispatchers.io) {
             documentDao.getAllDocuments()
-                .filter { it.folderId == folderId }
+                .filter { it.ownerUserId == owner && it.folderId == folderId }
                 .map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun ensureSeedFoldersExist() =
         withContext(dispatchers.io) {
-            val existing = folderDao.getAllFolders().map { it.id }.toSet()
+            val existing = folderDao.getAllFolders().filter { it.ownerUserId == owner }.map { it.id }.toSet()
             SeedFolders.categories.forEach { category ->
                 if (category.id !in existing) {
                     folderDao.insert(
@@ -129,6 +133,7 @@ class FolderRepositoryImpl @Inject constructor(
                             color = category.color,
                             isSeed = true,
                             createdAt = System.currentTimeMillis(),
+                            ownerUserId = requireNotNull(owner) { "Authentication required" },
                         ),
                     )
                 }
@@ -152,6 +157,7 @@ class FolderRepositoryImpl @Inject constructor(
                         isSeed = seed != null,
                         createdAt = timestamp,
                         lastUpdatedAt = timestamp,
+                            ownerUserId = requireNotNull(owner),
                     ),
                 )
                 scheduleSync()

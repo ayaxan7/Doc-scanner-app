@@ -8,4 +8,5 @@ data class SyncTombstoneEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val kind: String,
     val syncId: String,
+    val ownerUserId: String = "",
 )

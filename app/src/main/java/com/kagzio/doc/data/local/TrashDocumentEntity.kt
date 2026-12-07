@@ -27,4 +27,5 @@ data class TrashDocumentEntity(
     @ColumnInfo(name = "source_path") val sourcePath: String? = null,
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String? = null,
     @ColumnInfo(name = "folder_id") val folderId: String? = null,
+    @ColumnInfo(name = "owner_user_id", defaultValue = "") val ownerUserId: String = "",
 )

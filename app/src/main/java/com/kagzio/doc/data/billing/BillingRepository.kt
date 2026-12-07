@@ -6,6 +6,7 @@ import com.kagzio.doc.data.auth.AuthApi
 import com.kagzio.doc.data.auth.BillingMeResponse
 import com.kagzio.doc.data.auth.BillingOrder
 import com.kagzio.doc.data.auth.BillingPlansResponse
+import com.kagzio.doc.data.auth.ConsumeUsageRequest
 import com.kagzio.doc.data.auth.CreateOrderRequest
 import com.kagzio.doc.data.auth.UsageStatusResponse
 import com.kagzio.doc.data.auth.VerifyPaymentRequest
@@ -20,6 +21,8 @@ class BillingRepository @Inject constructor(
     suspend fun getPlans(): Result<BillingPlansResponse> = call { api.billingPlans() }
     suspend fun getSubscription(): Result<BillingMeResponse> = call { api.billingMe() }
     suspend fun getUsage(): Result<UsageStatusResponse> = call { api.usageStatus() }
+    suspend fun consumeUsage(tool: String): Result<UsageStatusResponse> =
+        call { api.consumeUsage(ConsumeUsageRequest(tool)) }
     suspend fun createOrder(plan: String): Result<BillingOrder> = call { api.createBillingOrder(CreateOrderRequest(plan)) }
     suspend fun verifyPayment(orderId: String, paymentId: String, signature: String): Result<VerifyPaymentResponse> =
         call { api.verifyBillingPayment(VerifyPaymentRequest(orderId, paymentId, signature)) }

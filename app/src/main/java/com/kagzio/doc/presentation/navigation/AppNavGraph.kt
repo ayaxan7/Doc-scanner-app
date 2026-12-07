@@ -4,15 +4,27 @@ import android.app.Activity
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -57,6 +69,9 @@ import com.kagzio.doc.presentation.scanner.ScannerEvent
 import com.kagzio.doc.presentation.search.SearchScreen
 import com.kagzio.doc.core.util.launchShareAppSheet
 import com.kagzio.doc.core.util.openRateAppLink
+import com.kagzio.doc.presentation.theme.PrimaryBlue
+import com.kagzio.doc.presentation.theme.TextDark
+import com.kagzio.doc.presentation.theme.TextGray
 
 @Composable
 fun AppNavGraph(
@@ -67,7 +82,23 @@ fun AppNavGraph(
     val context = LocalContext.current
     val importViewModel = hiltViewModel<ImportViewModel>()
     val documentViewModel = hiltViewModel<DocumentViewModel>()
+    val usageGateViewModel = hiltViewModel<UsageGateViewModel>()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showUsageLimitDialog by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var usageCheckInProgress by remember { mutableStateOf(false) }
+
+    fun completeProtectedTool(tool: String) {
+        scope.launch {
+            usageGateViewModel.complete(tool).onFailure { error ->
+                Toast.makeText(
+                    context,
+                    error.message ?: "We couldn't update your usage. Please try again.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -78,6 +109,7 @@ fun AppNavGraph(
         importViewModel.events.collect { event ->
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
+                    completeProtectedTool("image-to-pdf")
                     navController.navigate(Routes.Document(0L, previewMode = false).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
@@ -86,17 +118,6 @@ fun AppNavGraph(
             }
         }
     }
-
-    // Handle external "open with" intents (PDF/CSV from other apps). Lives at graph level so it runs
-    // no matter which screen is visible when the intent arrives (cold or warm start).
-    val externalIntent by externalOpenIntentHolder.intent.collectAsState()
-    LaunchedEffect(externalIntent) {
-        val intent = externalIntent ?: return@LaunchedEffect
-        importViewModel.onFilesPicked(intent)
-        externalOpenIntentHolder.consume()
-    }
-
-    val scope = rememberCoroutineScope()
 
     // Full system file picker (PDFs, office documents and images), multi-select allowed.
     val filePickerLauncher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
@@ -113,8 +134,47 @@ fun AppNavGraph(
         }
     }
 
-    val onStartScan = { navController.navigate(Routes.ScanGraph.path) }
-    val onUpload = { filePickerLauncher.launch(buildImportFilePickerIntent()) }
+    fun runProtectedTool(tool: String, action: () -> Unit) {
+        if (usageCheckInProgress) return
+        usageCheckInProgress = true
+        scope.launch {
+            try {
+                usageGateViewModel.precheck(tool)
+                    .onSuccess { usage ->
+                        if (usage.allowed) {
+                            action()
+                        } else {
+                            showUsageLimitDialog = true
+                        }
+                    }
+                    .onFailure { error ->
+                        val message = error.message ?: "We couldn't check your usage. Please try again."
+                        if (message.contains("free tries", ignoreCase = true) ||
+                            message.contains("upgrade to premium", ignoreCase = true)
+                        ) {
+                            showUsageLimitDialog = true
+                        } else {
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+            } finally {
+                usageCheckInProgress = false
+            }
+        }
+    }
+
+    val onStartScan = { runProtectedTool("ocr") { navController.navigate(Routes.ScanGraph.path) } }
+    val onUpload = { runProtectedTool("image-to-pdf") { filePickerLauncher.launch(buildImportFilePickerIntent()) } }
+
+    // Handle external "open with" intents (PDF/CSV from other apps). Lives at graph level so it runs
+    // no matter which screen is visible when the intent arrives (cold or warm start).
+    val externalIntent by externalOpenIntentHolder.intent.collectAsState()
+    LaunchedEffect(externalIntent) {
+        val intent = externalIntent ?: return@LaunchedEffect
+        runProtectedTool("image-to-pdf") { importViewModel.onFilesPicked(intent) }
+        externalOpenIntentHolder.consume()
+    }
 
     val onNavItemSelected: (Int) -> Unit = { index ->
         val target = Routes.tabs[index].path
@@ -155,10 +215,10 @@ fun AppNavGraph(
             HomeScreen(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
-                onSplitFile = { navController.navigate(Routes.SplitFile.path) },
-                onMergePdf = { navController.navigate(Routes.MergePdf.path) },
-                onCompressDoc = { navController.navigate(Routes.CompressDoc.path) },
-                onConvertFiles = { navController.navigate(Routes.ConvertFiles.path) },
+                onSplitFile = { runProtectedTool("split") { navController.navigate(Routes.SplitFile.path) } },
+                onMergePdf = { runProtectedTool("merge") { navController.navigate(Routes.MergePdf.path) } },
+                onCompressDoc = { runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) } },
+                onConvertFiles = { runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) } },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
                 onDocumentClick = { docId ->
@@ -292,24 +352,28 @@ fun AppNavGraph(
         composable(Routes.MergePdf.path) {
             MergePdfScreen(
                 onBack = { navController.popBackStack() },
+                onCompleted = { completeProtectedTool("merge") },
             )
         }
 
         composable(Routes.CompressDoc.path) {
             CompressDocScreen(
                 onBack = { navController.popBackStack() },
+                onCompleted = { completeProtectedTool("compress") },
             )
         }
 
         composable(Routes.ConvertFiles.path) {
             ConvertFilesScreen(
                 onBack = { navController.popBackStack() },
+                onCompleted = { completeProtectedTool("convert") },
             )
         }
 
         composable(Routes.SplitFile.path) {
             SplitFileScreen(
                 onBack = { navController.popBackStack() },
+                onCompleted = { completeProtectedTool("split") },
             )
         }
 
@@ -331,8 +395,10 @@ fun AppNavGraph(
             DocumentScreen(
                 onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
                 onAddPage = {
-                    pendingScanPages.appendToDocumentId.value = docId
-                    navController.navigate(Routes.ScanGraph.path)
+                    runProtectedTool("ocr") {
+                        pendingScanPages.appendToDocumentId.value = docId
+                        navController.navigate(Routes.ScanGraph.path)
+                    }
                 },
                 pendingScanPages = pendingScanPages,
                 onCsvTextChanged = documentViewModel::updateCsvText,
@@ -347,7 +413,9 @@ fun AppNavGraph(
         ) {
             composable(Routes.Camera.path) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
-                ScanEventEffects(scanViewModel, navController, context)
+                ScanEventEffects(scanViewModel, navController, context) {
+                    completeProtectedTool("ocr")
+                }
                 CameraScreen(
                     viewModel = scanViewModel,
                     onCaptured = { encodedPath ->
@@ -368,7 +436,9 @@ fun AppNavGraph(
                 ),
             ) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
-                ScanEventEffects(scanViewModel, navController, context)
+                ScanEventEffects(scanViewModel, navController, context) {
+                    completeProtectedTool("ocr")
+                }
                 CropScreen(
                     encodedPath = backStackEntry.arguments
                         ?.getString(ARG_IMAGE_PATH)
@@ -390,6 +460,62 @@ fun AppNavGraph(
             }
         }
     }
+
+    if (showUsageLimitDialog) {
+        UsageLimitDialog(
+            onUpgrade = {
+                showUsageLimitDialog = false
+                navController.navigate(Routes.Subscription.path)
+            },
+            onDismiss = { showUsageLimitDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun UsageLimitDialog(
+    onUpgrade: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Free limit reached",
+                color = TextDark,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Text(
+                text = "You have used all your free attempts. Upgrade to Premium to continue using this tool.",
+                color = TextDark.copy(alpha = .78f),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onUpgrade,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+            ) {
+                Text("Upgrade to Premium")
+            }
+        },
+        containerColor = Color.White,
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Not now",
+                    color = TextGray,
+                    textDecoration = TextDecoration.Underline,
+                    fontSize = 12.sp
+                )
+            }
+        },
+    )
 }
 
 /** One ScanViewModel shared by every destination inside the scan graph. */
@@ -409,11 +535,13 @@ private fun ScanEventEffects(
     scanViewModel: ScanViewModel,
     navController: NavController,
     context: Context,
+    onCompleted: () -> Unit,
 ) {
     LaunchedEffect(scanViewModel) {
         scanViewModel.events.collect { event ->
             when (event) {
                 is ScannerEvent.Saved -> {
+                    onCompleted()
                     val id = event.existingDocumentId
                     if (id == null) {
                         // Fresh document: open the (unsaved) document screen with the cached pages.

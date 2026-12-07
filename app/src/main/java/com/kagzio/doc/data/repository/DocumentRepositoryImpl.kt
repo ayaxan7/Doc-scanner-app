@@ -19,6 +19,7 @@ import com.kagzio.doc.data.local.TrashDao
 import com.kagzio.doc.data.local.SettingsPreferences
 import com.kagzio.doc.data.local.SyncTombstoneDao
 import com.kagzio.doc.data.local.SyncTombstoneEntity
+import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.data.mapper.toTrashEntity
 import com.kagzio.doc.domain.model.SeedFolders
 import com.kagzio.doc.domain.time.CloudTimeProvider
@@ -40,16 +41,20 @@ class DocumentRepositoryImpl @Inject constructor(
     private val cloudTimeProvider: CloudTimeProvider,
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
+    private val authUserStore: AuthUserStore,
 ) : DocumentRepository {
+
+    private val owner: String? get() = authUserStore.user.value?.id
 
     override fun observeDocuments(): Flow<List<Document>> =
         documentDao.observeDocuments().map { entities ->
-            entities.map { it.toDomain(pageSizeProvider) }
+            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun getAllDocuments(): List<Document> =
         withContext(dispatchers.io) {
-            documentDao.getAllDocuments().map { it.toDomain(pageSizeProvider) }
+            owner?.let { documentDao.adoptLegacyDocuments(it); trashDao.adoptLegacyTrash(it); syncTombstones.adoptLegacy(it) }
+            documentDao.getAllDocuments().filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun searchDocuments(query: String): List<Document> =
@@ -58,13 +63,13 @@ class DocumentRepositoryImpl @Inject constructor(
             if (trimmed.isEmpty()) {
                 emptyList()
             } else {
-                documentDao.searchDocuments(trimmed).map { it.toDomain(pageSizeProvider) }
+                documentDao.searchDocuments(trimmed).filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
             }
         }
 
     override suspend fun getDocumentStats(): DocumentStats =
         withContext(dispatchers.io) {
-            val documents = documentDao.getAllDocuments().map { it.toDomain(pageSizeProvider) }
+            val documents = documentDao.getAllDocuments().filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
             DocumentStats(
                 documentCount = documents.size,
                 pageCount = documents.sumOf { it.pageCount },
@@ -90,6 +95,7 @@ class DocumentRepositoryImpl @Inject constructor(
                 sourcePath = sourcePath,
                 thumbnailPath = thumbnailPath,
                 originalFileName = sourcePath?.let { java.io.File(it).name } ?: "${title.ifBlank { "document" }}.pdf",
+                ownerUserId = requireNotNull(owner) { "Authentication required" },
             ),
         )
         scheduleSync()
@@ -98,7 +104,7 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? =
         withContext(dispatchers.io) {
-            documentDao.getById(documentId)?.toDetail()
+            documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }?.toDetail()
         }
 
     override suspend fun updateAnalysis(
@@ -152,7 +158,7 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId) ?: return@withContext
         if (settingsPreferences.cloudSyncEnabled.value) {
-            syncTombstones.insert(SyncTombstoneEntity(kind = "document", syncId = entity.syncId))
+            syncTombstones.insert(SyncTombstoneEntity(kind = "document", syncId = entity.syncId, ownerUserId = requireNotNull(owner)))
         }
         val folderId = entity.folderId
         val deletedAt = cloudTimeProvider.nowMillis()
@@ -176,6 +182,7 @@ class DocumentRepositoryImpl @Inject constructor(
                         isSeed = seed != null,
                         createdAt = now,
                         lastUpdatedAt = now,
+                        ownerUserId = requireNotNull(owner),
                     ),
                 )
             }
@@ -184,12 +191,12 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Unit =
         withContext(dispatchers.io) {
-            documentDao.setFavourite(documentId, isFavourite).also { if (it > 0) scheduleSync() }
+        if (owner != null) documentDao.setFavourite(documentId, isFavourite).also { if (it > 0) scheduleSync() }
         }
 
     override fun observeFavouriteDocuments(): Flow<List<Document>> =
         documentDao.observeFavourites().map { entities ->
-            entities.map { it.toDomain(pageSizeProvider) }
+            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
         }
 
     private fun scheduleSync() {

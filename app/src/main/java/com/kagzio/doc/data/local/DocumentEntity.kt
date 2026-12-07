@@ -32,4 +32,5 @@ data class DocumentEntity(
     @ColumnInfo(name = "sync_revision", defaultValue = "0") val syncRevision: Long = 0,
     @ColumnInfo(name = "sync_fingerprint") val syncFingerprint: String? = null,
     @ColumnInfo(name = "original_file_name", defaultValue = "") val originalFileName: String = "",
+    @ColumnInfo(name = "owner_user_id", defaultValue = "") val ownerUserId: String = "",
 )

@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.kagzio.doc.data.auth.AuthApi
 import com.kagzio.doc.data.auth.CloudSyncItem
 import com.kagzio.doc.data.auth.SyncItemRequest
+import com.kagzio.doc.data.auth.AuthUserStore
 import com.kagzio.doc.data.local.DocumentDao
 import com.kagzio.doc.data.local.DocumentEntity
 import com.kagzio.doc.data.local.FolderDao
@@ -32,9 +33,12 @@ class CloudSyncRepository @Inject constructor(
     private val trash: TrashDao,
     private val gson: Gson,
     @param:ApplicationContext private val context: Context,
+    private val authUserStore: AuthUserStore,
 ) {
+    private val owner: String? get() = authUserStore.user.value?.id
     suspend fun sync(onProgress: suspend (Int) -> Unit) = withContext(Dispatchers.IO) {
-        tombstones.pending().forEach { pending ->
+        val userId = owner ?: return@withContext
+        tombstones.pending().filter { it.ownerUserId == userId }.forEach { pending ->
             val deleted = api.deleteSyncItem(pending.kind, pending.syncId)
             check(deleted.isSuccessful) { "Unable to sync deletion (${deleted.code()})" }
             tombstones.remove(pending.id)
@@ -49,8 +53,9 @@ class CloudSyncRepository @Inject constructor(
             cursor = page.nextCursor
         } while (cursor != null)
 
-        val localFolders = folders.getAllFolders()
-        val total = (localFolders.size + documents.getAllDocuments().size).coerceAtLeast(1)
+        val localFolders = folders.getAllFolders().filter { it.ownerUserId == userId }
+        val localDocuments = documents.getAllDocuments().filter { it.ownerUserId == userId }
+        val total = (localFolders.size + localDocuments.size).coerceAtLeast(1)
         var completed = 0
         for (folder in localFolders) {
             val fingerprint = fingerprint(folderPayload(folder))
@@ -77,7 +82,7 @@ class CloudSyncRepository @Inject constructor(
         for (item in remote.values.filter { it.deletedAt != null }) {
             when (item.kind) {
                 "document" -> {
-                    val local = documents.getAllDocuments().firstOrNull { it.syncId == item.syncId } ?: continue
+                    val local = localDocuments.firstOrNull { it.syncId == item.syncId } ?: continue
                     val localPayload = documentPayload(local, documentAssets(local), local.folderId?.let { id -> folders.getAllFolders().firstOrNull { it.id == id }?.syncId })
                     val localFingerprint = fingerprint(localPayload)
                     if (local.syncFingerprint != null && local.syncFingerprint != localFingerprint) {
@@ -88,7 +93,7 @@ class CloudSyncRepository @Inject constructor(
                     }
                 }
                 "folder" -> {
-                    val local = folders.getAllFolders().firstOrNull { it.syncId == item.syncId } ?: continue
+                    val local = localFolders.firstOrNull { it.syncId == item.syncId } ?: continue
                     val localFingerprint = fingerprint(folderPayload(local))
                     if (local.syncFingerprint != null && local.syncFingerprint != localFingerprint) {
                         folders.reassignSyncId(local.syncId, UUID.randomUUID().toString())
@@ -100,8 +105,8 @@ class CloudSyncRepository @Inject constructor(
             }
         }
 
-        val foldersById = folders.getAllFolders().associateBy { it.id }
-        val localDocs = documents.getAllDocuments()
+        val foldersById = localFolders.associateBy { it.id }
+        val localDocs = localDocuments
         for (document in localDocs) {
             val assets = documentAssets(document)
             val payload = documentPayload(document, assets, document.folderId?.let { foldersById[it]?.syncId })
@@ -145,6 +150,7 @@ class CloudSyncRepository @Inject constructor(
                             id = local?.id ?: UUID.randomUUID().toString(), label = p.label, description = p.description,
                             color = p.color, isSeed = p.isSeed, createdAt = p.createdAt, lastUpdatedAt = p.lastUpdatedAt,
                             syncId = item.syncId, syncRevision = item.revision, syncFingerprint = item.metadataFingerprint,
+                            ownerUserId = userId,
                         ))
                     }
                 }
@@ -178,6 +184,7 @@ class CloudSyncRepository @Inject constructor(
                             folderId = localFolderId, isFavourite = p.isFavourite, syncId = item.syncId,
                             syncRevision = item.revision, syncFingerprint = item.metadataFingerprint,
                             originalFileName = p.originalFileName?.ifBlank { null } ?: p.assets.firstOrNull()?.fileName ?: "document.pdf",
+                            ownerUserId = userId,
                         )
                         documents.upsert(restored)
                     }

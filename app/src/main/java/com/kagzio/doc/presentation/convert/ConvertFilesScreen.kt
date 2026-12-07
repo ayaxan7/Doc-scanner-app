@@ -106,10 +106,15 @@ private fun tightStyle(
 @Composable
 fun ConvertFilesScreen(
     onBack: () -> Unit,
+    onCompleted: () -> Unit = {},
     viewModel: ConvertFilesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(uiState.step) {
+        if (uiState.step == ConvertStep.PREVIEW) onCompleted()
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // File picker supporting PDFs, Word documents, and images

@@ -133,3 +133,12 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         db.execSQL("ALTER TABLE documents ADD COLUMN original_file_name TEXT NOT NULL DEFAULT ''")
     }
 }
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE folders ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE trash_documents ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE sync_tombstones ADD COLUMN ownerUserId TEXT NOT NULL DEFAULT ''")
+    }
+}

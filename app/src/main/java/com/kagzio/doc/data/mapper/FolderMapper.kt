@@ -37,5 +37,6 @@ fun Folder.toFolderEntity(): FolderEntity {
         color = safeColor,
         isSeed = isSeed,
         createdAt = System.currentTimeMillis(),
+        ownerUserId = "",
     )
 }

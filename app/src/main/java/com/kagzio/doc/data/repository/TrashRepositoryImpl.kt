@@ -14,6 +14,7 @@ import com.kagzio.doc.domain.model.TrashDocument
 import com.kagzio.doc.domain.repository.PageSizeProvider
 import com.kagzio.doc.domain.repository.TrashRepository
 import com.kagzio.doc.data.worker.CloudSyncScheduler
+import com.kagzio.doc.data.auth.AuthUserStore
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,11 +31,13 @@ class TrashRepositoryImpl @Inject constructor(
     private val folderDao: FolderDao,
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
+    private val authUserStore: AuthUserStore,
 ) : TrashRepository {
+    private val owner: String? get() = authUserStore.user.value?.id
 
     override fun observeTrashedDocuments(): Flow<List<TrashDocument>> =
         trashDao.observeAll().map { entities ->
-            entities.map { it.toDomain(pageSizeProvider) }
+            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun restoreDocument(trashId: Long) {

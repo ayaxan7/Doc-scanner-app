@@ -43,6 +43,7 @@ fun DocumentEntity.toTrashEntity(deletedAt: Long): TrashDocumentEntity = TrashDo
     sourcePath = sourcePath,
     thumbnailPath = thumbnailPath,
     folderId = folderId,
+    ownerUserId = ownerUserId,
 )
 
 fun TrashDocumentEntity.toDocumentEntity(restoredFolderId: String?): DocumentEntity = DocumentEntity(
@@ -58,4 +59,5 @@ fun TrashDocumentEntity.toDocumentEntity(restoredFolderId: String?): DocumentEnt
     sourcePath = sourcePath,
     thumbnailPath = thumbnailPath,
     folderId = restoredFolderId,
+    ownerUserId = ownerUserId,
 )

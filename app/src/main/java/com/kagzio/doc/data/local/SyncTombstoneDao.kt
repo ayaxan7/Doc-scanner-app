@@ -6,6 +6,8 @@ import androidx.room.Query
 
 @Dao
 interface SyncTombstoneDao {
+    @Query("UPDATE sync_tombstones SET ownerUserId = :userId WHERE ownerUserId = ''")
+    suspend fun adoptLegacy(userId: String)
     @Query("SELECT * FROM sync_tombstones ORDER BY id")
     suspend fun pending(): List<SyncTombstoneEntity>
 

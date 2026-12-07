@@ -95,10 +95,15 @@ private fun tightStyle(
 @Composable
 fun CompressDocScreen(
     onBack: () -> Unit,
+    onCompleted: () -> Unit = {},
     viewModel: CompressDocViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(uiState.step) {
+        if (uiState.step == CompressDocStep.PREVIEW) onCompleted()
+    }
 
     // Single PDF picker for compress flow
     val pdfPickerLauncher = rememberLauncherForActivityResult(

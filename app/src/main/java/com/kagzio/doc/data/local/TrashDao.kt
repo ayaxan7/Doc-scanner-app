@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TrashDao {
+    @Query("UPDATE trash_documents SET owner_user_id = :userId WHERE owner_user_id = ''")
+    suspend fun adoptLegacyTrash(userId: String)
 
     @Query("SELECT * FROM trash_documents ORDER BY deleted_at DESC")
     fun observeAll(): Flow<List<TrashDocumentEntity>>

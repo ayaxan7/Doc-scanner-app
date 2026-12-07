@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FolderDao {
+    @Query("UPDATE folders SET owner_user_id = :userId WHERE owner_user_id = ''")
+    suspend fun adoptLegacyFolders(userId: String)
 
     @Query("SELECT * FROM folders ORDER BY label ASC")
     fun observeFolders(): Flow<List<FolderEntity>>

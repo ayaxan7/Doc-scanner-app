@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DocumentDao {
+    @Query("UPDATE documents SET owner_user_id = :userId WHERE owner_user_id = ''")
+    suspend fun adoptLegacyDocuments(userId: String)
 
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     fun observeDocuments(): Flow<List<DocumentEntity>>

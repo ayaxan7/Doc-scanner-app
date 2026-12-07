@@ -192,12 +192,17 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 put("name", "Kagzio")
                 put("theme.color", "#2346B5")
                 put("retry", JSONObject().apply { put("enabled", true); put("max_count", 4) })
-                authUserStore.user.value?.phone
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { phone ->
-                        put("prefill", JSONObject().apply { put("contact", phone) })
-                        put("readonly", JSONObject().apply { put("contact", true) })
+                authUserStore.user.value?.let { user ->
+                    user.phone.takeIf { it.isNotBlank() }?.let { phone ->
+                        // Razorpay's Android JSONObject integration expects these flat keys.
+                        put("prefill.contact", phone)
+                        put("readonly.contact", true)
                     }
+                    user.name.takeIf { it.isNotBlank() }?.let { name ->
+                        put("prefill.name", name)
+                        put("readonly.name", true)
+                    }
+                }
             }
             val checkout = Checkout().apply {
                 setKeyID(order.keyId.ifBlank { BuildConfig.RAZORPAY_KEY_ID })

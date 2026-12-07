@@ -95,6 +95,8 @@ data class UsageStatusResponse(
     @SerializedName("reason") val reason: String? = null,
 )
 
+data class ConsumeUsageRequest(@SerializedName("tool") val tool: String)
+
 data class SyncManifestResponse(
     @SerializedName("items") val items: List<CloudSyncItem>,
     @SerializedName("nextCursor") val nextCursor: String?,
@@ -167,4 +169,7 @@ interface AuthApi {
 
     @GET("api/usage")
     suspend fun usageStatus(): Response<UsageStatusResponse>
+
+    @POST("api/usage/consume")
+    suspend fun consumeUsage(@Body request: ConsumeUsageRequest): Response<UsageStatusResponse>
 }

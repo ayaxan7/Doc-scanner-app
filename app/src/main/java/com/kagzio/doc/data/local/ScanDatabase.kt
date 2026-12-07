@@ -12,7 +12,7 @@ import androidx.room.TypeConverters
         TrashDocumentEntity::class,
         SyncTombstoneEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

@@ -21,4 +21,5 @@ data class FolderEntity(
     @ColumnInfo(name = "sync_id", defaultValue = "''") val syncId: String = java.util.UUID.randomUUID().toString(),
     @ColumnInfo(name = "sync_revision", defaultValue = "0") val syncRevision: Long = 0,
     @ColumnInfo(name = "sync_fingerprint") val syncFingerprint: String? = null,
+    @ColumnInfo(name = "owner_user_id", defaultValue = "") val ownerUserId: String = "",
 )
