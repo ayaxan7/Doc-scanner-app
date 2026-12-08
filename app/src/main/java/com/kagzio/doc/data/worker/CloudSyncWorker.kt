@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -36,9 +37,11 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 setProgress(androidx.work.workDataOf("progress" to progress))
                 setForeground(foreground("Syncing your documents", progress))
             }
-            manager.notify(NOTIFICATION_ID, notification("Your documents are synced", null, true))
+            manager.cancel(SYNC_NOTIFICATION_ID)
+            manager.notify(COMPLETION_NOTIFICATION_ID, notification("Your documents are synced", null, true))
             Result.success()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e(TAG, "Cloud sync worker failed; retrying", error)
             Result.retry()
         }
     }
@@ -67,7 +70,10 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
     }
 
     companion object {
-        const val NOTIFICATION_ID = 7312
+        const val SYNC_NOTIFICATION_ID = 7312
+        const val COMPLETION_NOTIFICATION_ID = 7313
+        const val NOTIFICATION_ID = SYNC_NOTIFICATION_ID
         const val CHANNEL_ID = "cloud_sync"
+        const val TAG = "CloudSyncWorker"
     }
 }

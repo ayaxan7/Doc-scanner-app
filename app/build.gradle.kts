@@ -33,8 +33,8 @@ android {
         applicationId = "com.kagzio.doc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
         manifestPlaceholders["razorpayApiKey"] = razorpayKeyId
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -51,8 +51,14 @@ android {
     }
 
     buildTypes {
+        debug{
+//            buildConfigField("String","AUTH_BASE_URL","http://192.168.1.6:3000/")
+//            buildConfigField("String","AUTH_BASE_URL","http://192.168.1.6:3000/")
+            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
+        }
         release {
             isDebuggable = false
+            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
             buildConfigField("boolean", "LOG_AUTH_RESPONSES", "false")
             optimization {
                 // AGP 9.3+: enables code shrinking, obfuscation and resource shrinking.

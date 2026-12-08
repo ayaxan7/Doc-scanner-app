@@ -1,5 +1,7 @@
 package com.kagzio.doc.presentation.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -30,10 +32,16 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +81,22 @@ fun SettingsScreen(
     val favouriteDocumentsEnabled by settingsViewModel.favouriteDocumentsEnabled.collectAsStateWithLifecycle()
     val cloudSyncEnabled by settingsViewModel.cloudSyncEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var pendingCloudSyncEnable by remember { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted && pendingCloudSyncEnable) {
+            settingsViewModel.setCloudSyncEnabled(true)
+            CloudSyncScheduler.enable(context)
+        } else if (pendingCloudSyncEnable) {
+            Toast.makeText(
+                context,
+                "Allow notifications to see cloud-sync progress.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        pendingCloudSyncEnable = false
+    }
 
     SettingsContent(
         versionName = BuildConfig.VERSION_NAME,
@@ -101,8 +125,19 @@ fun SettingsScreen(
         onNotificationsToggle = settingsViewModel::setNotificationsEnabled,
         onFavouriteDocumentsToggle = settingsViewModel::setFavouriteDocumentsEnabled,
         onCloudSyncToggle = { enabled ->
-            settingsViewModel.setCloudSyncEnabled(enabled)
-            if (enabled) CloudSyncScheduler.enable(context) else CloudSyncScheduler.disable(context)
+            if (!enabled) {
+                settingsViewModel.setCloudSyncEnabled(false)
+                CloudSyncScheduler.disable(context)
+            } else if (
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingCloudSyncEnable = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                settingsViewModel.setCloudSyncEnabled(true)
+                CloudSyncScheduler.enable(context)
+            }
         },
         onShareApp = onShareApp,
     )
