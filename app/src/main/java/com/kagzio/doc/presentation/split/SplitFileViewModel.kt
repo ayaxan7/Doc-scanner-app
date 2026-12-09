@@ -1,6 +1,5 @@
 package com.kagzio.doc.presentation.split
 
-import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,7 +9,6 @@ import com.kagzio.doc.data.file.SplitOutputItem
 import com.kagzio.doc.data.file.SplitPageItem
 import com.kagzio.doc.data.file.SplitSourceFile
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,29 +28,48 @@ enum class SplitDocStep {
     COMPLETE,
 }
 
+enum class SplitMode(val label: String) {
+    EQUAL_GROUPS("Divide the PDF into approximately equal page groups"),
+    CUSTOM_RANGES("Choose custom page ranges"),
+    EVERY_PAGE("Split every page into its own file"),
+}
+
 data class SplitFileUiState(
     val step: SplitDocStep = SplitDocStep.UPLOAD,
     val sourceFile: SplitSourceFile? = null,
-    val numFilesInput: String = "",
+    val splitMode: SplitMode = SplitMode.EQUAL_GROUPS,
+    val numGroups: Int = 2,
     val ranges: List<SplitFileRange> = emptyList(),
-    val isCustomizeExpanded: Boolean = true,
+    val activeFileIndex: Int = 0,
+    val isCustomizeExpanded: Boolean = false,
     val pages: List<SplitPageItem> = emptyList(),
-    val isSelectionMode: Boolean = false,
-    val selectedPageIds: Set<String> = emptySet(),
     val previewingPage: SplitPageItem? = null,
     val splitOutputs: List<SplitOutputItem> = emptyList(),
     val lastExportedUri: String? = null,
+    val lastExportedMimeType: String = "application/pdf",
     val isLoading: Boolean = false,
     val error: String? = null,
 ) {
+    val maxFilesLimit: Int = MAX_SPLIT_FILES
+
     val canSplit: Boolean
         get() {
-            if (sourceFile == null) return false
-            // Can split if at least one valid range is defined
-            val hasValidRange = ranges.isNotEmpty() && ranges.all { (it.fromPage ?: 0) > 0 && (it.toPage ?: 0) >= (it.fromPage ?: 0) }
-            val hasSelectedPages = selectedPageIds.isNotEmpty()
-            return hasValidRange || hasSelectedPages
+            val total = sourceFile?.pageCount ?: return false
+            if (ranges.isEmpty()) return false
+            return ranges.all { range ->
+                if (range.selectedPages.isNotEmpty()) {
+                    range.selectedPages.all { it in 1..total }
+                } else {
+                    val from = range.fromPage ?: 0
+                    val to = range.toPage ?: 0
+                    from in 1..total && to in from..total
+                }
+            }
         }
+
+    companion object {
+        const val MAX_SPLIT_FILES = 50
+    }
 }
 
 sealed interface SplitFileEvent {
@@ -62,7 +79,6 @@ sealed interface SplitFileEvent {
 
 @HiltViewModel
 class SplitFileViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
     private val pdfSplitManager: PdfSplitManager,
 ) : ViewModel() {
 
@@ -77,22 +93,18 @@ class SplitFileViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val prepared = pdfSplitManager.prepareSourceFile(uri)
-                val initialRanges = if (prepared.pageCount >= 2) {
-                    val half = prepared.pageCount / 2
-                    listOf(
-                        SplitFileRange(1, 1, half),
-                        SplitFileRange(2, half + 1, prepared.pageCount),
-                    )
-                } else {
-                    listOf(SplitFileRange(1, 1, 1))
-                }
+                val defaultGroups = 2.coerceAtMost(prepared.pageCount.coerceAtLeast(1))
+                val initialRanges = buildEqualGroupRanges(prepared.pageCount, defaultGroups)
 
                 _uiState.update { state ->
                     state.copy(
                         sourceFile = prepared,
                         pages = prepared.pages,
-                        numFilesInput = initialRanges.size.toString(),
+                        splitMode = SplitMode.EQUAL_GROUPS,
+                        numGroups = defaultGroups,
                         ranges = initialRanges,
+                        activeFileIndex = 0,
+                        isCustomizeExpanded = false,
                         step = SplitDocStep.FILE_PICKED,
                         isLoading = false,
                     )
@@ -104,18 +116,7 @@ class SplitFileViewModel @Inject constructor(
     }
 
     fun removeFile() {
-        _uiState.update {
-            it.copy(
-                sourceFile = null,
-                step = SplitDocStep.UPLOAD,
-                pages = emptyList(),
-                ranges = emptyList(),
-                numFilesInput = "",
-                selectedPageIds = emptySet(),
-                isSelectionMode = false,
-                splitOutputs = emptyList(),
-            )
-        }
+        _uiState.update { SplitFileUiState() }
     }
 
     fun onContinueClick() {
@@ -124,113 +125,169 @@ class SplitFileViewModel @Inject constructor(
         }
     }
 
-    fun onNumFilesChanged(input: String) {
-        val filtered = input.filter { it.isDigit() }
-        val count = filtered.toIntOrNull()
-        val totalPages = _uiState.value.sourceFile?.pageCount ?: 1
-
-        val newRanges = if (count != null && count > 0) {
-            val clampedCount = count.coerceAtMost(30)
-            val currentRanges = _uiState.value.ranges
-            val pagesPerFile = (totalPages + clampedCount - 1) / clampedCount
-
-            (1..clampedCount).map { i ->
-                val existing = currentRanges.getOrNull(i - 1)
-                if (existing != null && existing.fromPage != null && existing.toPage != null) {
-                    existing.copy(fileIndex = i)
-                } else {
-                    val from = ((i - 1) * pagesPerFile + 1).coerceAtMost(totalPages)
-                    val to = (i * pagesPerFile).coerceAtMost(totalPages)
-                    SplitFileRange(fileIndex = i, fromPage = from, toPage = to)
+    fun onSplitModeSelected(mode: SplitMode) {
+        val totalPages = _uiState.value.sourceFile?.pageCount ?: return
+        _uiState.update { state ->
+            when (mode) {
+                SplitMode.EQUAL_GROUPS -> {
+                    val maxGroups = totalPages.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES).coerceAtLeast(1)
+                    val clamped = state.numGroups.coerceIn(1, maxGroups)
+                    state.copy(
+                        splitMode = mode,
+                        numGroups = clamped,
+                        ranges = buildEqualGroupRanges(totalPages, clamped),
+                        activeFileIndex = 0,
+                        isCustomizeExpanded = false,
+                    )
+                }
+                SplitMode.EVERY_PAGE -> {
+                    state.copy(
+                        splitMode = mode,
+                        ranges = buildEveryPageRanges(totalPages),
+                        activeFileIndex = 0,
+                        isCustomizeExpanded = false,
+                    )
+                }
+                SplitMode.CUSTOM_RANGES -> {
+                    state.copy(
+                        splitMode = mode,
+                        ranges = buildEveryPageRanges(totalPages),
+                        activeFileIndex = 0,
+                        isCustomizeExpanded = false,
+                    )
                 }
             }
-        } else {
-            emptyList()
         }
+    }
 
-        _uiState.update {
-            it.copy(
-                numFilesInput = filtered,
-                ranges = newRanges,
+    fun onNumGroupsChanged(newCount: Int) {
+        val totalPages = _uiState.value.sourceFile?.pageCount ?: return
+        val maxGroups = totalPages.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES).coerceAtLeast(1)
+        val clamped = newCount.coerceIn(1, maxGroups)
+        _uiState.update { state ->
+            state.copy(
+                numGroups = clamped,
+                ranges = buildEqualGroupRanges(totalPages, clamped),
             )
+        }
+    }
+
+    fun onCustomizeClick() {
+        val state = _uiState.value
+        val totalPages = state.sourceFile?.pageCount ?: return
+        when (state.splitMode) {
+            SplitMode.EQUAL_GROUPS -> Unit
+            SplitMode.EVERY_PAGE -> {
+                _uiState.update {
+                    it.copy(
+                        splitMode = SplitMode.CUSTOM_RANGES,
+                        ranges = buildEveryPageRanges(totalPages),
+                        activeFileIndex = 0,
+                        isCustomizeExpanded = true,
+                    )
+                }
+            }
+            SplitMode.CUSTOM_RANGES -> {
+                _uiState.update { it.copy(isCustomizeExpanded = !it.isCustomizeExpanded) }
+            }
+        }
+    }
+
+    fun onActiveFileChanged(index: Int) {
+        _uiState.update { state ->
+            if (index in state.ranges.indices) state.copy(activeFileIndex = index) else state
+        }
+    }
+
+    fun onAddFile() {
+        _uiState.update { state ->
+            if (state.splitMode != SplitMode.CUSTOM_RANGES || state.ranges.size >= SplitFileUiState.MAX_SPLIT_FILES) {
+                return@update state
+            }
+            val nextIdx = state.ranges.size + 1
+            val updated = state.ranges + SplitFileRange(
+                fileIndex = nextIdx,
+                fromPage = null,
+                toPage = null,
+                selectedPages = emptySet(),
+            )
+            state.copy(ranges = updated, activeFileIndex = updated.lastIndex)
+        }
+    }
+
+    fun onRemoveFile(index: Int) {
+        _uiState.update { state ->
+            if (state.splitMode != SplitMode.CUSTOM_RANGES || state.ranges.size <= 1 || index !in state.ranges.indices) {
+                return@update state
+            }
+            val updated = state.ranges.toMutableList().apply { removeAt(index) }
+                .mapIndexed { idx, r -> r.copy(fileIndex = idx + 1) }
+            val newActive = state.activeFileIndex.coerceIn(0, updated.lastIndex)
+            state.copy(ranges = updated, activeFileIndex = newActive)
         }
     }
 
     fun onRangeFromChanged(index: Int, fromStr: String) {
         val fromInt = fromStr.filter { it.isDigit() }.toIntOrNull()
+        val totalPages = _uiState.value.sourceFile?.pageCount ?: 1
         _uiState.update { state ->
             val updated = state.ranges.toMutableList()
             if (index in updated.indices) {
                 val current = updated[index]
-                updated[index] = current.copy(fromPage = fromInt)
+                val toInt = current.toPage
+                val picked = if (fromInt != null && toInt != null && fromInt in 1..totalPages && toInt in fromInt..totalPages) {
+                    (fromInt..toInt).toSet()
+                } else {
+                    emptySet()
+                }
+                updated[index] = current.copy(fromPage = fromInt, selectedPages = picked)
             }
-            state.copy(ranges = updated)
+            state.copy(ranges = updated, activeFileIndex = index)
         }
     }
 
     fun onRangeToChanged(index: Int, toStr: String) {
         val toInt = toStr.filter { it.isDigit() }.toIntOrNull()
+        val totalPages = _uiState.value.sourceFile?.pageCount ?: 1
         _uiState.update { state ->
             val updated = state.ranges.toMutableList()
             if (index in updated.indices) {
                 val current = updated[index]
-                updated[index] = current.copy(toPage = toInt)
-            }
-            state.copy(ranges = updated)
-        }
-    }
-
-    fun toggleCustomizeExpanded() {
-        _uiState.update { it.copy(isCustomizeExpanded = !it.isCustomizeExpanded) }
-    }
-
-    fun enterSelectionMode(pageId: String) {
-        _uiState.update {
-            it.copy(
-                isSelectionMode = true,
-                selectedPageIds = setOf(pageId),
-            )
-        }
-    }
-
-    fun exitSelectionMode() {
-        _uiState.update {
-            it.copy(
-                isSelectionMode = false,
-                selectedPageIds = emptySet(),
-            )
-        }
-    }
-
-    fun onPageClick(page: SplitPageItem) {
-        if (_uiState.value.isSelectionMode) {
-            _uiState.update { state ->
-                val updated = state.selectedPageIds.toMutableSet()
-                if (page.id in updated) {
-                    updated.remove(page.id)
+                val fromInt = current.fromPage
+                val picked = if (fromInt != null && toInt != null && fromInt in 1..totalPages && toInt in fromInt..totalPages) {
+                    (fromInt..toInt).toSet()
                 } else {
-                    updated.add(page.id)
+                    emptySet()
                 }
-                state.copy(selectedPageIds = updated)
+                updated[index] = current.copy(toPage = toInt, selectedPages = picked)
             }
-        } else {
-            _uiState.update { it.copy(previewingPage = page) }
+            state.copy(ranges = updated, activeFileIndex = index)
+        }
+    }
+
+    fun onTogglePageForActiveFile(pageNum: Int) {
+        val totalPages = _uiState.value.sourceFile?.pageCount ?: return
+        if (pageNum !in 1..totalPages) return
+        _uiState.update { state ->
+            if (state.splitMode != SplitMode.CUSTOM_RANGES) return@update state
+            val idx = state.activeFileIndex
+            if (idx !in state.ranges.indices) return@update state
+            val updated = state.ranges.toMutableList()
+            val current = updated[idx]
+            val nextSet = current.selectedPages.toMutableSet().apply {
+                if (pageNum in this) remove(pageNum) else add(pageNum)
+            }
+            updated[idx] = current.copy(
+                fromPage = nextSet.minOrNull(),
+                toPage = nextSet.maxOrNull(),
+                selectedPages = nextSet,
+            )
+            state.copy(ranges = updated)
         }
     }
 
     fun dismissPreviewDialog() {
         _uiState.update { it.copy(previewingPage = null) }
-    }
-
-    fun swapPages(fromIndex: Int, toIndex: Int) {
-        _uiState.update { state ->
-            val list = state.pages.toMutableList()
-            if (fromIndex in list.indices && toIndex in list.indices && fromIndex != toIndex) {
-                val item = list.removeAt(fromIndex)
-                list.add(toIndex, item)
-            }
-            state.copy(pages = list)
-        }
     }
 
     fun startSplit() {
@@ -239,17 +296,7 @@ class SplitFileViewModel @Inject constructor(
             _uiState.update { it.copy(step = SplitDocStep.SPLITTING, isLoading = true, error = null) }
             try {
                 val state = _uiState.value
-                val outputs = if (state.ranges.isNotEmpty()) {
-                    pdfSplitManager.splitByRanges(src, state.ranges, state.pages)
-                } else {
-                    val selectedList = state.pages.filter { it.id in state.selectedPageIds }
-                    pdfSplitManager.splitBySelectedPages(src, selectedList)
-                }
-
-                // Save each split document to app Room DB with AI categorization
-                outputs.forEachIndexed { i, outItem ->
-                    pdfSplitManager.saveSplitDocumentToApp(outItem, src.fileName, i + 1)
-                }
+                val outputs = pdfSplitManager.splitByRanges(src, state.ranges, state.pages)
 
                 _uiState.update {
                     it.copy(
@@ -279,6 +326,7 @@ class SplitFileViewModel @Inject constructor(
                     it.copy(
                         step = SplitDocStep.COMPLETE,
                         lastExportedUri = exported.uri,
+                        lastExportedMimeType = "application/pdf",
                     )
                 }
             } catch (_: Exception) {
@@ -290,14 +338,27 @@ class SplitFileViewModel @Inject constructor(
     fun downloadAllFiles() {
         val src = _uiState.value.sourceFile ?: return
         val outputs = _uiState.value.splitOutputs
+        if (outputs.isEmpty()) return
         viewModelScope.launch {
             try {
-                val exportedList = pdfSplitManager.downloadAllSplitFiles(outputs, src.fileName)
-                _uiState.update {
-                    it.copy(
-                        step = SplitDocStep.COMPLETE,
-                        lastExportedUri = exportedList.firstOrNull()?.uri,
-                    )
+                if (outputs.size > 10) {
+                    val exportedZip = pdfSplitManager.downloadAllAsZip(outputs, src.fileName)
+                    _uiState.update {
+                        it.copy(
+                            step = SplitDocStep.COMPLETE,
+                            lastExportedUri = exportedZip.uri,
+                            lastExportedMimeType = "application/zip",
+                        )
+                    }
+                } else {
+                    val exportedList = pdfSplitManager.downloadAllSplitFiles(outputs, src.fileName)
+                    _uiState.update {
+                        it.copy(
+                            step = SplitDocStep.COMPLETE,
+                            lastExportedUri = exportedList.firstOrNull()?.uri,
+                            lastExportedMimeType = "application/pdf",
+                        )
+                    }
                 }
             } catch (_: Exception) {
                 _events.emit(SplitFileEvent.ShowSnackbar("Download failed"))
@@ -307,12 +368,49 @@ class SplitFileViewModel @Inject constructor(
 
     fun openFile() {
         val uri = _uiState.value.lastExportedUri ?: return
+        val mime = _uiState.value.lastExportedMimeType
         viewModelScope.launch {
-            _events.emit(SplitFileEvent.OpenFile(uri, "application/pdf"))
+            _events.emit(SplitFileEvent.OpenFile(uri, mime))
         }
     }
 
     fun reset() {
         _uiState.update { SplitFileUiState() }
+    }
+
+    private fun buildEqualGroupRanges(totalPages: Int, numGroups: Int): List<SplitFileRange> {
+        if (totalPages <= 0) return emptyList()
+        val count = numGroups.coerceIn(1, totalPages.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES))
+        val base = totalPages / count
+        val rem = totalPages % count
+        val list = mutableListOf<SplitFileRange>()
+        var cursor = 1
+        for (i in 0 until count) {
+            val size = base + if (i < rem) 1 else 0
+            val from = cursor
+            val to = (cursor + size - 1).coerceAtMost(totalPages)
+            list.add(
+                SplitFileRange(
+                    fileIndex = i + 1,
+                    fromPage = from,
+                    toPage = to,
+                    selectedPages = (from..to).toSet(),
+                ),
+            )
+            cursor = to + 1
+        }
+        return list
+    }
+
+    private fun buildEveryPageRanges(totalPages: Int): List<SplitFileRange> {
+        val count = totalPages.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES)
+        return (1..count).map { page ->
+            SplitFileRange(
+                fileIndex = page,
+                fromPage = page,
+                toPage = page,
+                selectedPages = setOf(page),
+            )
+        }
     }
 }

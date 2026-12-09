@@ -36,6 +36,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -197,23 +205,24 @@ fun SplitFileScreen(
                         SplitConfigContent(
                             step = uiState.step,
                             sourceFile = uiState.sourceFile,
-                            numFilesInput = uiState.numFilesInput,
+                            splitMode = uiState.splitMode,
+                            numGroups = uiState.numGroups,
                             ranges = uiState.ranges,
+                            activeFileIndex = uiState.activeFileIndex,
                             isCustomizeExpanded = uiState.isCustomizeExpanded,
                             pages = uiState.pages,
-                            isSelectionMode = uiState.isSelectionMode,
-                            selectedPageIds = uiState.selectedPageIds,
                             isLoading = uiState.isLoading,
                             onChooseFile = openPicker,
                             onRemoveFile = viewModel::removeFile,
-                            onNumFilesChanged = viewModel::onNumFilesChanged,
+                            onSplitModeSelected = viewModel::onSplitModeSelected,
+                            onNumGroupsChanged = viewModel::onNumGroupsChanged,
+                            onActiveFileChanged = viewModel::onActiveFileChanged,
+                            onAddFile = viewModel::onAddFile,
+                            onRemoveFileRow = viewModel::onRemoveFile,
                             onRangeFromChanged = viewModel::onRangeFromChanged,
                             onRangeToChanged = viewModel::onRangeToChanged,
-                            onToggleCustomize = viewModel::toggleCustomizeExpanded,
-                            onPageClick = viewModel::onPageClick,
-                            onEnterSelection = viewModel::enterSelectionMode,
-                            onExitSelection = viewModel::exitSelectionMode,
-                            onSwapPages = viewModel::swapPages,
+                            onCustomizeClick = viewModel::onCustomizeClick,
+                            onTogglePageForActiveFile = viewModel::onTogglePageForActiveFile,
                         )
                     }
                     SplitDocStep.SPLITTING -> {
@@ -299,28 +308,32 @@ private fun SplitTopBar(onBack: () -> Unit) {
 // Configuration Content (Screens 1, 2, and 3)
 // =====================================================================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SplitConfigContent(
     step: SplitDocStep,
     sourceFile: SplitSourceFile?,
-    numFilesInput: String,
+    splitMode: SplitMode,
+    numGroups: Int,
     ranges: List<SplitFileRange>,
+    activeFileIndex: Int,
     isCustomizeExpanded: Boolean,
     pages: List<SplitPageItem>,
-    isSelectionMode: Boolean,
-    selectedPageIds: Set<String>,
     isLoading: Boolean,
     onChooseFile: () -> Unit,
     onRemoveFile: () -> Unit,
-    onNumFilesChanged: (String) -> Unit,
+    onSplitModeSelected: (SplitMode) -> Unit,
+    onNumGroupsChanged: (Int) -> Unit,
+    onActiveFileChanged: (Int) -> Unit,
+    onAddFile: () -> Unit,
+    onRemoveFileRow: (Int) -> Unit,
     onRangeFromChanged: (Int, String) -> Unit,
     onRangeToChanged: (Int, String) -> Unit,
-    onToggleCustomize: () -> Unit,
-    onPageClick: (SplitPageItem) -> Unit,
-    onEnterSelection: (String) -> Unit,
-    onExitSelection: () -> Unit,
-    onSwapPages: (Int, Int) -> Unit,
+    onCustomizeClick: () -> Unit,
+    onTogglePageForActiveFile: (Int) -> Unit,
 ) {
+    var modeDropdownExpanded by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -366,7 +379,7 @@ private fun SplitConfigContent(
 
         // ── Settings Sections (Visible in Screen 3) ──
         if (step == SplitDocStep.SETTINGS && sourceFile != null) {
-            // "Split into a number of files"
+            // "Split into a number of files" Dropdown
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -374,77 +387,118 @@ private fun SplitConfigContent(
                         style = tightStyle(16, FontWeight.SemiBold),
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SplitCompactTextField(
-                        value = numFilesInput,
-                        onValueChange = onNumFilesChanged,
-                        placeholder = "Divide the PDF into approximately equal page groups",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            // "Choose exactly which pages go into each file."
-            if (ranges.isNotEmpty()) {
-                item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Choose exactly which pages go into each file.",
-                            style = tightStyle(16, FontWeight.SemiBold),
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        ranges.forEachIndexed { index, range ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "File ${range.fileIndex}",
-                                    style = tightStyle(14, FontWeight.SemiBold),
-                                    modifier = Modifier.width(50.dp),
-                                )
-
-                                SplitCompactTextField(
-                                    value = range.fromPage?.toString() ?: "",
-                                    onValueChange = { onRangeFromChanged(index, it) },
-                                    placeholder = "From",
-                                    modifier = Modifier.weight(1f),
-                                )
-
-                                SplitCompactTextField(
-                                    value = range.toPage?.toString() ?: "",
-                                    onValueChange = { onRangeToChanged(index, it) },
-                                    placeholder = "To",
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // "Customize your Doc" pill button
-                        Button(
-                            onClick = onToggleCustomize,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(PrimaryBlue)),
-                            shape = RoundedCornerShape(20.dp),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White)
+                                .border(1.dp, Color(0xFFBFDBFE), RoundedCornerShape(10.dp))
+                                .clickable { modeDropdownExpanded = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Customize your Doc",
-                                style = tightStyle(13, FontWeight.SemiBold, PrimaryBlue),
+                                text = splitMode.label,
+                                style = tightStyle(14, FontWeight.Normal, TextDark),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Select split mode",
+                                tint = TextDark,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = modeDropdownExpanded,
+                            onDismissRequest = { modeDropdownExpanded = false },
+                            modifier = Modifier.background(Color.White),
+                        ) {
+                            SplitMode.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = mode.label,
+                                            style = tightStyle(
+                                                14,
+                                                if (mode == splitMode) FontWeight.SemiBold else FontWeight.Normal,
+                                                if (mode == splitMode) PrimaryBlue else TextDark,
+                                            ),
+                                        )
+                                    },
+                                    onClick = {
+                                        modeDropdownExpanded = false
+                                        onSplitModeSelected(mode)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // "Pick your Pages" Section
-            if (isCustomizeExpanded && pages.isNotEmpty()) {
+            // "Number of files" stepper (only in EQUAL_GROUPS mode)
+            if (splitMode == SplitMode.EQUAL_GROUPS) {
                 item {
+                    val maxGroups = sourceFile.pageCount.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES).coerceAtLeast(1)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Number of files",
+                            style = tightStyle(14, FontWeight.Medium, TextGray),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                                    .clickable(enabled = numGroups > 1) { onNumGroupsChanged(numGroups - 1) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("−", style = tightStyle(16, FontWeight.SemiBold, if (numGroups > 1) TextDark else TextGray))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(numGroups.toString(), style = tightStyle(14, FontWeight.SemiBold, TextDark))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                                    .clickable(enabled = numGroups < maxGroups) { onNumGroupsChanged(numGroups + 1) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("+", style = tightStyle(16, FontWeight.SemiBold, if (numGroups < maxGroups) TextDark else TextGray))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // "Final order" section (max ~5 rows visible, vertically scrollable)
+            if (ranges.isNotEmpty()) {
+                item {
+                    val isEditable = splitMode == SplitMode.CUSTOM_RANGES
+                    val customizeEnabled = splitMode != SplitMode.EQUAL_GROUPS
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -452,32 +506,90 @@ private fun SplitConfigContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Pick your Pages",
+                                text = "Final order",
                                 style = tightStyle(16, FontWeight.SemiBold),
                             )
+                            Text(
+                                text = "${ranges.size} / ${SplitFileUiState.MAX_SPLIT_FILES}",
+                                style = tightStyle(13, FontWeight.SemiBold, PrimaryBlue),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val counterText = if (isSelectionMode) {
-                                    "${selectedPageIds.size} / ${pages.size}"
-                                } else {
-                                    "${pages.size} pages"
-                                }
-                                Text(
-                                    text = counterText,
-                                    style = tightStyle(13, FontWeight.Medium, PrimaryBlue),
-                                )
+                        // Scrollable list capped at 5 rows (~240.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 240.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ranges.forEachIndexed { index, range ->
+                                val isActive = isEditable && index == activeFileIndex
+                                val hasGap = isEditable &&
+                                    range.selectedPages.isNotEmpty() &&
+                                    range.fromPage != null &&
+                                    range.toPage != null &&
+                                    range.selectedPages.size < (range.toPage - range.fromPage + 1)
 
-                                if (isSelectionMode) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    IconButton(
-                                        onClick = onExitSelection,
-                                        modifier = Modifier.size(24.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Exit selection mode",
-                                            tint = PrimaryBlue,
-                                            modifier = Modifier.size(18.dp),
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isEditable) Modifier.clickable { onActiveFileChanged(index) }
+                                            else Modifier,
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "File ${range.fileIndex}",
+                                        style = tightStyle(
+                                            14,
+                                            FontWeight.SemiBold,
+                                            if (isActive) PrimaryBlue else TextDark,
+                                        ),
+                                        modifier = Modifier.width(50.dp),
+                                    )
+
+                                    SplitCompactTextField(
+                                        value = range.fromPage?.toString() ?: "",
+                                        onValueChange = { onRangeFromChanged(index, it) },
+                                        placeholder = "From",
+                                        enabled = isEditable,
+                                        highlighted = isActive,
+                                        onFocus = { if (isEditable) onActiveFileChanged(index) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+
+                                    SplitCompactTextField(
+                                        value = range.toPage?.toString() ?: "",
+                                        onValueChange = { onRangeToChanged(index, it) },
+                                        placeholder = "To",
+                                        enabled = isEditable,
+                                        highlighted = isActive,
+                                        onFocus = { if (isEditable) onActiveFileChanged(index) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+
+                                    if (isEditable && ranges.size > 1) {
+                                        IconButton(
+                                            onClick = { onRemoveFileRow(index) },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove File ${range.fileIndex}",
+                                                tint = TextGray,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (hasGap) {
+                                        Text(
+                                            text = "${range.selectedPages.size} picked",
+                                            style = tightStyle(12, FontWeight.Medium, PrimaryBlue),
                                         )
                                     }
                                 }
@@ -486,14 +598,110 @@ private fun SplitConfigContent(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Grid of reorderable / selectable page thumbnails
-                        PagesInteractiveGrid(
-                            pages = pages,
-                            isSelectionMode = isSelectionMode,
-                            selectedPageIds = selectedPageIds,
-                            onPageClick = onPageClick,
-                            onEnterSelection = onEnterSelection,
-                            onSwapPages = onSwapPages,
+                        // "Customize your Doc" + "+ Add file" buttons
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val customizeActive = splitMode == SplitMode.CUSTOM_RANGES && isCustomizeExpanded
+                            Button(
+                                onClick = onCustomizeClick,
+                                enabled = customizeEnabled,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (customizeActive) PrimaryBlue else Color.White,
+                                    disabledContainerColor = Color(0xFFF1F5F9),
+                                ),
+                                border = if (customizeActive || !customizeEnabled) null
+                                else ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(PrimaryBlue)),
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = "Customize your Doc",
+                                    style = tightStyle(
+                                        13,
+                                        FontWeight.SemiBold,
+                                        when {
+                                            !customizeEnabled -> TextGray
+                                            customizeActive -> Color.White
+                                            else -> PrimaryBlue
+                                        },
+                                    ),
+                                )
+                            }
+
+                            if (splitMode == SplitMode.CUSTOM_RANGES) {
+                                Button(
+                                    onClick = onAddFile,
+                                    enabled = ranges.size < SplitFileUiState.MAX_SPLIT_FILES,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        disabledContainerColor = Color(0xFFF1F5F9),
+                                    ),
+                                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(Color(0xFFCBD5E1))),
+                                    shape = RoundedCornerShape(20.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "+ Add file",
+                                        style = tightStyle(13, FontWeight.Medium, TextDark),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // "Pick Your pages" Section (only in CUSTOM_RANGES when expanded)
+            if (splitMode == SplitMode.CUSTOM_RANGES && isCustomizeExpanded && pages.isNotEmpty()) {
+                item {
+                    val activePicked = ranges.getOrNull(activeFileIndex)?.selectedPages.orEmpty()
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Pick Your pages",
+                            style = tightStyle(16, FontWeight.SemiBold),
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pages.forEachIndexed { idx, _ ->
+                                val pageNum = idx + 1
+                                val isPicked = pageNum in activePicked
+                                Box(
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isPicked) TagBlueBg else Color(0xFFF8FAFC))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isPicked) PrimaryBlue else Color(0xFFE2E8F0),
+                                            shape = RoundedCornerShape(10.dp),
+                                        )
+                                        .clickable { onTogglePageForActiveFile(pageNum) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = pageNum.toString(),
+                                        style = tightStyle(
+                                            14,
+                                            if (isPicked) FontWeight.SemiBold else FontWeight.Medium,
+                                            if (isPicked) PrimaryBlue else TextDark,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Pick the pages you want to include in File ${activeFileIndex + 1}. Each file is saved as its own PDF.",
+                            style = tightStyle(12, color = TextGray),
                         )
                     }
                 }
@@ -512,6 +720,9 @@ private fun SplitCompactTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    onFocus: () -> Unit = {},
     keyboardType: KeyboardType = KeyboardType.Number,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -519,22 +730,30 @@ private fun SplitCompactTextField(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        textStyle = tightStyle(14, FontWeight.Normal, TextDark),
+        textStyle = tightStyle(14, FontWeight.Normal, if (enabled) TextDark else TextGray),
         cursorBrush = SolidColor(PrimaryBlue),
         modifier = modifier
             .height(40.dp)
-            .onFocusChanged { isFocused = it.isFocused },
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocus()
+            },
         decorationBox = { innerTextField ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
+                    .background(if (enabled) Color.White else Color(0xFFF8FAFC))
                     .border(
-                        width = 1.dp,
-                        color = if (isFocused) PrimaryBlue else Color(0xFFBFDBFE),
+                        width = if (isFocused || highlighted) 1.5.dp else 1.dp,
+                        color = when {
+                            !enabled -> Color(0xFFE2E8F0)
+                            isFocused || highlighted -> PrimaryBlue
+                            else -> Color(0xFFBFDBFE)
+                        },
                         shape = RoundedCornerShape(10.dp),
                     )
                     .padding(horizontal = 14.dp),
@@ -1057,43 +1276,38 @@ private fun SplitBottomButton(
                 }
             }
             SplitDocStep.SETTINGS -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Tap to preview • Hold to select • Drag to reorder",
-                        style = tightStyle(12, color = TextGray),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
+                Button(
+                    onClick = onSplit,
+                    enabled = canSplit && !isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        disabledContainerColor = PrimaryBlue.copy(alpha = 0.5f),
+                    ),
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_split),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
                     )
-                    Button(
-                        onClick = onSplit,
-                        enabled = canSplit && !isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PrimaryBlue,
-                            disabledContainerColor = PrimaryBlue.copy(alpha = 0.5f),
-                        ),
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_split),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Split File",
-                            style = tightStyle(16, FontWeight.SemiBold, Color.White),
-                        )
-                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Split Files",
+                        style = tightStyle(16, FontWeight.SemiBold, Color.White),
+                    )
                 }
             }
             SplitDocStep.SPLITTING -> Unit
             SplitDocStep.PREVIEW -> {
-                val btnText = if (outputCount > 1) "Download $outputCount Files" else "Download File"
+                val btnText = when {
+                    outputCount > 10 -> "Download ZIP ($outputCount Files)"
+                    outputCount > 1 -> "Download $outputCount Files"
+                    else -> "Download File"
+                }
                 Button(
                     onClick = onDownloadAll,
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),

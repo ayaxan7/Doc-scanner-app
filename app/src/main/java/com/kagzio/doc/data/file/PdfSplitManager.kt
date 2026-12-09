@@ -44,6 +44,7 @@ data class SplitFileRange(
     val fileIndex: Int, // 1, 2, ...
     val fromPage: Int?, // 1-based
     val toPage: Int?,   // 1-based
+    val selectedPages: Set<Int> = emptySet(),
 )
 
 data class SplitSourceFile(
@@ -186,11 +187,15 @@ class PdfSplitManager @Inject constructor(
         val outputList = mutableListOf<SplitOutputItem>()
 
         for ((idx, range) in ranges.withIndex()) {
-            val from = (range.fromPage ?: 1).coerceIn(1, rearrangedPages.size)
-            val to = (range.toPage ?: from).coerceIn(from, rearrangedPages.size)
-
-            // Extract the sliced items from the rearranged order
-            val selectedSlice = rearrangedPages.subList(from - 1, to)
+            val selectedSlice = if (range.selectedPages.isNotEmpty()) {
+                range.selectedPages.sorted().mapNotNull { pageNum ->
+                    rearrangedPages.getOrNull(pageNum - 1)
+                }
+            } else {
+                val from = (range.fromPage ?: 1).coerceIn(1, rearrangedPages.size)
+                val to = (range.toPage ?: from).coerceIn(from, rearrangedPages.size)
+                rearrangedPages.subList(from - 1, to)
+            }
             if (selectedSlice.isEmpty()) continue
 
             val outFileName = "${baseName}_part_${idx + 1}.pdf"
@@ -351,6 +356,34 @@ class PdfSplitManager @Inject constructor(
     }
 
     /**
+     * Packages all split PDFs into a single ZIP file and publishes it to Downloads.
+     */
+    suspend fun downloadAllAsZip(
+        items: List<SplitOutputItem>,
+        originalFileName: String,
+    ): ExportedFile = withContext(dispatchers.io) {
+        val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
+            .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
+        val zipFile = File(context.cacheDir, "${baseName}_split_${System.currentTimeMillis()}.zip")
+        java.util.zip.ZipOutputStream(FileOutputStream(zipFile).buffered()).use { zos ->
+            items.forEachIndexed { index, item ->
+                val entryName = appendKagzioToFileName("$baseName split part ${index + 1}", "pdf")
+                zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                item.file.inputStream().use { input -> input.copyTo(zos) }
+                zos.closeEntry()
+            }
+        }
+        val downloadName = appendKagzioToFileName("$baseName split", "zip")
+        val exported = publishToDownloads(zipFile, downloadName, "application/zip")
+        notificationHelper.showDownloadNotification(
+            fileName = downloadName,
+            uri = exported.uri,
+            mimeType = "application/zip",
+        )
+        exported
+    }
+
+    /**
      * Saves a split document into the app's Room DB with AI categorization.
      */
     suspend fun saveSplitDocumentToApp(
@@ -416,11 +449,11 @@ class PdfSplitManager @Inject constructor(
         docId
     }
 
-    private fun publishToDownloads(sourceFile: File, fileName: String): ExportedFile {
+    private fun publishToDownloads(sourceFile: File, fileName: String, mimeType: String = "application/pdf"): ExportedFile {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ScanApp")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
