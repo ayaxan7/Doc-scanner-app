@@ -170,7 +170,9 @@ class ConvertFilesViewModel @Inject constructor(
                         conversionResult = result,
                     )
                 }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 _uiState.update {
                     it.copy(
                         step = ConvertStep.SETTINGS,

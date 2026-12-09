@@ -35,9 +35,6 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.withContext
-import org.apache.poi.util.Units
-import org.apache.poi.xwpf.usermodel.BreakType
-import org.apache.poi.xwpf.usermodel.XWPFDocument
 
 enum class ConvertFormat(
     val displayName: String,
@@ -283,46 +280,82 @@ class FileConvertManager @Inject constructor(
         val ext = if (targetFormat == ConvertFormat.DOC) "doc" else "docx"
         val outFile = File(outputDir, "${baseName}_converted_$outId.$ext")
         val renderedBitmaps = extractPagesAsBitmaps(source, quality.scale)
-
-        val doc = XWPFDocument()
-        for ((index, bmp) in renderedBitmaps.withIndex()) {
-            val p = doc.createParagraph()
-            val run = p.createRun()
-
-            val baos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, baos)
-            val imgBytes = baos.toByteArray()
-
-            val widthPt = 500 // standard Word content width
-            val heightPt = (widthPt * (bmp.height.toFloat() / bmp.width.toFloat().coerceAtLeast(1f))).toInt()
-
-            ByteArrayInputStream(imgBytes).use { bais ->
-                run.addPicture(
-                    bais,
-                    XWPFDocument.PICTURE_TYPE_JPEG,
-                    "page_${index + 1}.jpg",
-                    Units.toEMU(widthPt.toDouble()),
-                    Units.toEMU(heightPt.toDouble()),
-                )
-            }
-
-            if (index < renderedBitmaps.size - 1) {
-                run.addBreak(BreakType.PAGE)
-            }
-        }
-
-        FileOutputStream(outFile).use { fos ->
-            doc.write(fos)
-        }
-        doc.close()
-
         val thumbFile = File(outputDir, "thumb_${outId}.jpg")
-        if (renderedBitmaps.isNotEmpty()) {
-            FileOutputStream(thumbFile).use { out ->
-                renderedBitmaps.first().compress(Bitmap.CompressFormat.JPEG, 85, out)
+
+        val bodyXml = StringBuilder()
+        val relsXml = StringBuilder()
+        relsXml.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        relsXml.append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+
+        ZipOutputStream(FileOutputStream(outFile).buffered()).use { zos ->
+            renderedBitmaps.forEachIndexed { index, bmp ->
+                val pageNum = index + 1
+                val relId = "rId$pageNum"
+                val mediaPath = "media/image$pageNum.jpg"
+
+                if (index == 0) {
+                    FileOutputStream(thumbFile).use { out ->
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    }
+                }
+
+                val baos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, baos)
+                val imgBytes = baos.toByteArray()
+
+                val widthEmu = 500L * 12700L
+                val heightEmu = (widthEmu * bmp.height.toLong() / bmp.width.coerceAtLeast(1).toLong()).coerceAtLeast(12700L)
+                bmp.recycle()
+
+                zos.putNextEntry(ZipEntry("word/$mediaPath"))
+                zos.write(imgBytes)
+                zos.closeEntry()
+
+                relsXml.append(
+                    """<Relationship Id="$relId" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="$mediaPath"/>""",
+                )
+
+                bodyXml.append("<w:p><w:r><w:drawing>")
+                bodyXml.append("""<wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">""")
+                bodyXml.append("""<wp:extent cx="$widthEmu" cy="$heightEmu"/>""")
+                bodyXml.append("""<wp:docPr id="$pageNum" name="Page $pageNum"/>""")
+                bodyXml.append("""<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">""")
+                bodyXml.append("""<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">""")
+                bodyXml.append("""<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">""")
+                bodyXml.append("""<pic:nvPicPr><pic:cNvPr id="$pageNum" name="image$pageNum.jpg"/><pic:cNvPicPr/></pic:nvPicPr>""")
+                bodyXml.append("""<pic:blipFill><a:blip r:embed="$relId" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>""")
+                bodyXml.append("""<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$widthEmu" cy="$heightEmu"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>""")
+                bodyXml.append("""</pic:pic></a:graphicData></a:graphic></wp:inline>""")
+                bodyXml.append("</w:drawing>")
+                if (index < renderedBitmaps.size - 1) {
+                    bodyXml.append("""<w:br w:type="page"/>""")
+                }
+                bodyXml.append("</w:r></w:p>")
             }
+
+            relsXml.append("</Relationships>")
+
+            val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+                """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""" +
+                """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""" +
+                """<Default Extension="xml" ContentType="application/xml"/>""" +
+                """<Default Extension="jpg" ContentType="image/jpeg"/>""" +
+                """<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""" +
+                """</Types>"""
+            writeZipEntry(zos, "[Content_Types].xml", contentTypes)
+
+            val rootRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+                """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
+                """<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>""" +
+                """</Relationships>"""
+            writeZipEntry(zos, "_rels/.rels", rootRels)
+            writeZipEntry(zos, "word/_rels/document.xml.rels", relsXml.toString())
+
+            val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+                """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">""" +
+                """<w:body>$bodyXml<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>"""
+            writeZipEntry(zos, "word/document.xml", documentXml)
         }
-        renderedBitmaps.forEach { it.recycle() }
 
         return ConvertedFileResult(
             file = outFile,
@@ -333,6 +366,12 @@ class FileConvertManager @Inject constructor(
             isZip = false,
             previewThumbnailPath = thumbFile.absolutePath,
         )
+    }
+
+    private fun writeZipEntry(zos: ZipOutputStream, name: String, content: String) {
+        zos.putNextEntry(ZipEntry(name))
+        zos.write(content.toByteArray(Charsets.UTF_8))
+        zos.closeEntry()
     }
 
     private fun convertDocumentToPdf(
