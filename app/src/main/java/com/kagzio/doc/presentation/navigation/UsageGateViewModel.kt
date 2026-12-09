@@ -12,8 +12,10 @@ import kotlinx.coroutines.sync.withLock
 class UsageGateViewModel @Inject constructor(
     private val billingRepository: BillingRepository,
     private val userStore: com.kagzio.doc.data.auth.AuthUserStore,
+    sessionAuthenticator: com.kagzio.doc.data.auth.SessionAuthenticator,
 ) : ViewModel() {
     val user = userStore.user
+    val sessionExpired = sessionAuthenticator.sessionExpired
     private var pendingTool: String? = null
     private val completionMutex = Mutex()
 

@@ -109,6 +109,14 @@ fun AppNavGraph(
     val currentRoute = backStackEntry?.destination?.route
     val selectedNavIndex = Routes.navIndexFor(Routes.fromString(currentRoute))
 
+    LaunchedEffect(usageGateViewModel) {
+        usageGateViewModel.sessionExpired.collect {
+            navController.navigate(Routes.Auth.path) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     // Collect import events (from upload picker and external file opens) and open the document screen.
     LaunchedEffect(importViewModel) {
         importViewModel.events.collect { event ->
@@ -199,8 +207,8 @@ fun AppNavGraph(
         startDestination = Routes.Splash.path,
     ) {
         composable(Routes.Splash.path) {
-            SplashScreen(onSessionResolved = { authenticated ->
-                navController.navigate(Routes.Home.path) {
+            SplashScreen(onSessionResolved = { sessionExpired ->
+                navController.navigate(if (sessionExpired) Routes.Auth.path else Routes.Home.path) {
                     popUpTo(Routes.Splash.path) { inclusive = true }
                     launchSingleTop = true
                 }

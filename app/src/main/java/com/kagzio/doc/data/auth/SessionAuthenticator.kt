@@ -11,6 +11,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** Refreshes the cookie session once and retries the request that received 401. */
 @Singleton
@@ -18,6 +20,10 @@ class SessionAuthenticator @Inject constructor(
     private val cookieJar: PersistentCookieJar,
     private val userStore: AuthUserStore,
 ) : Authenticator {
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpired = _sessionExpired.asSharedFlow()
+    private val refreshLock = Any()
+
     private val refreshClient by lazy {
         OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -26,7 +32,7 @@ class SessionAuthenticator @Inject constructor(
             .build()
     }
 
-    override fun authenticate(route: Route?, response: Response): Request? {
+    override fun authenticate(route: Route?, response: Response): Request? = synchronized(refreshLock) {
         if (userStore.user.value == null) return null
         if (response.request.url.encodedPath.endsWith("/api/auth/refresh")) return null
         if (responseCount(response) >= 2) return null
@@ -42,7 +48,14 @@ class SessionAuthenticator @Inject constructor(
             ?: return null
 
         refreshed.use {
-            if (!it.isSuccessful) return null
+            if (!it.isSuccessful) {
+                if (it.code == 401 || it.code == 403) {
+                    cookieJar.clear()
+                    userStore.clear()
+                    _sessionExpired.tryEmit(Unit)
+                }
+                return null
+            }
         }
         return response.request.newBuilder().build()
     }

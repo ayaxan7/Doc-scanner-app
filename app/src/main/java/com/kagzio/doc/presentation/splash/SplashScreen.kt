@@ -30,6 +30,7 @@ sealed interface StartupState {
     data object CheckingSession : StartupState
     data object Authenticated : StartupState
     data object Unauthenticated : StartupState
+    data object SessionExpired : StartupState
 }
 
 @HiltViewModel
@@ -42,10 +43,11 @@ class SplashViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _state.value = if (userStore.user.value != null && authRepository.restoreSession().isSuccess) {
-                StartupState.Authenticated
-            } else {
-                StartupState.Unauthenticated
+            _state.value = when {
+                userStore.user.value == null -> StartupState.Unauthenticated
+                authRepository.restoreSession().isSuccess -> StartupState.Authenticated
+                userStore.user.value == null -> StartupState.SessionExpired
+                else -> StartupState.Authenticated
             }
         }
     }
@@ -53,15 +55,15 @@ class SplashViewModel @Inject constructor(
 
 @Composable
 fun SplashScreen(
-    onSessionResolved: (authenticated: Boolean) -> Unit,
+    onSessionResolved: (sessionExpired: Boolean) -> Unit,
     viewModel: SplashViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state) {
         when (state) {
-            StartupState.Authenticated -> onSessionResolved(true)
-            StartupState.Unauthenticated -> onSessionResolved(false)
+            StartupState.Authenticated, StartupState.Unauthenticated -> onSessionResolved(false)
+            StartupState.SessionExpired -> onSessionResolved(true)
             StartupState.CheckingSession -> Unit
         }
     }
