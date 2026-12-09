@@ -335,42 +335,46 @@ private fun SplitConfigContent(
 ) {
     var modeDropdownExpanded by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── Fixed Upper Section ──
-        Column {
-            Text(
-                text = "Split Your Doc",
-                style = tightStyle(18, FontWeight.Bold),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Separate a large PDF into smaller files by selecting the pages you need.",
-                style = tightStyle(13, color = TextGray),
-            )
+        // ── Header ──
+        item {
+            Column {
+                Text(
+                    text = "Split Your Doc",
+                    style = tightStyle(18, FontWeight.Bold),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Separate a large PDF into smaller files by selecting the pages you need.",
+                    style = tightStyle(13, color = TextGray),
+                )
+            }
         }
 
         if (step != SplitDocStep.SETTINGS) {
-            SplitDropZoneBox(onChooseFile = onChooseFile)
+            item { SplitDropZoneBox(onChooseFile = onChooseFile) }
         }
 
         if (isLoading) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = PrimaryBlue, modifier = Modifier.size(32.dp))
+            item {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = PrimaryBlue, modifier = Modifier.size(32.dp))
+                }
             }
         }
 
         if (sourceFile != null) {
-            SplitFileCard(file = sourceFile, onRemove = onRemoveFile)
+            item { SplitFileCard(file = sourceFile, onRemove = onRemoveFile) }
         }
 
         if (step == SplitDocStep.SETTINGS && sourceFile != null) {
             // "Split into a number of files" Dropdown
-            Column(modifier = Modifier.fillMaxWidth()) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Split into a number of files",
                     style = tightStyle(15, FontWeight.SemiBold),
@@ -427,12 +431,14 @@ private fun SplitConfigContent(
                             )
                         }
                     }
+                    }
                 }
             }
 
             // "Number of files" stepper (only in EQUAL_GROUPS mode)
             if (splitMode == SplitMode.EQUAL_GROUPS) {
-                val maxGroups = sourceFile.pageCount.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES).coerceAtLeast(1)
+                item {
+                    val maxGroups = sourceFile.pageCount.coerceAtMost(SplitFileUiState.MAX_SPLIT_FILES).coerceAtLeast(1)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -476,13 +482,15 @@ private fun SplitConfigContent(
                         ) {
                             Text("+", style = tightStyle(16, FontWeight.SemiBold, if (numGroups < maxGroups) TextDark else TextGray))
                         }
+                        }
                     }
                 }
             }
 
-            // "Final order" section (fixed container, max ~5 rows visible, vertically scrollable)
+            // "Final order" section (max ~5 rows visible, vertically scrollable)
             if (ranges.isNotEmpty()) {
-                val isEditable = splitMode == SplitMode.CUSTOM_RANGES
+                item {
+                    val isEditable = splitMode == SplitMode.CUSTOM_RANGES
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -624,44 +632,41 @@ private fun SplitConfigContent(
                                     style = tightStyle(13, FontWeight.Medium, TextDark),
                                 )
                             }
+                            }
                         }
                     }
                 }
             }
 
-            // ── Scrollable Lower Section: "Pick Your pages" ──
+            // ── "Pick Your pages" Section ──
             if (splitMode == SplitMode.CUSTOM_RANGES && isCustomizeExpanded && pages.isNotEmpty()) {
                 val activePicked = ranges.getOrNull(activeFileIndex)?.selectedPages.orEmpty()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) {
-                    Text(
-                        text = "Pick Your pages",
-                        style = tightStyle(15, FontWeight.SemiBold),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Pick the pages you want to include in File ${activeFileIndex + 1}. Each file is saved as its own PDF. Long-press a page to preview.",
-                        style = tightStyle(12, color = TextGray),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Pick Your pages",
+                            style = tightStyle(15, FontWeight.SemiBold),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Pick the pages you want to include in File ${activeFileIndex + 1}. Each file is saved as its own PDF. Long-press a page to preview.",
+                            style = tightStyle(12, color = TextGray),
+                        )
+                    }
+                }
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                val rows = pages.withIndex().chunked(3)
+                itemsIndexed(rows, key = { rowIdx, _ -> "pick_row_$rowIdx" }) { _, rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        gridItemsIndexed(pages, key = { _, p -> p.id }) { idx, page ->
+                        rowItems.forEach { (idx, page) ->
                             val pageNum = idx + 1
                             val isPicked = pageNum in activePicked
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .weight(1f)
                                     .aspectRatio(0.72f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isPicked) TagBlueBg else Color(0xFFF8FAFC))
@@ -715,6 +720,9 @@ private fun SplitConfigContent(
                                     }
                                 }
                             }
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
