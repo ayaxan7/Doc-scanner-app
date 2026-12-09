@@ -417,6 +417,7 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
                     Image(
                         painter = painterResource(R.drawable.ic_app_logo),
                         contentDescription = "Logo",
+                        alignment = Alignment.CenterStart,
                         modifier = Modifier.fillMaxSize()
                             .background(
                                 shape = RoundedCornerShape(24.dp),

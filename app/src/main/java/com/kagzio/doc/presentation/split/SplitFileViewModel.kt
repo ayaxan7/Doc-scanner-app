@@ -149,9 +149,10 @@ class SplitFileViewModel @Inject constructor(
                     )
                 }
                 SplitMode.CUSTOM_RANGES -> {
+                    val initialCount = 2.coerceAtMost(totalPages.coerceAtLeast(1))
                     state.copy(
                         splitMode = mode,
-                        ranges = buildEveryPageRanges(totalPages),
+                        ranges = buildEqualGroupRanges(totalPages, initialCount),
                         activeFileIndex = 0,
                         isCustomizeExpanded = false,
                     )
@@ -174,15 +175,13 @@ class SplitFileViewModel @Inject constructor(
 
     fun onCustomizeClick() {
         val state = _uiState.value
-        val totalPages = state.sourceFile?.pageCount ?: return
+        if (state.sourceFile == null) return
         when (state.splitMode) {
-            SplitMode.EQUAL_GROUPS -> Unit
-            SplitMode.EVERY_PAGE -> {
+            SplitMode.EQUAL_GROUPS, SplitMode.EVERY_PAGE -> {
                 _uiState.update {
                     it.copy(
                         splitMode = SplitMode.CUSTOM_RANGES,
-                        ranges = buildEveryPageRanges(totalPages),
-                        activeFileIndex = 0,
+                        activeFileIndex = it.activeFileIndex.coerceIn(0, (it.ranges.size - 1).coerceAtLeast(0)),
                         isCustomizeExpanded = true,
                     )
                 }
@@ -284,6 +283,10 @@ class SplitFileViewModel @Inject constructor(
             )
             state.copy(ranges = updated)
         }
+    }
+
+    fun previewPage(page: SplitPageItem) {
+        _uiState.update { it.copy(previewingPage = page) }
     }
 
     fun dismissPreviewDialog() {
