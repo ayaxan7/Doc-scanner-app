@@ -72,6 +72,7 @@ private val DividerColor = Color(0xFFF1F5F9)
 
 @Composable
 fun SettingsScreen(
+    onSignIn: () -> Unit = {},
     onBack: () -> Unit = {},
     onShareApp: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
@@ -125,7 +126,9 @@ fun SettingsScreen(
         onNotificationsToggle = settingsViewModel::setNotificationsEnabled,
         onFavouriteDocumentsToggle = settingsViewModel::setFavouriteDocumentsEnabled,
         onCloudSyncToggle = { enabled ->
-            if (!enabled) {
+            if (enabled && !settingsViewModel.isAuthenticated) {
+                onSignIn()
+            } else if (!enabled) {
                 settingsViewModel.setCloudSyncEnabled(false)
                 CloudSyncScheduler.disable(context)
             } else if (

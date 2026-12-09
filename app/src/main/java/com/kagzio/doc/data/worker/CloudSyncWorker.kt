@@ -23,16 +23,20 @@ import kotlinx.coroutines.withContext
 @InstallIn(SingletonComponent::class)
 interface CloudSyncWorkerEntryPoint {
     fun cloudSyncRepository(): CloudSyncRepository
+    fun authUserStore(): com.kagzio.doc.data.auth.AuthUserStore
+    fun settingsPreferences(): com.kagzio.doc.data.local.SettingsPreferences
 }
 
 class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val entryPoint = EntryPointAccessors.fromApplication(applicationContext, CloudSyncWorkerEntryPoint::class.java)
+        if (entryPoint.authUserStore().user.value == null || !entryPoint.settingsPreferences().cloudSyncEnabled.value) return@withContext Result.success()
         createChannel()
         try {
             setForeground(foreground("Syncing your documents", 0))
-            val repository = EntryPointAccessors.fromApplication(applicationContext, CloudSyncWorkerEntryPoint::class.java).cloudSyncRepository()
+            val repository = entryPoint.cloudSyncRepository()
             repository.sync { progress ->
                 setProgress(androidx.work.workDataOf("progress" to progress))
                 setForeground(foreground("Syncing your documents", progress))
@@ -41,6 +45,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             manager.notify(COMPLETION_NOTIFICATION_ID, notification("Your documents are synced", null, true))
             Result.success()
         } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             Log.e(TAG, "Cloud sync worker failed; retrying", error)
             Result.retry()
         }

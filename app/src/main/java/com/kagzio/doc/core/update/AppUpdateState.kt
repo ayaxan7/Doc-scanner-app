@@ -7,9 +7,7 @@ package com.kagzio.doc.core.update
 sealed class AppUpdateUiState {
     object Idle : AppUpdateUiState()
     object Checking : AppUpdateUiState()
-    object NoUpdate : AppUpdateUiState()
     object UpdateAvailable : AppUpdateUiState()
-    data class Downloading(val progress: Float) : AppUpdateUiState()
-    object Downloaded : AppUpdateUiState()
+    object NoUpdate : AppUpdateUiState()
     data class Error(val message: String) : AppUpdateUiState()
 }

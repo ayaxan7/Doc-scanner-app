@@ -24,6 +24,7 @@ class ProfileContentTest {
     val composeRule = createComposeRule()
 
     private val loadedState = ProfileUiState(
+        isAuthenticated = true,
         userName = "Rohan Gaikwad",
         userPhone = "+91 99999 99999",
         isPremium = true,
@@ -54,7 +55,7 @@ class ProfileContentTest {
         }
 
         composeRule.onNodeWithText("Rohan Gaikwad").assertIsDisplayed()
-        composeRule.onNodeWithText("rohangaikwad@gmail.com").assertIsDisplayed()
+        composeRule.onNodeWithText("+91 99999 99999").assertIsDisplayed()
         composeRule.onNodeWithText("Premium Member").assertIsDisplayed()
     }
 
@@ -75,19 +76,24 @@ class ProfileContentTest {
     }
 
     @Test
-    fun showsDefaultScanItemsWhenCountIsZero() {
+    fun guestShowsSignInWithoutAvatarOrInventedDocuments() {
+        var signInClicked = false
         composeRule.setContent {
             ScanAppTheme {
                 ProfileContent(
                     uiState = ProfileUiState(documentCount = 0),
+                    onSignIn = { signInClicked = true },
                     selectedNavIndex = 3,
                     onNavItemSelected = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("My Document").assertIsDisplayed()
-        composeRule.onNodeWithText("220 Scan items").assertIsDisplayed()
+        composeRule.onNodeWithText("My Document").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign Out").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Edit Profile").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign In").assertIsDisplayed().performClick()
+        assertTrue(signInClicked)
     }
 
     @Test

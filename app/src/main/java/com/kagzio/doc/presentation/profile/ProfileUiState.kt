@@ -1,6 +1,7 @@
 package com.kagzio.doc.presentation.profile
 
 data class ProfileUiState(
+    val isAuthenticated: Boolean = false,
     val userName: String = "",
     val userPhone: String = "",
     val isPremium: Boolean = false,

@@ -35,13 +35,14 @@ sealed interface StartupState {
 @HiltViewModel
 class SplashViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val userStore: com.kagzio.doc.data.auth.AuthUserStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<StartupState>(StartupState.CheckingSession)
     val state = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            _state.value = if (authRepository.restoreSession().isSuccess) {
+            _state.value = if (userStore.user.value != null && authRepository.restoreSession().isSuccess) {
                 StartupState.Authenticated
             } else {
                 StartupState.Unauthenticated

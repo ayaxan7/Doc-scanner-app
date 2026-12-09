@@ -20,6 +20,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -33,16 +34,16 @@ class TrashRepositoryImpl @Inject constructor(
     private val dispatchers: AppDispatchers,
     private val authUserStore: AuthUserStore,
 ) : TrashRepository {
-    private val owner: String? get() = authUserStore.user.value?.id
+    private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
     override fun observeTrashedDocuments(): Flow<List<TrashDocument>> =
-        trashDao.observeAll().map { entities ->
-            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+        combine(trashDao.observeAll(), authUserStore.user) { entities, user ->
+            entities.filter { it.ownerUserId == user?.id.orEmpty() }.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun restoreDocument(trashId: Long) {
         withContext(dispatchers.io) {
-            val entity = trashDao.getById(trashId) ?: return@withContext
+            val entity = trashDao.getById(trashId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
             val originalFolderId = entity.folderId
             // Restore to original folder if it still exists; otherwise restore as unfiled.
             val restoredFolderId = if (!originalFolderId.isNullOrBlank()) {
@@ -53,7 +54,7 @@ class TrashRepositoryImpl @Inject constructor(
             }
             documentDao.insert(entity.toDocumentEntity(restoredFolderId))
             trashDao.deleteById(trashId)
-            if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+            if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
             if (!restoredFolderId.isNullOrBlank()) {
                 folderDao.updateLastUpdatedAt(restoredFolderId, System.currentTimeMillis())
             }
@@ -62,7 +63,7 @@ class TrashRepositoryImpl @Inject constructor(
 
     override suspend fun permanentlyDeleteDocument(trashId: Long) {
         withContext(dispatchers.io) {
-            val entity = trashDao.getById(trashId) ?: return@withContext
+            val entity = trashDao.getById(trashId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
             deletePhysicalFiles(entity)
             trashDao.deleteById(trashId)
         }

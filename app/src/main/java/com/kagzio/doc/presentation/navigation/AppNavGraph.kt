@@ -83,6 +83,7 @@ fun AppNavGraph(
     val importViewModel = hiltViewModel<ImportViewModel>()
     val documentViewModel = hiltViewModel<DocumentViewModel>()
     val usageGateViewModel = hiltViewModel<UsageGateViewModel>()
+    val currentUser by usageGateViewModel.user.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showUsageLimitDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -90,7 +91,11 @@ fun AppNavGraph(
 
     fun completeProtectedTool(tool: String) {
         scope.launch {
-            usageGateViewModel.complete(tool).onFailure { error ->
+            usageGateViewModel.complete(tool).onSuccess { usage ->
+                if (usage?.tier == "anonymous" && !usage.unlimited && usage.remaining == 0) {
+                    showUsageLimitDialog = true
+                }
+            }.onFailure { error ->
                 Toast.makeText(
                     context,
                     error.message ?: "We couldn't update your usage. Please try again.",
@@ -195,7 +200,7 @@ fun AppNavGraph(
     ) {
         composable(Routes.Splash.path) {
             SplashScreen(onSessionResolved = { authenticated ->
-                navController.navigate(if (authenticated) Routes.Home.path else Routes.Auth.path) {
+                navController.navigate(Routes.Home.path) {
                     popUpTo(Routes.Splash.path) { inclusive = true }
                     launchSingleTop = true
                 }
@@ -205,7 +210,8 @@ fun AppNavGraph(
             AuthScreen(
                 onAuthenticated = {
                     navController.navigate(Routes.Home.path) {
-                        popUpTo(Routes.Auth.path) { inclusive = true }
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
             )
@@ -283,12 +289,13 @@ fun AppNavGraph(
                 onAboutApp = { navController.navigate(Routes.AboutApp.path) },
                 onSettings = { navController.navigate(Routes.Settings.path) },
                 onTrash = { navController.navigate(Routes.Trash.path) },
-                onSubscription = { navController.navigate(Routes.Subscription.path) },
+                onSubscription = { navController.navigate(if (currentUser == null) Routes.Auth.path else Routes.Subscription.path) },
+                onSignIn = { navController.navigate(Routes.Auth.path) },
                 onHelpSupport = { navController.navigate(Routes.HelpSupport.path) },
                 onShareApp = { launchShareAppSheet(context) },
                 onSignOut = {
-                    navController.navigate(Routes.Auth.path) {
-                        popUpTo(Routes.Home.path) { inclusive = true }
+                    navController.navigate(Routes.Home.path) {
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 },
@@ -297,6 +304,7 @@ fun AppNavGraph(
 
         composable(Routes.Settings.path) {
             SettingsScreen(
+                onSignIn = { navController.navigate(Routes.Auth.path) },
                 onBack = { navController.popBackStack() },
                 onShareApp = { launchShareAppSheet(context) },
             )
@@ -463,9 +471,10 @@ fun AppNavGraph(
 
     if (showUsageLimitDialog) {
         UsageLimitDialog(
+            guest = currentUser == null,
             onUpgrade = {
                 showUsageLimitDialog = false
-                navController.navigate(Routes.Subscription.path)
+                navController.navigate(if (currentUser == null) Routes.Auth.path else Routes.Subscription.path)
             },
             onDismiss = { showUsageLimitDialog = false },
         )
@@ -474,6 +483,7 @@ fun AppNavGraph(
 
 @Composable
 private fun UsageLimitDialog(
+    guest: Boolean,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -489,7 +499,7 @@ private fun UsageLimitDialog(
         },
         text = {
             Text(
-                text = "You have used all your free attempts. Upgrade to Premium to continue using this tool.",
+                text = if (guest) "You have used your free guest trials for this period. Sign in or create an account to continue with your account's free allowance." else "You have used all your free attempts for this period. Upgrade to Premium to continue using this tool.",
                 color = TextDark.copy(alpha = .78f),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -501,7 +511,7 @@ private fun UsageLimitDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
             ) {
-                Text("Upgrade to Premium")
+                Text(if (guest) "Sign in to continue" else "Upgrade to Premium")
             }
         },
         containerColor = Color.White,

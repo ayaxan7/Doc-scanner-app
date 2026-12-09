@@ -28,6 +28,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -44,16 +45,15 @@ class DocumentRepositoryImpl @Inject constructor(
     private val authUserStore: AuthUserStore,
 ) : DocumentRepository {
 
-    private val owner: String? get() = authUserStore.user.value?.id
+    private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
     override fun observeDocuments(): Flow<List<Document>> =
-        documentDao.observeDocuments().map { entities ->
-            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+        combine(documentDao.observeDocuments(), authUserStore.user) { entities, user ->
+            entities.filter { it.ownerUserId == user?.id.orEmpty() }.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun getAllDocuments(): List<Document> =
         withContext(dispatchers.io) {
-            owner?.let { documentDao.adoptLegacyDocuments(it); trashDao.adoptLegacyTrash(it); syncTombstones.adoptLegacy(it) }
             documentDao.getAllDocuments().filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
         }
 
@@ -95,7 +95,7 @@ class DocumentRepositoryImpl @Inject constructor(
                 sourcePath = sourcePath,
                 thumbnailPath = thumbnailPath,
                 originalFileName = sourcePath?.let { java.io.File(it).name } ?: "${title.ifBlank { "document" }}.pdf",
-                ownerUserId = requireNotNull(owner) { "Authentication required" },
+                ownerUserId = owner,
             ),
         )
         scheduleSync()
@@ -111,7 +111,7 @@ class DocumentRepositoryImpl @Inject constructor(
         documentId: Long,
         analysis: DocumentAnalysis?,
     ): Unit = withContext(dispatchers.io) {
-        val existing = documentDao.getById(documentId) ?: return@withContext
+        val existing = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
         val analysisTitle = analysis?.title?.takeIf { it.isNotBlank() && !DocumentAnalysis.isGenericTitle(it) }
         documentDao.updateAnalysis(
             documentId = documentId,
@@ -131,8 +131,8 @@ class DocumentRepositoryImpl @Inject constructor(
         documentType: Int,
         sourcePath: String?,
     ): Int = withContext(dispatchers.io) {
-        val existing = documentDao.getById(documentId)
-        val finalTitle = if (existing != null && DocumentAnalysis.isGenericTitle(title) && !DocumentAnalysis.isGenericTitle(existing.title)) {
+        val existing = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner } ?: return@withContext 0
+        val finalTitle = if (DocumentAnalysis.isGenericTitle(title) && !DocumentAnalysis.isGenericTitle(existing.title)) {
             existing.title
         } else {
             title
@@ -142,22 +142,26 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =
         withContext(dispatchers.io) {
+            if (documentDao.getById(documentId)?.ownerUserId != owner) return@withContext 0
             documentDao.updateDocumentPdf(documentId, pdfPath).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int =
         withContext(dispatchers.io) {
+            if (documentDao.getById(documentId)?.ownerUserId != owner) return@withContext 0
             documentDao.updateDocumentThumbnail(documentId, thumbnailPath).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun updateFolderId(documentId: Long, folderId: String?): Int =
         withContext(dispatchers.io) {
+            if (documentDao.getById(documentId)?.ownerUserId != owner) return@withContext 0
+            if (folderId != null && folderDao.getFolder(folderId)?.ownerUserId != owner) return@withContext 0
             documentDao.updateFolderId(documentId, folderId).also { if (it > 0) scheduleSync() }
         }
 
     override suspend fun deleteDocument(documentId: Long) = withContext(dispatchers.io) {
-        val entity = documentDao.getById(documentId) ?: return@withContext
-        if (settingsPreferences.cloudSyncEnabled.value) {
+        val entity = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
+        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) {
             syncTombstones.insert(SyncTombstoneEntity(kind = "document", syncId = entity.syncId, ownerUserId = requireNotNull(owner)))
         }
         val folderId = entity.folderId
@@ -191,15 +195,15 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Unit =
         withContext(dispatchers.io) {
-        if (owner != null) documentDao.setFavourite(documentId, isFavourite).also { if (it > 0) scheduleSync() }
+        if (documentDao.getById(documentId)?.ownerUserId == owner) documentDao.setFavourite(documentId, isFavourite).also { if (it > 0) scheduleSync() }
         }
 
     override fun observeFavouriteDocuments(): Flow<List<Document>> =
-        documentDao.observeFavourites().map { entities ->
-            entities.filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+        combine(documentDao.observeFavourites(), authUserStore.user) { entities, user ->
+            entities.filter { it.ownerUserId == user?.id.orEmpty() }.map { it.toDomain(pageSizeProvider) }
         }
 
     private fun scheduleSync() {
-        if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
     }
 }

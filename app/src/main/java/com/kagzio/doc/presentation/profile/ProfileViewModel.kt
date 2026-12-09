@@ -36,7 +36,10 @@ class ProfileViewModel @Inject constructor(
             viewModelScope.launch {
                 userStore.user.collect { user ->
                     _uiState.update {
-                        it.copy(userName = user?.name.orEmpty(), userPhone = user?.phone.orEmpty())
+                        it.copy(isAuthenticated = user != null, userName = user?.name.orEmpty(), userPhone = user?.phone.orEmpty(), isPremium = false)
+                    }
+                    if (user != null) billingRepository?.getSubscription()?.onSuccess { subscription ->
+                        _uiState.update { it.copy(isPremium = subscription.premium) }
                     }
                 }
             }
@@ -57,11 +60,6 @@ class ProfileViewModel @Inject constructor(
                     _uiState.update { state -> state.copy(isLoading = false) }
                 },
             )
-        }
-        viewModelScope.launch {
-            billingRepository?.getSubscription()?.onSuccess { subscription ->
-                _uiState.update { it.copy(isPremium = subscription.premium) }
-            }
         }
     }
 

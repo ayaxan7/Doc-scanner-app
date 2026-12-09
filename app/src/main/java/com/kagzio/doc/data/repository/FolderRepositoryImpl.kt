@@ -35,12 +35,13 @@ class FolderRepositoryImpl @Inject constructor(
     private val dispatchers: AppDispatchers,
     private val authUserStore: AuthUserStore,
 ) : FolderRepository {
-    private val owner: String? get() = authUserStore.user.value?.id
+    private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
     override fun observeFolders(): Flow<List<Folder>> =
-        combine(folderDao.observeFolders(), documentDao.observeDocuments()) { folderEntities, docs ->
-            val grouped = docs.filter { it.ownerUserId == owner }.groupBy { it.folderId }
-            folderEntities.filter { it.ownerUserId == owner }.map { entity ->
+        combine(folderDao.observeFolders(), documentDao.observeDocuments(), authUserStore.user) { folderEntities, docs, user ->
+            val currentOwner = user?.id.orEmpty()
+            val grouped = docs.filter { it.ownerUserId == currentOwner }.groupBy { it.folderId }
+            folderEntities.filter { it.ownerUserId == currentOwner }.map { entity ->
                 val folder = entity.toDomain()
                 val docsInFolder = grouped[folder.id].orEmpty()
                 val lastDocAt = docsInFolder.maxOfOrNull { it.createdAt } ?: 0L
@@ -54,7 +55,6 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun getAllFolders(): List<Folder> =
         withContext(dispatchers.io) {
-            owner?.let { folderDao.adoptLegacyFolders(it); documentDao.adoptLegacyDocuments(it) }
             folderDao.getAllFolders().filter { it.ownerUserId == owner }.map { it.toDomain() }
         }
 
@@ -89,14 +89,17 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun saveFolder(folder: Folder): String =
         withContext(dispatchers.io) {
-            folderDao.insert(folder.toFolderEntity().copy(ownerUserId = requireNotNull(owner) { "Authentication required" }))
+            val existing = folderDao.getFolder(folder.id)
+            val id = if (existing != null && existing.ownerUserId != owner) java.util.UUID.randomUUID().toString() else folder.id
+            folderDao.insert(folder.copy(id = id).toFolderEntity().copy(ownerUserId = owner))
             scheduleSync()
-            folder.id
+            id
         }
 
     override suspend fun deleteFolder(id: String) =
         withContext(dispatchers.io) {
-            if (settingsPreferences.cloudSyncEnabled.value) {
+            if (folderDao.getFolder(id)?.ownerUserId != owner) return@withContext 0
+            if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) {
                 folderDao.getFolder(id)?.let {
                     syncTombstones.insert(SyncTombstoneEntity(kind = "folder", syncId = it.syncId, ownerUserId = requireNotNull(owner)))
                 }
@@ -110,6 +113,8 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun assignDocumentToFolder(documentId: Long, folderId: String?): Int =
         withContext(dispatchers.io) {
+            if (documentDao.getById(documentId)?.ownerUserId != owner) return@withContext 0
+            if (folderId != null && folderDao.getFolder(folderId)?.ownerUserId != owner) return@withContext 0
             documentDao.updateFolderId(documentId, folderId).also { if (it > 0) scheduleSync() }
         }
 
@@ -127,7 +132,7 @@ class FolderRepositoryImpl @Inject constructor(
                 if (category.id !in existing) {
                     folderDao.insert(
                         FolderEntity(
-                            id = category.id,
+                            id = if (folderDao.getFolder(category.id) == null) category.id else java.util.UUID.randomUUID().toString(),
                             label = category.label,
                             description = category.description,
                             color = category.color,
@@ -142,6 +147,8 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun touchFolderTimestamp(folderId: String, timestamp: Long) =
         withContext(dispatchers.io) {
+            val existing = folderDao.getFolder(folderId)
+            if (existing != null && existing.ownerUserId != owner) return@withContext
             val affected = folderDao.updateLastUpdatedAt(folderId, timestamp)
             if (affected > 0) scheduleSync()
             if (affected == 0) {
@@ -166,11 +173,11 @@ class FolderRepositoryImpl @Inject constructor(
 
     override suspend fun deleteEmptySeedFolders() =
         withContext(dispatchers.io) {
-            folderDao.deleteEmptySeedFolders()
+            folderDao.deleteEmptySeedFolders(owner)
             Unit
         }
 
     private fun scheduleSync() {
-        if (settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
     }
 }

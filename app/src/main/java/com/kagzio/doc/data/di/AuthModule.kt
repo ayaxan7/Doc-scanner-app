@@ -20,7 +20,7 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AuthModule {
     @Provides @Singleton fun gson(): Gson = Gson()
-    @Provides @Singleton fun authApi(cookieJar: PersistentCookieJar, sessionAuthenticator: SessionAuthenticator, gson: Gson): AuthApi = Retrofit.Builder()
+    @Provides @Singleton fun authApi(cookieJar: PersistentCookieJar, sessionAuthenticator: SessionAuthenticator, gson: Gson, deviceIdentity: com.kagzio.doc.data.auth.GuestDeviceIdentity): AuthApi = Retrofit.Builder()
         .baseUrl(BuildConfig.AUTH_BASE_URL)
         .client(
             OkHttpClient.Builder()
@@ -30,6 +30,7 @@ object AuthModule {
                     chain.proceed(
                         chain.request().newBuilder()
                             .header("X-Requested-With", "XMLHttpRequest")
+                            .header("X-Kagzio-Device-ID", deviceIdentity.id)
                             .build(),
                     )
                 })

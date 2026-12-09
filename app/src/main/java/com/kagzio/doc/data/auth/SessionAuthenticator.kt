@@ -16,6 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class SessionAuthenticator @Inject constructor(
     private val cookieJar: PersistentCookieJar,
+    private val userStore: AuthUserStore,
 ) : Authenticator {
     private val refreshClient by lazy {
         OkHttpClient.Builder()
@@ -26,6 +27,7 @@ class SessionAuthenticator @Inject constructor(
     }
 
     override fun authenticate(route: Route?, response: Response): Request? {
+        if (userStore.user.value == null) return null
         if (response.request.url.encodedPath.endsWith("/api/auth/refresh")) return null
         if (responseCount(response) >= 2) return null
 

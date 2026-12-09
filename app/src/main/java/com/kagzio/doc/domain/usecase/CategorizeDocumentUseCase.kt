@@ -58,8 +58,8 @@ class CategorizeDocumentUseCase @Inject constructor(
                     color = pickColor(suggestedId),
                     isSeed = false,
                 )
-                folderRepository.saveFolder(newFolder)
-                folderRepository.getFolder(suggestedId) ?: newFolder
+                val savedId = folderRepository.saveFolder(newFolder)
+                folderRepository.getFolder(savedId) ?: newFolder.copy(id = savedId)
             }
 
             folder

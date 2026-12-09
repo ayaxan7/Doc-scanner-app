@@ -100,6 +100,7 @@ fun ProfileScreen(
     onHelpSupport: () -> Unit = {},
     onShareApp: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onSignIn: () -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +127,7 @@ fun ProfileScreen(
         onHelpSupport = onHelpSupport,
         onShareApp = onShareApp,
         onSignOut = profileViewModel::signOut,
+        onSignIn = onSignIn,
     )
 }
 
@@ -147,6 +149,7 @@ fun ProfileContent(
     onHelpSupport: () -> Unit = {},
     onShareApp: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onSignIn: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var controlsVisible by remember { mutableStateOf(true) }
@@ -177,12 +180,20 @@ fun ProfileContent(
             ) {
                 // 1. Avatar & User Info
                 item {
+                    if (uiState.isAuthenticated) {
                     UserProfileSection(
                         userName = uiState.userName,
                         userPhone = uiState.userPhone,
                         isPremium = uiState.isPremium,
                         onEditClick = onEditProfile,
                     )
+                    } else {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.TextButton(onClick = onSignIn) {
+                                Text("Sign In", color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
                 if(uiState.documentCount>0) {
                     // 2. "My Document" Gradient Card
@@ -196,6 +207,7 @@ fun ProfileContent(
                 // 3. Settings / Options Menu Card
                 item {
                     ProfileMenuCard(
+                        isAuthenticated = uiState.isAuthenticated,
                         onAboutApp = onAboutApp,
                         onSettings = onSettings,
                         onTrash = onTrash,
@@ -458,6 +470,7 @@ private fun MyDocumentCard(
 
 @Composable
 private fun ProfileMenuCard(
+    isAuthenticated: Boolean,
     onAboutApp: () -> Unit,
     onSettings: () -> Unit,
     onTrash: () -> Unit,
@@ -517,7 +530,7 @@ private fun ProfileMenuCard(
             )
             HorizontalDivider(color = DividerColor, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
 
-            ProfileMenuItem(
+            if (isAuthenticated) ProfileMenuItem(
                 iconRes = R.drawable.ic_profile_logout,
                 title = "Sign Out",
                 onClick = onSignOut,

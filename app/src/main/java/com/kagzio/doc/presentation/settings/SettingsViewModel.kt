@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsPreferences: SettingsPreferences,
+    private val userStore: com.kagzio.doc.data.auth.AuthUserStore,
 ) : ViewModel() {
+    val isAuthenticated: Boolean get() = userStore.user.value != null
 
     val appLockEnabled: StateFlow<Boolean> = settingsPreferences.appLockEnabled
     val notificationsEnabled: StateFlow<Boolean> = settingsPreferences.notificationsEnabled

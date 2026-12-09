@@ -19,10 +19,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Hilt singleton wrapping Google Play's official [AppUpdateManager] for the Flexible update flow.
+ * Hilt singleton wrapping Google Play's official [AppUpdateManager] for the mandatory (immediate)
+ * update flow.
  *
  * Owns all Play Core interaction (Application context, no leaks) and exposes update state as a
  * [StateFlow] so Compose collects it lifecycle-aware. Only one update flow is started at a time.
+ *
+ * Mandatory-only: when an update is available and [AppUpdateType.IMMEDIATE] is allowed, Google Play
+ * renders its own blocking immediate-update UI and restarts the app on completion. There is no
+ * custom Compose banner or "not now" option by design.
  */
 @Singleton
 class AppUpdateManager @Inject constructor(
@@ -39,11 +44,13 @@ class AppUpdateManager @Inject constructor(
 
     companion object {
         const val UPDATE_FLOW_REQUEST_CODE = 10_001
+        const val UPDATE_IMMEDIATE_REQUEST_CODE = 10_002
     }
 
     /**
-     * One-time check at app launch. Queries Play Store for update availability and, when a flexible
-     * update is allowed, exposes [AppUpdateInfo] so the Activity can start the download flow.
+     * One-time check at app launch. Queries Play Store for update availability and, when an
+     * immediate (mandatory) update is allowed, exposes [AppUpdateInfo] so the Activity can start
+     * the mandatory update flow via Google Play's default UI.
      */
     suspend fun checkAvailability(): AppUpdateInfo? {
         _uiState.value = AppUpdateUiState.Checking
@@ -52,8 +59,8 @@ class AppUpdateManager @Inject constructor(
             task.addOnSuccessListener { info ->
                 val isUpdateAvailable =
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
-                val flexibleAllowed = info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-                if (isUpdateAvailable && flexibleAllowed) {
+                val immediateAllowed = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+                if (isUpdateAvailable && immediateAllowed) {
                     _uiState.value = AppUpdateUiState.UpdateAvailable
                 } else {
                     _uiState.value = AppUpdateUiState.NoUpdate
@@ -68,13 +75,13 @@ class AppUpdateManager @Inject constructor(
     }
 
     /**
-     * Starts the flexible update flow and installs the progress listener. Uses Play Core's
-     * [AppUpdateManager.startUpdateFlowForResult] Activity Result API so the download is launched
-     * through the given [activity]. Safe to call multiple times; only the first call begins a new
-     * download. Subsequent calls reconcile with any in-progress download already reported by the
-     * listener.
+     * Starts the immediate (mandatory) update flow. Hands UI over to Google Play's default
+     * immediate-update dialog/bottom sheet through [startUpdateFlowForResult] so the user cannot
+     * continue using the old version until they update.
+     *
+     * Safe to call multiple times; only the first call begins a new flow.
      */
-    fun startFlexibleUpdate(appUpdateInfo: AppUpdateInfo, activity: Activity) {
+    fun startImmediateUpdate(appUpdateInfo: AppUpdateInfo, activity: Activity) {
         if (isFlowStarted) {
             return
         }
@@ -82,24 +89,24 @@ class AppUpdateManager @Inject constructor(
         registerListener()
         appUpdateManager.startUpdateFlowForResult(
             appUpdateInfo,
-            AppUpdateType.FLEXIBLE,
+            AppUpdateType.IMMEDIATE,
             activity,
-            UPDATE_FLOW_REQUEST_CODE,
+            UPDATE_IMMEDIATE_REQUEST_CODE,
         )
     }
 
     /**
-     * Completes the downloaded update. Invoked by the user tapping "Restart now" on the ready
-     * banner. Triggers Play Store's install + app restart flow.
+     * Completes the downloaded update. Kept as a safety net; for immediate updates Play Store
+     * triggers installation + app restart automatically.
      */
     fun completeUpdate() {
         appUpdateManager.completeUpdate()
     }
 
     /**
-     * Registers the [InstallStateUpdatedListener] to monitor real download/install progress. Safe to
-     * call multiple times; only registers once. Used to reconcile state after foreground return or
-     * Activity recreation without restarting the download.
+     * Registers the [InstallStateUpdatedListener] to monitor real download/install progress.
+     * Safe to call multiple times; only registers once. Used to reconcile state after foreground
+     * return or Activity recreation without restarting the download.
      */
     fun ensureListenerRegistered() {
         registerListener()
@@ -112,15 +119,6 @@ class AppUpdateManager @Inject constructor(
         listener = object : InstallStateUpdatedListener {
             override fun onStateUpdate(state: InstallState) {
                 when (state.installStatus()) {
-                    InstallStatus.DOWNLOADING -> {
-                        isFlowStarted = true
-                        val progress = computeProgress(state)
-                        _uiState.value = AppUpdateUiState.Downloading(progress)
-                    }
-                    InstallStatus.DOWNLOADED -> {
-                        isFlowStarted = true
-                        _uiState.value = AppUpdateUiState.Downloaded
-                    }
                     InstallStatus.INSTALLED -> {
                         _uiState.value = AppUpdateUiState.Idle
                         isFlowStarted = false
@@ -141,15 +139,5 @@ class AppUpdateManager @Inject constructor(
             appUpdateManager.unregisterListener(it)
         }
         listener = null
-    }
-
-    private fun computeProgress(state: InstallState): Float {
-        val total = state.totalBytesToDownload()
-        val downloaded = state.bytesDownloaded()
-        return if (total <= 0L) {
-            0f
-        } else {
-            (downloaded.toDouble() / total * 100.0).coerceIn(0.0, 100.0).toFloat()
-        }
     }
 }

@@ -55,8 +55,6 @@ import com.kagzio.doc.presentation.scanner.ExternalOpenIntentHolder
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.ScanAppTheme
-import com.kagzio.doc.presentation.update.UpdateProgressBanner
-import com.kagzio.doc.presentation.update.UpdateReadyBanner
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import com.razorpay.Checkout
@@ -86,14 +84,16 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         // import and open it exactly once, even on a warm start (onNewIntent).
         externalOpenIntentHolder.submit(intent?.takeIf { isExternalOpenIntent(it) })
 
-        // One-time flexible update check at launch. Runs outside composition so it executes
-        // exactly once and does not retrigger on recomposition.
+        // One-time mandatory update check at launch. Runs outside composition so it executes
+        // exactly once and does not retrigger on recomposition. When an update is available and
+        // Google Play allows an immediate (mandatory) update, hands UI over to Play Store's default
+        // immediate-update dialog.
         lifecycleScope.launch {
             val appUpdateInfo = appUpdateManager.checkAvailability()
             if (appUpdateInfo != null &&
                 appUpdateManager.uiState.value is AppUpdateUiState.UpdateAvailable
             ) {
-                appUpdateManager.startFlexibleUpdate(appUpdateInfo, this@MainActivity)
+                appUpdateManager.startImmediateUpdate(appUpdateInfo, this@MainActivity)
             }
         }
 
@@ -123,30 +123,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Subtle, non-blocking progress banner while the flexible update downloads.
-                    val downloading = uiState as? AppUpdateUiState.Downloading
-                    if (downloading != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = 56.dp), // below the top bar
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            UpdateProgressBanner(
-                                progress = downloading.progress,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            content()
-                        }
-                    } else {
-                        content()
-                    }
-
-                    // Update-ready banner: persists until the user restarts (install + app restart
-                    // is triggered by completeUpdate; we never call exitProcess()/System.exit()).
-                    if (uiState is AppUpdateUiState.Downloaded) {
-                        UpdateReadyBanner(onRestart = { appUpdateManager.completeUpdate() })
-                    }
+                    content()
                 }
             }
         }
@@ -171,6 +148,22 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         appUpdateManager.unregisterListener()
         paymentSuccess = null
         paymentError = null
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AppUpdateManager.UPDATE_IMMEDIATE_REQUEST_CODE) {
+            when (resultCode) {
+                android.app.Activity.RESULT_OK -> {
+                    // Mandatory update accepted; Google Play installs + restarts the app.
+                }
+                android.app.Activity.RESULT_CANCELED -> {
+                    // User could not complete the mandatory update. Leave uiState as-is so the
+                    // next launch re-checks and re-prompts via Play Store's default UI.
+                }
+                else -> { /* no-op */ }
+            }
+        }
     }
 
     fun startRazorpayCheckout(
