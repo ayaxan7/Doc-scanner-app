@@ -70,6 +70,8 @@ import com.kagzio.doc.presentation.document.components.DrawSignatureDialog
 import com.kagzio.doc.presentation.document.components.FilterEditBar
 import com.kagzio.doc.presentation.document.components.RotateControl
 import com.kagzio.doc.presentation.document.components.RotateEditBar
+import com.kagzio.doc.presentation.document.components.SavedSignature
+import com.kagzio.doc.presentation.document.components.SavedSignaturesStore
 import com.kagzio.doc.presentation.document.components.SignOptionBottomSheet
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
@@ -142,6 +144,8 @@ fun ReviewPager(
     var selectedTextSignId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val savedSignaturesStore = remember(context) { SavedSignaturesStore(context) }
+    var savedSignatures by remember { mutableStateOf(savedSignaturesStore.loadAll()) }
 
     val importSignLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -159,7 +163,9 @@ fun ReviewPager(
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                         }
                         bitmap.recycle()
+                        val updatedSaved = savedSignaturesStore.saveImageSignature(targetFile.absolutePath)
                         withContext(Dispatchers.Main) {
+                            savedSignatures = updatedSaved
                             val newSign = TextSignState(
                                 pageIndex = currentPage,
                                 imagePath = targetFile.absolutePath,
@@ -414,32 +420,60 @@ fun ReviewPager(
                 }
             }
             if (showSignSheet) {
-                SignOptionBottomSheet(sheetState = signSheetState, onDismiss = {
-                    showSignSheet = false
-                }, onOptionSelected = { option ->
-                    coroutineScope.launch {
-                        signSheetState.hide()
-                        showSignSheet = false
+                SignOptionBottomSheet(
+                    sheetState = signSheetState,
+                    savedSignatures = savedSignatures,
+                    onDismiss = { showSignSheet = false },
+                    onOptionSelected = { option ->
+                        coroutineScope.launch {
+                            signSheetState.hide()
+                            showSignSheet = false
 
-                        when (option) {
-                            "draw" -> {
-                                selectedTextSignId = null
-                                isDrawingSign = true
-                            }
+                            when (option) {
+                                "draw" -> {
+                                    selectedTextSignId = null
+                                    isDrawingSign = true
+                                }
 
-                            "text" -> {
-                                selectedTextSignId = null
-                                pendingText = ""
-                                isAddingText = true
-                            }
+                                "text" -> {
+                                    selectedTextSignId = null
+                                    pendingText = ""
+                                    isAddingText = true
+                                }
 
-                            "import" -> {
-                                selectedTextSignId = null
-                                importSignLauncher.launch("image/*")
+                                "import" -> {
+                                    selectedTextSignId = null
+                                    importSignLauncher.launch("image/*")
+                                }
                             }
                         }
-                    }
-                })
+                    },
+                    onSavedSignatureSelected = { signature ->
+                        coroutineScope.launch {
+                            signSheetState.hide()
+                            showSignSheet = false
+                            val newSign = when (signature) {
+                                is SavedSignature.Image -> TextSignState(
+                                    pageIndex = currentPage,
+                                    imagePath = signature.imagePath,
+                                    normX = 0.5f,
+                                    normY = 0.5f,
+                                )
+                                is SavedSignature.Text -> TextSignState(
+                                    pageIndex = currentPage,
+                                    text = signature.text,
+                                    normX = 0.5f,
+                                    normY = 0.5f,
+                                )
+                            }
+                            sessionTextSigns = sessionTextSigns + newSign
+                            selectedTextSignId = newSign.id
+                        }
+                    },
+                    onDeleteSavedSignature = { signature ->
+                        savedSignatures = savedSignaturesStore.delete(signature)
+                    },
+                )
             }
             if (isRotating) {
                 RotateEditBar(
@@ -722,14 +756,16 @@ fun ReviewPager(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 if (pendingText.isNotBlank()) {
+                                    val trimmed = pendingText.trim()
                                     val newSign = TextSignState(
                                         pageIndex = currentPage,
-                                        text = pendingText.trim(),
+                                        text = trimmed,
                                         normX = 0.5f,
                                         normY = 0.5f,
                                     )
                                     sessionTextSigns = sessionTextSigns + newSign
                                     selectedTextSignId = newSign.id
+                                    savedSignatures = savedSignaturesStore.saveTextSignature(trimmed)
                                 }
                                 isAddingText = false
                                 pendingText = ""
@@ -746,14 +782,16 @@ fun ReviewPager(
                             .background(PrimaryBlue)
                             .clickable {
                                 if (pendingText.isNotBlank()) {
+                                    val trimmed = pendingText.trim()
                                     val newSign = TextSignState(
                                         pageIndex = currentPage,
-                                        text = pendingText.trim(),
+                                        text = trimmed,
                                         normX = 0.5f,
                                         normY = 0.5f,
                                     )
                                     sessionTextSigns = sessionTextSigns + newSign
                                     selectedTextSignId = newSign.id
+                                    savedSignatures = savedSignaturesStore.saveTextSignature(trimmed)
                                 }
                                 isAddingText = false
                                 pendingText = ""
@@ -775,6 +813,7 @@ fun ReviewPager(
 
     if (isDrawingSign) {
         DrawSignatureDialog(onDismiss = { isDrawingSign = false }, onSignatureDrawn = { filePath ->
+            savedSignatures = savedSignaturesStore.saveImageSignature(filePath)
             val newSign = TextSignState(
                 pageIndex = currentPage,
                 imagePath = filePath,

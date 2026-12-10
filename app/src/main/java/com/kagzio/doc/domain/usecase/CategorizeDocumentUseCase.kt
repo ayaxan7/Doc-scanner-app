@@ -1,6 +1,7 @@
 package com.kagzio.doc.domain.usecase
 
 import com.kagzio.doc.core.dispatchers.AppDispatchers
+import android.graphics.Color as AndroidColor
 import com.kagzio.doc.core.result.AppResult
 import com.kagzio.doc.core.result.resultOf
 import com.kagzio.doc.core.util.FolderSlug
@@ -55,7 +56,7 @@ class CategorizeDocumentUseCase @Inject constructor(
                     label = suggestedLabel.takeIf { it.isNotBlank() } ?: "Folder",
                     documentCount = 0,
                     description = categorization.reason,
-                    color = pickColor(suggestedId),
+                    color = pickColor(existingFolders),
                     isSeed = false,
                 )
                 val savedId = folderRepository.saveFolder(newFolder)
@@ -66,11 +67,17 @@ class CategorizeDocumentUseCase @Inject constructor(
         }
     }
 
-    private fun pickColor(folderId: String): Long {
-        val colors = listOf(
-            0xFF1E40AF, 0xFFDC2626, 0xFF16A34A, 0xFF9333EA,
-            0xFFEA580C, 0xFF0891B2, 0xFF7C3AED, 0xFFDB2777,
-        )
-        return colors[kotlin.math.abs(folderId.hashCode()) % colors.size]
+    private fun pickColor(existingFolders: List<Folder>): Long {
+        val used = existingFolders.map { it.color }.toSet()
+        repeat(20) {
+            val hue = kotlin.random.Random.nextFloat() * 360f
+            val sat = 0.65f + kotlin.random.Random.nextFloat() * 0.25f
+            val value = 0.55f + kotlin.random.Random.nextFloat() * 0.25f
+            val rgb = AndroidColor.HSVToColor(floatArrayOf(hue, sat, value))
+            val argb = 0xFF000000L or (rgb.toLong() and 0x00FFFFFFL)
+            if (argb !in used) return argb
+        }
+        val fallbackRgb = AndroidColor.HSVToColor(floatArrayOf(kotlin.random.Random.nextFloat() * 360f, 0.75f, 0.70f))
+        return 0xFF000000L or (fallbackRgb.toLong() and 0x00FFFFFFL)
     }
 }

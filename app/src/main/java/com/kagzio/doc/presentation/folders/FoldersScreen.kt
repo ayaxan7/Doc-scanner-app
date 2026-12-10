@@ -157,15 +157,33 @@ fun FoldersContent(
         )
     }
 
-    val displayFolders = remember(uiState.folders, searchQuery) {
-        val baseList = uiState.folders.map { folder ->
+    val displayFolders = remember(uiState.folders, searchQuery, fullPalette) {
+        val usedColors = mutableSetOf<Long>()
+        val baseList = uiState.folders.mapIndexed { index, folder ->
+            val resolvedColor = if (folder.color != 0L && folder.color !in usedColors) {
+                folder.color
+            } else {
+                val rng = kotlin.random.Random(folder.id.hashCode() + index)
+                var candidate: Long
+                var attempts = 0
+                do {
+                    val hue = rng.nextFloat() * 360f
+                    val sat = 0.65f + rng.nextFloat() * 0.25f
+                    val value = 0.55f + rng.nextFloat() * 0.25f
+                    val rgb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+                    candidate = 0xFF000000L or (rgb.toLong() and 0x00FFFFFFL)
+                    attempts++
+                } while (candidate in usedColors && attempts < 20)
+                candidate
+            }
+            usedColors.add(resolvedColor)
             FolderItemUiModel(
                 id = folder.id,
                 title = folder.label,
                 description = folder.description,
                 fileCountText = "${folder.documentCount} Files",
                 updatedText = formatRelativeTime(folder.lastUpdatedAt),
-                accentColor = Color(folder.color.coerceAtLeast(0xFF000001L)),
+                accentColor = Color(resolvedColor.coerceAtLeast(0xFF000001L)),
                 iconRes = R.drawable.ic_notes_folder,
             )
         }
