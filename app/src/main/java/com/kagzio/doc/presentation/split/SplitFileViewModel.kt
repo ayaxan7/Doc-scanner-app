@@ -372,6 +372,7 @@ class SplitFileViewModel @Inject constructor(
     fun openFile() {
         val uri = _uiState.value.lastExportedUri ?: return
         val mime = _uiState.value.lastExportedMimeType
+        _uiState.update { it.copy(step = SplitDocStep.PREVIEW) }
         viewModelScope.launch {
             _events.emit(SplitFileEvent.OpenFile(uri, mime))
         }

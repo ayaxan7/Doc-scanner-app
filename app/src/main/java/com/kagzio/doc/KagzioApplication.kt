@@ -9,5 +9,6 @@ class KagzioApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         TrashCleanupScheduler.scheduleDailyMidnightIst(this)
+        com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(this)
     }
 }

@@ -206,6 +206,7 @@ class ConvertFilesViewModel @Inject constructor(
             if (it.isZip) "application/zip" else it.targetFormat.mimeType
         } ?: "application/pdf"
 
+        _uiState.update { it.copy(step = ConvertStep.PREVIEW) }
         viewModelScope.launch {
             _events.emit(ConvertFilesEvent.OpenFile(exported.uri, mime))
         }

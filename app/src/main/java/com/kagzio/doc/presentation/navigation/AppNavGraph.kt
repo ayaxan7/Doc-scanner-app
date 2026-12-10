@@ -4,6 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +91,7 @@ fun AppNavGraph(
     val documentViewModel = hiltViewModel<DocumentViewModel>()
     val usageGateViewModel = hiltViewModel<UsageGateViewModel>()
     val currentUser by usageGateViewModel.user.collectAsState()
+    val isImporting by importViewModel.isImporting.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showUsageLimitDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -122,10 +130,11 @@ fun AppNavGraph(
         importViewModel.events.collect { event ->
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
-                    completeProtectedTool("image-to-pdf")
-                    navController.navigate(Routes.Document(0L, previewMode = false).path)
+                    if (!event.previewMode) completeProtectedTool("image-to-pdf")
+                    navController.navigate(Routes.Document(0L, previewMode = event.previewMode).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
                     snackbarHostState.showSnackbar(event.message)
                 }
             }
@@ -185,7 +194,7 @@ fun AppNavGraph(
     val externalIntent by externalOpenIntentHolder.intent.collectAsState()
     LaunchedEffect(externalIntent) {
         val intent = externalIntent ?: return@LaunchedEffect
-        runProtectedTool("image-to-pdf") { importViewModel.onFilesPicked(intent) }
+        importViewModel.onFilesPicked(intent, previewMode = true)
         externalOpenIntentHolder.consume()
     }
 
@@ -409,7 +418,7 @@ fun AppNavGraph(
             val docId = backStackEntry.arguments?.getLong(ARG_DOCUMENT_ID) ?: 0L
             val previewMode = backStackEntry.arguments?.getBoolean(ARG_PREVIEW_MODE) ?: false
             DocumentScreen(
-                onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
+                onBack = { navController.popBackStack() },
                 onAddPage = {
                     runProtectedTool("ocr") {
                         pendingScanPages.appendToDocumentId.value = docId
@@ -473,6 +482,29 @@ fun AppNavGraph(
                         }
                     },
                 )
+            }
+        }
+    }
+
+    if (isImporting) {
+        Box(
+            modifier = androidx.compose.ui.Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f)),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                color = Color.White,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(color = PrimaryBlue)
+                    androidx.compose.foundation.layout.Spacer(modifier = androidx.compose.ui.Modifier.height(12.dp))
+                    Text("Preparing document…", color = TextDark, fontSize = 14.sp)
+                }
             }
         }
     }

@@ -191,6 +191,7 @@ class MergePdfViewModel @Inject constructor(
 
     fun openFile() {
         val exported = _uiState.value.exportedFile ?: return
+        _uiState.update { it.copy(step = MergePdfStep.PREVIEW) }
         viewModelScope.launch {
             _events.emit(MergePdfEvent.OpenFile(exported.uri, "application/pdf"))
         }

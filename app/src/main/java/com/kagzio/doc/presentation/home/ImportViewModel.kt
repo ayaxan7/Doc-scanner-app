@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.graphics.pdf.PdfRenderer.Page
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kagzio.doc.domain.model.DocumentType
@@ -19,6 +20,9 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,37 +34,49 @@ class ImportViewModel @Inject constructor(
 ) : ViewModel() {
 
     sealed interface ImportEvent {
-        object Ready : ImportEvent
+        data class Ready(val previewMode: Boolean = false) : ImportEvent
         data class Failed(val message: String) : ImportEvent
     }
 
     private val _events = Channel<ImportEvent>(Channel.BUFFERED)
     val events: kotlinx.coroutines.flow.Flow<ImportEvent> = _events.receiveAsFlow()
 
+    private val _isImporting = MutableStateFlow(false)
+    val isImporting: StateFlow<Boolean> = _isImporting.asStateFlow()
+
     /** Launched by the UI when the user picks one or more files from the system file picker. */
-    fun onFilesPicked(data: Intent?) {
+    fun onFilesPicked(data: Intent?, previewMode: Boolean = false) {
         val uris = collectUris(data)
         viewModelScope.launch {
-            if (uris.isEmpty()) {
-                _events.send(ImportEvent.Failed("No file was selected."))
-                return@launch
+            _isImporting.value = true
+            try {
+                if (uris.isEmpty()) {
+                    _events.send(ImportEvent.Failed("No file was selected."))
+                    return@launch
+                }
+                val result = try {
+                    convertUris(uris)
+                } catch (e: Exception) {
+                    ImportResult(failure = e.message ?: "Could not import the selected file(s).")
+                }
+                if (result.failure != null) {
+                    _events.send(ImportEvent.Failed(result.failure))
+                    return@launch
+                }
+                if (result.pagePaths.isEmpty() && result.sourcePath == null) {
+                    _events.send(ImportEvent.Failed("Could not create any pages from the selected file(s)."))
+                    return@launch
+                }
+                pendingScanPages.set(
+                    paths = result.pagePaths,
+                    appendToDocumentId = null,
+                    documentType = result.documentType,
+                    sourcePath = result.sourcePath,
+                )
+                _events.send(ImportEvent.Ready(previewMode = previewMode))
+            } finally {
+                _isImporting.value = false
             }
-            val result = convertUris(uris)
-            if (result.failure != null) {
-                _events.send(ImportEvent.Failed(result.failure))
-                return@launch
-            }
-            if (result.pagePaths.isEmpty() && result.sourcePath == null) {
-                _events.send(ImportEvent.Failed("Could not create any pages from the selected file(s)."))
-                return@launch
-            }
-            pendingScanPages.set(
-                paths = result.pagePaths,
-                appendToDocumentId = null,
-                documentType = result.documentType,
-                sourcePath = result.sourcePath,
-            )
-            _events.send(ImportEvent.Ready)
         }
     }
 
@@ -94,67 +110,68 @@ class ImportViewModel @Inject constructor(
         var xlsCount = 0
         for (uri in uris) {
             val mime = context.contentResolver.getType(uri) ?: ""
+            val displayName = queryDisplayName(uri)
             when {
-                mime.startsWith("image/") || isImageExtension(uri) -> {
-                    copyContentUriToFile(uri, context.cacheDir)?.let { pagePaths.add(it) }
+                mime.startsWith("image/") || hasExtension(displayName, "jpg", "jpeg", "png", "webp", "bmp", "gif") -> {
+                    copyContentUriToFile(uri, context.cacheDir, "jpg")?.let { pagePaths.add(it) }
                 }
-                mime == "application/pdf" -> {
+                mime == "application/pdf" || mime == "application/x-pdf" || hasExtension(displayName, "pdf") -> {
                     pagePaths.addAll(renderPdfPages(uri))
                 }
-                mime == "text/csv" || isCsvExtension(uri) -> {
+                mime == "text/csv" || mime == "text/comma-separated-values" || hasExtension(displayName, "csv") -> {
                     csvCount++
                     if (csvCount > 1) {
                         return@withContext ImportResult(
                             failure = "Only one CSV can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "csv")
                     documentType = DocumentType.CSV
                 }
                 mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-                    isXlsxExtension(uri) -> {
+                    hasExtension(displayName, "xlsx") -> {
                     xlsxCount++
                     if (xlsxCount > 1) {
                         return@withContext ImportResult(
                             failure = "Only one XLSX can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "xlsx")
                     documentType = DocumentType.XLSX
                 }
                 mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-                    isDocxExtension(uri) -> {
+                    hasExtension(displayName, "docx") -> {
                     docxCount++
                     if (docxCount > 1) {
                         return@withContext ImportResult(
                             failure = "Only one DOCX can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "docx")
                     documentType = DocumentType.DOCX
                 }
-                mime == "application/msword" || isDocExtension(uri) -> {
+                mime == "application/msword" || hasExtension(displayName, "doc") -> {
                     docCount++
                     if (docCount > 1) {
                         return@withContext ImportResult(
                             failure = "Only one DOC can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "doc")
                     documentType = DocumentType.DOC
                 }
-                mime == "application/vnd.ms-excel" || isXlsExtension(uri) -> {
+                mime == "application/vnd.ms-excel" || hasExtension(displayName, "xls") -> {
                     xlsCount++
                     if (xlsCount > 1) {
                         return@withContext ImportResult(
                             failure = "Only one XLS can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir)
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "xls")
                     documentType = DocumentType.XLS
                 }
                 else -> {
-                    // Unsupported file type (DOC, XLS, PPT, ...). These are selectable in the
+                    // Unsupported file type (PPT, ...). These are selectable in the
                     // picker but cannot be rendered to page images or used as a source file.
                 }
             }
@@ -193,28 +210,27 @@ class ImportViewModel @Inject constructor(
         )
     }
 
-    private fun isImageExtension(uri: Uri): Boolean =
-        listOf("jpg", "jpeg", "png", "webp", "bmp", "gif").any { ext ->
-            uri.lastPathSegment?.endsWith(ext, ignoreCase = true) == true
-        }
+    private fun hasExtension(displayName: String?, vararg exts: String): Boolean {
+        val name = displayName ?: return false
+        return exts.any { ext -> name.endsWith(".$ext", ignoreCase = true) }
+    }
 
-    private fun isCsvExtension(uri: Uri): Boolean =
-        uri.lastPathSegment?.endsWith("csv", ignoreCase = true) == true
-
-    private fun isXlsxExtension(uri: Uri): Boolean =
-        uri.lastPathSegment?.endsWith("xlsx", ignoreCase = true) == true
-
-    private fun isDocxExtension(uri: Uri): Boolean =
-        uri.lastPathSegment?.endsWith("docx", ignoreCase = true) == true
-
-    private fun isDocExtension(uri: Uri): Boolean =
-        uri.lastPathSegment?.endsWith("doc", ignoreCase = true) == true
-
-    private fun isXlsExtension(uri: Uri): Boolean =
-        uri.lastPathSegment?.endsWith("xls", ignoreCase = true) == true
+    private fun queryDisplayName(uri: Uri): String? {
+        if (uri.scheme == "file") return uri.lastPathSegment
+        return try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        } ?: uri.lastPathSegment
+    }
 
     /** Copies a content URI into [dir] and returns its absolute path. */
-    private suspend fun copyContentUriToFile(uri: Uri, dir: File): String? = withContext(
+    private suspend fun copyContentUriToFile(uri: Uri, dir: File, fallbackExt: String = "bin"): String? = withContext(
         kotlinx.coroutines.Dispatchers.IO
     ) {
         val input: InputStream?
@@ -224,7 +240,9 @@ class ImportViewModel @Inject constructor(
             return@withContext null
         }
         if (input == null) return@withContext null
-        val ext = uri.lastPathSegment?.substringAfterLast('.') ?: "bin"
+        val displayName = queryDisplayName(uri)
+        val rawExt = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        val ext = rawExt.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) } ?: fallbackExt
         val dest = File(dir, "import_${System.currentTimeMillis()}.$ext")
         input.use { inputStream ->
             FileOutputStream(dest).use { out ->
@@ -243,40 +261,48 @@ class ImportViewModel @Inject constructor(
     private suspend fun renderPdfPages(uri: Uri): List<String> = withContext(
         kotlinx.coroutines.Dispatchers.IO
     ) {
-        val fd: ParcelFileDescriptor?
-        try {
-            fd = context.contentResolver.openFileDescriptor(uri, "r")
-        } catch (e: Exception) {
+        val tempPdfPath = copyContentUriToFile(uri, context.cacheDir, "pdf") ?: return@withContext emptyList()
+        val tempPdfFile = File(tempPdfPath)
+        val fd = try {
+            ParcelFileDescriptor.open(tempPdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (_: Exception) {
+            tempPdfFile.delete()
             return@withContext emptyList()
         }
-        if (fd == null) return@withContext emptyList()
-        fd.use { fileDescriptor ->
-            PdfRenderer(fileDescriptor).use { renderer ->
-                val pagePaths = mutableListOf<String>()
-                for (i in 0 until renderer.pageCount) {
-                    renderer.openPage(i).use { page ->
-                        val scale = 3.0f
-                        val width = (page.width * scale).toInt()
-                        val height = (page.height * scale).toInt()
-                        val matrix = Matrix().apply { setScale(scale, scale) }
-                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        try {
-                            page.render(bitmap, null, matrix, Page.RENDER_MODE_FOR_PRINT)
-                            val out = File(
-                                context.cacheDir,
-                                "pdfpage_${System.currentTimeMillis()}_$i.png"
-                            )
-                            FileOutputStream(out).use { stream ->
-                                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        try {
+            fd.use { fileDescriptor ->
+                PdfRenderer(fileDescriptor).use { renderer ->
+                    val pagePaths = mutableListOf<String>()
+                    for (i in 0 until renderer.pageCount) {
+                        renderer.openPage(i).use { page ->
+                            val scale = (1600f / page.width.coerceAtLeast(1)).coerceAtMost(2.5f).coerceAtLeast(1.0f)
+                            val width = (page.width * scale).toInt().coerceAtLeast(1)
+                            val height = (page.height * scale).toInt().coerceAtLeast(1)
+                            val matrix = Matrix().apply { setScale(scale, scale) }
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            try {
+                                bitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(bitmap, null, matrix, Page.RENDER_MODE_FOR_PRINT)
+                                val out = File(
+                                    context.cacheDir,
+                                    "pdfpage_${System.currentTimeMillis()}_$i.jpg"
+                                )
+                                FileOutputStream(out).use { stream ->
+                                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)
+                                }
+                                pagePaths.add(out.absolutePath)
+                            } finally {
+                                bitmap.recycle()
                             }
-                            pagePaths.add(out.absolutePath)
-                        } finally {
-                            bitmap.recycle()
                         }
                     }
+                    pagePaths
                 }
-                pagePaths
             }
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            tempPdfFile.delete()
         }
     }
 

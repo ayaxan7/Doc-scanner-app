@@ -204,6 +204,7 @@ class DocumentRepositoryImpl @Inject constructor(
         }
 
     private fun scheduleSync() {
+        com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(context)
         if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
     }
 }

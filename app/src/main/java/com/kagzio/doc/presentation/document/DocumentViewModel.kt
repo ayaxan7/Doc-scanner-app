@@ -1164,62 +1164,9 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
-    /** Categorizes the document into a folder if it hasn't been categorized yet. */
+    /** Assignment survives navigation and process death through WorkManager. */
     private fun categorizeIfNeeded(loaded: DocumentDetail) {
-        viewModelScope.launch {
-            val categorizeUseCase = categorizeDocumentUseCase ?: return@launch
-            val assignUseCase = assignDocumentToFolderUseCase ?: return@launch
-            val repository = documentRepository ?: return@launch
-
-            // Skip if already categorized
-            if (loaded.folderId != null) return@launch
-
-            // Determine the text input for categorization
-            val text = when {
-                loaded.documentType == DocumentType.CSV -> loadCsvText(loaded.sourcePath)
-                loaded.documentType == DocumentType.XLSX -> {
-                    val doc = uiState.value.xlsxDocument
-                    if (doc != null) {
-                        buildString {
-                            append(doc.headers.joinToString("\t"))
-                            doc.rows.take(30).forEach { row ->
-                                append("\n")
-                                append(row.joinToString("\t"))
-                            }
-                        }
-                    } else null
-                }
-                loaded.documentType == DocumentType.DOCX -> loadDocxDocument(loaded.sourcePath)
-                loaded.documentType == DocumentType.DOC -> loadDocDocument(loaded.sourcePath)
-                loaded.documentType == DocumentType.XLS -> {
-                    val doc = uiState.value.xlsDocument
-                    if (doc != null) {
-                        buildString {
-                            append(doc.headers.joinToString("\t"))
-                            doc.rows.take(30).forEach { row ->
-                                append("\n")
-                                append(row.joinToString("\t"))
-                            }
-                        }
-                    } else null
-                }
-                else -> null
-            }
-
-            val imagePaths = if (loaded.documentType == DocumentType.SCANNED) loaded.pagePaths else emptyList()
-
-            when (val result = categorizeUseCase(text, imagePaths)) {
-                is AppResult.Success -> {
-                    assignUseCase(currentDocumentId, result.value.id)
-                    // Update the in-memory document with the folder id while preserving the latest title and analysis
-                    document = (document ?: loaded).copy(folderId = result.value.id)
-                    _uiState.update { it.copy(folderId = result.value.id) }
-                }
-                is AppResult.Failure -> {
-                    // Categorization failed silently; document stays uncategorized
-                }
-            }
-        }
+        if (loaded.folderId == null) com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(context)
     }
 
     fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, aspectRatioName: String? = null, onDone: () -> Unit = {}) {

@@ -177,6 +177,7 @@ class CompressDocViewModel @Inject constructor(
 
     fun openFile() {
         val exported = _uiState.value.exportedFile ?: return
+        _uiState.update { it.copy(step = CompressDocStep.PREVIEW) }
         viewModelScope.launch {
             _events.emit(CompressDocEvent.OpenFile(exported.uri, "application/pdf"))
         }
