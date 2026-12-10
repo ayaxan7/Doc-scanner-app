@@ -3,6 +3,7 @@ package com.kagzio.doc.core.notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,7 +26,6 @@ class NotificationHelper @Inject constructor(
 ) {
 
     private val channelId = "scan_app_downloads"
-    private val notificationId = Random.nextInt()
 
     fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -58,16 +58,19 @@ class NotificationHelper @Inject constructor(
     ) {
         ensureChannel()
         val contentUri = uri.toUri()
+        val requestCode = uri.hashCode()
         val openIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(contentUri, mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            clipData = ClipData.newRawUri(fileName, contentUri)
+            putExtra(Intent.EXTRA_TITLE, fileName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pendingIntent = PendingIntent.getActivity(context, 0, openIntent, flags)
+        val pendingIntent = PendingIntent.getActivity(context, requestCode, openIntent, flags)
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -93,7 +96,7 @@ class NotificationHelper @Inject constructor(
         }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(notificationId, builder.build())
+        manager.notify(requestCode, builder.build())
     }
 
     /**

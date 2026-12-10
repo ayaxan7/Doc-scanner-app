@@ -40,8 +40,9 @@ fun DocumentScreen(
 
     // Apply pages appended from another scan session to this document.
     val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
-    LaunchedEffect(pendingPaths) {
-        if (pendingPaths.isNotEmpty()) {
+    val appendTargetId by pendingScanPages.appendToDocumentId.collectAsState(null)
+    LaunchedEffect(pendingPaths, appendTargetId) {
+        if (pendingPaths.isNotEmpty() && appendTargetId != null) {
             viewModel.appendPages(pendingPaths)
             pendingScanPages.clear()
         }
