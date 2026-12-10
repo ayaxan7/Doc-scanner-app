@@ -162,6 +162,7 @@ class PdfMergeManager @Inject constructor(
         pages: List<MergePdfPage>,
         filesById: Map<String, MergePdfFile>,
         outputFile: File,
+        quality: com.kagzio.doc.domain.model.MergeOutputQuality = com.kagzio.doc.domain.model.MergeOutputQuality.MEDIUM,
     ): Unit = withContext(dispatchers.io) {
         val pdfDocument = PdfDocument()
         try {
@@ -175,8 +176,11 @@ class PdfMergeManager @Inject constructor(
                     val renderer = PdfRenderer(pfd)
                     val page = renderer.openPage(pageItem.pageIndex)
 
-                    val targetWidth = (page.width * 2).coerceIn(800, 2000)
-                    val targetHeight = (page.height * 2).coerceIn(1000, 2800)
+                    val pageWidth = page.width
+                    val pageHeight = page.height
+                    val scale = minOf(quality.scale, quality.maxEdge.toFloat() / maxOf(pageWidth, pageHeight))
+                    val targetWidth = (pageWidth * scale).toInt().coerceAtLeast(1)
+                    val targetHeight = (pageHeight * scale).toInt().coerceAtLeast(1)
 
                     val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
@@ -184,9 +188,9 @@ class PdfMergeManager @Inject constructor(
                     page.close()
                     renderer.close()
 
-                    val pageInfo = PdfDocument.PageInfo.Builder(targetWidth, targetHeight, index + 1).create()
+                    val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
                     val pdfPage = pdfDocument.startPage(pageInfo)
-                    pdfPage.canvas.drawBitmap(bitmap, 0f, 0f, null)
+                    pdfPage.canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, pageWidth, pageHeight), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
                     pdfDocument.finishPage(pdfPage)
                     bitmap.recycle()
                 } finally {
@@ -276,7 +280,7 @@ class PdfMergeManager @Inject constructor(
      * and shows a system notification that opens the file on tap.
      */
     suspend fun downloadMergedPdf(mergedPdfFile: File): ExportedFile = withContext(dispatchers.io) {
-        val fileName = "KAGZIO merged.pdf"
+        val fileName = com.kagzio.doc.core.util.appendKagzioToFileName("merged", "pdf")
         val exportedFile = publishToDownloads(mergedPdfFile, fileName)
 
         // Show download notification

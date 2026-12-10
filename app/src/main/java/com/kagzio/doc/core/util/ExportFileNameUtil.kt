@@ -1,10 +1,10 @@
 package com.kagzio.doc.core.util
 
 /**
- * Appends "kagzio" to the end of any file name when exported for downloading or sharing,
+ * Prefixes "kagzio" to any file name when exported for downloading or sharing,
  * leaving the title in the Room DB untouched.
  *
- * Example: "Invoice-scan.pdf" -> "Invoice-scan kagzio.pdf"
+ * Example: "Invoice-scan.pdf" -> "kagzio Invoice-scan.pdf"
  */
 fun appendKagzioToFileName(title: String, extension: String): String {
     val clean = title.trim().ifBlank { "document" }
@@ -14,10 +14,11 @@ fun appendKagzioToFileName(title: String, extension: String): String {
     } else {
         clean
     }
-    val withKagzio = if (base.endsWith("kagzio", ignoreCase = true)) {
-        base
-    } else {
-        "$base kagzio"
-    }
-    return "$withKagzio$ext"
+    // Normalize previously exported names as well, without duplicating branding.
+    val unbranded = base
+        .replace(Regex("^(?:kagzio[ _-]+)+", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("(?:[ _-]+kagzio)+$", RegexOption.IGNORE_CASE), "")
+        .takeUnless { it.equals("kagzio", ignoreCase = true) }
+        .orEmpty().trim().ifBlank { "document" }
+    return "kagzio $unbranded$ext"
 }

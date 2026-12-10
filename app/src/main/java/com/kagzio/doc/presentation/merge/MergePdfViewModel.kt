@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 enum class MergePdfStep { UPLOAD, ORDER, MERGING, PREVIEW, COMPLETE }
 
 data class MergePdfUiState(
+    val outputQuality: com.kagzio.doc.domain.model.MergeOutputQuality = com.kagzio.doc.domain.model.MergeOutputQuality.MEDIUM,
     val step: MergePdfStep = MergePdfStep.UPLOAD,
     val files: List<MergePdfFile> = emptyList(),
     val pages: List<MergePdfPage> = emptyList(),
@@ -153,7 +154,7 @@ class MergePdfViewModel @Inject constructor(
                 val filesById = state.files.associateBy { it.id }
                 val outputDir = File(appContext.cacheDir, "merge_output").apply { mkdirs() }
                 val outputFile = File(outputDir, "KAGZIO_merged_${System.currentTimeMillis()}.pdf")
-                pdfMergeManager.mergePdfPages(state.pages, filesById, outputFile)
+                pdfMergeManager.mergePdfPages(state.pages, filesById, outputFile, state.outputQuality)
 
                 // Save to Room DB with AI analysis
                 pdfMergeManager.saveMergedDocumentToApp(outputFile, state.pages)
@@ -199,5 +200,9 @@ class MergePdfViewModel @Inject constructor(
 
     fun reset() {
         _uiState.update { MergePdfUiState() }
+    }
+
+    fun setOutputQuality(quality: com.kagzio.doc.domain.model.MergeOutputQuality) {
+        _uiState.update { if (it.isLoading) it else it.copy(outputQuality = quality) }
     }
 }

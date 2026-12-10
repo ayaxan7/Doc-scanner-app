@@ -178,6 +178,8 @@ fun MergePdfScreen(
                         onRemoveFile = viewModel::removeFile,
                         onSwap = viewModel::swapPages,
                         onPageTapped = viewModel::onPageTapped,
+                        outputQuality = uiState.outputQuality,
+                        onQualitySelected = viewModel::setOutputQuality,
                     )
                 }
                 MergePdfStep.MERGING -> {
@@ -253,6 +255,8 @@ private fun MergeContentGrid(
     onRemoveFile: (String) -> Unit,
     onSwap: (Int, Int) -> Unit,
     onPageTapped: (MergePdfPage) -> Unit,
+    outputQuality: com.kagzio.doc.domain.model.MergeOutputQuality,
+    onQualitySelected: (com.kagzio.doc.domain.model.MergeOutputQuality) -> Unit,
 ) {
     val columns = 5
     val gridState = rememberLazyGridState()
@@ -315,6 +319,30 @@ private fun MergeContentGrid(
         // ── 4. Uploaded File Cards (ALWAYS visible in both upload and final order stages) ──
         items(files, key = { "file_${it.id}" }, span = { GridItemSpan(columns) }) { file ->
             FileCard(file = file, onRemove = { onRemoveFile(file.id) })
+        }
+
+        if (files.isNotEmpty()) {
+            item(span = { GridItemSpan(columns) }) {
+                Column(Modifier.padding(top = 12.dp)) {
+                    Text("Output quality", style = tightStyle(16, FontWeight.SemiBold))
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.kagzio.doc.domain.model.MergeOutputQuality.entries.forEach { quality ->
+                            val selected = outputQuality == quality
+                            OutlinedButton(
+                                onClick = { onQualitySelected(quality) },
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) PrimaryBlue else Color.Black),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (selected) Color(0xFFEEF2FF) else Color.White,
+                                    contentColor = if (selected) PrimaryBlue else Color.Black,
+                                ),
+                            ) { Text(quality.label) }
+                        }
+                    }
+                }
+            }
         }
 
         // ── 5. Final Order Section (Visible in ORDER step) ──
