@@ -136,7 +136,7 @@ private fun formatFileSize(bytes: Long): String {
 @Composable
 fun SplitFileScreen(
     onBack: () -> Unit,
-    onCompleted: () -> Unit = {},
+    onCompleted: (Long) -> Unit = {},
     viewModel: SplitFileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -144,7 +144,7 @@ fun SplitFileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.step) {
-        if (uiState.step == SplitDocStep.PREVIEW) onCompleted()
+        if (uiState.step == SplitDocStep.PREVIEW) onCompleted(uiState.sourceFile?.fileSizeBytes ?: 0L)
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(

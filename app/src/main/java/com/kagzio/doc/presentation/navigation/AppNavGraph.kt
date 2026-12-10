@@ -97,9 +97,9 @@ fun AppNavGraph(
     val scope = rememberCoroutineScope()
     var usageCheckInProgress by remember { mutableStateOf(false) }
 
-    fun completeProtectedTool(tool: String) {
+    fun completeProtectedTool(tool: String, bytesProcessed: Long) {
         scope.launch {
-            usageGateViewModel.complete(tool).onSuccess { usage ->
+            usageGateViewModel.complete(tool, bytesProcessed).onSuccess { usage ->
                 if (usage?.tier == "anonymous" && !usage.unlimited && usage.remaining == 0) {
                     showUsageLimitDialog = true
                 }
@@ -130,7 +130,7 @@ fun AppNavGraph(
         importViewModel.events.collect { event ->
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
-                    if (!event.previewMode) completeProtectedTool("image-to-pdf")
+                    if (!event.previewMode) completeProtectedTool("image-to-pdf", event.bytesProcessed)
                     navController.navigate(Routes.Document(0L, previewMode = event.previewMode).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
@@ -377,28 +377,28 @@ fun AppNavGraph(
         composable(Routes.MergePdf.path) {
             MergePdfScreen(
                 onBack = { navController.popBackStack() },
-                onCompleted = { completeProtectedTool("merge") },
+                onCompleted = { completeProtectedTool("merge", it) },
             )
         }
 
         composable(Routes.CompressDoc.path) {
             CompressDocScreen(
                 onBack = { navController.popBackStack() },
-                onCompleted = { completeProtectedTool("compress") },
+                onCompleted = { completeProtectedTool("compress", it) },
             )
         }
 
         composable(Routes.ConvertFiles.path) {
             ConvertFilesScreen(
                 onBack = { navController.popBackStack() },
-                onCompleted = { completeProtectedTool("convert") },
+                onCompleted = { completeProtectedTool("convert", it) },
             )
         }
 
         composable(Routes.SplitFile.path) {
             SplitFileScreen(
                 onBack = { navController.popBackStack() },
-                onCompleted = { completeProtectedTool("split") },
+                onCompleted = { completeProtectedTool("split", it) },
             )
         }
 
@@ -439,7 +439,7 @@ fun AppNavGraph(
             composable(Routes.Camera.path) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
                 ScanEventEffects(scanViewModel, navController, context) {
-                    completeProtectedTool("ocr")
+                    completeProtectedTool("ocr", it)
                 }
                 CameraScreen(
                     viewModel = scanViewModel,
@@ -462,7 +462,7 @@ fun AppNavGraph(
             ) { backStackEntry ->
                 val scanViewModel = scanViewModel(navController, backStackEntry)
                 ScanEventEffects(scanViewModel, navController, context) {
-                    completeProtectedTool("ocr")
+                    completeProtectedTool("ocr", it)
                 }
                 CropScreen(
                     encodedPath = backStackEntry.arguments
@@ -585,13 +585,13 @@ private fun ScanEventEffects(
     scanViewModel: ScanViewModel,
     navController: NavController,
     context: Context,
-    onCompleted: () -> Unit,
+    onCompleted: (Long) -> Unit,
 ) {
     LaunchedEffect(scanViewModel) {
         scanViewModel.events.collect { event ->
             when (event) {
                 is ScannerEvent.Saved -> {
-                    onCompleted()
+                    onCompleted(event.pagePaths.distinct().sumOf { java.io.File(it).length() })
                     val id = event.existingDocumentId
                     if (id == null) {
                         // Fresh document: open the (unsaved) document screen with the cached pages.

@@ -97,6 +97,13 @@ data class UsageStatusResponse(
 
 data class ConsumeUsageRequest(@SerializedName("tool") val tool: String)
 
+data class JobCompletionRequest(
+    @SerializedName("operationId") val operationId: String,
+    @SerializedName("tool") val tool: String,
+    @SerializedName("bytesProcessed") val bytesProcessed: Long,
+    @SerializedName("expectedUserId") val expectedUserId: String,
+)
+
 data class SyncManifestResponse(
     @SerializedName("items") val items: List<CloudSyncItem>,
     @SerializedName("nextCursor") val nextCursor: String?,
@@ -172,4 +179,7 @@ interface AuthApi {
 
     @POST("api/usage/consume")
     suspend fun consumeUsage(@Body request: ConsumeUsageRequest): Response<UsageStatusResponse>
+
+    @POST("api/usage/completed")
+    suspend fun reportJobCompletion(@Body request: JobCompletionRequest): Response<okhttp3.ResponseBody>
 }

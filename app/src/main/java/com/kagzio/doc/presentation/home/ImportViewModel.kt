@@ -34,7 +34,7 @@ class ImportViewModel @Inject constructor(
 ) : ViewModel() {
 
     sealed interface ImportEvent {
-        data class Ready(val previewMode: Boolean = false) : ImportEvent
+        data class Ready(val previewMode: Boolean = false, val bytesProcessed: Long = 0) : ImportEvent
         data class Failed(val message: String) : ImportEvent
     }
 
@@ -73,7 +73,22 @@ class ImportViewModel @Inject constructor(
                     documentType = result.documentType,
                     sourcePath = result.sourcePath,
                 )
-                _events.send(ImportEvent.Ready(previewMode = previewMode))
+                val inputBytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    uris.distinct().sumOf { uri ->
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val buffer = ByteArray(8192)
+                            var total = 0L
+                            var count = input.read(buffer)
+                            while (count != -1) { total += count; count = input.read(buffer) }
+                            total
+                        } ?: 0L
+                    }
+                }
+                _events.send(ImportEvent.Ready(previewMode = previewMode, bytesProcessed = inputBytes))
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _events.send(ImportEvent.Failed(error.message ?: "Could not finish importing the selected file(s)."))
             } finally {
                 _isImporting.value = false
             }

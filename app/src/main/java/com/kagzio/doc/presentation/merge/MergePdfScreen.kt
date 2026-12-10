@@ -115,14 +115,14 @@ private fun tightStyle(
 @Composable
 fun MergePdfScreen(
     onBack: () -> Unit,
-    onCompleted: () -> Unit = {},
+    onCompleted: (Long) -> Unit = {},
     viewModel: MergePdfViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(uiState.step) {
-        if (uiState.step == MergePdfStep.PREVIEW) onCompleted()
+        if (uiState.step == MergePdfStep.PREVIEW) onCompleted(uiState.files.sumOf { it.fileSizeBytes })
     }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(

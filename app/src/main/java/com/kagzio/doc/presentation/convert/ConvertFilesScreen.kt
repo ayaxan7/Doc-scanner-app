@@ -106,14 +106,14 @@ private fun tightStyle(
 @Composable
 fun ConvertFilesScreen(
     onBack: () -> Unit,
-    onCompleted: () -> Unit = {},
+    onCompleted: (Long) -> Unit = {},
     viewModel: ConvertFilesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(uiState.step) {
-        if (uiState.step == ConvertStep.PREVIEW) onCompleted()
+        if (uiState.step == ConvertStep.PREVIEW) onCompleted(uiState.sourceFile?.fileSizeBytes ?: 0L)
     }
     val snackbarHostState = remember { SnackbarHostState() }
 

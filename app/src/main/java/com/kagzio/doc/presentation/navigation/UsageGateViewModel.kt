@@ -12,20 +12,39 @@ import kotlinx.coroutines.sync.withLock
 class UsageGateViewModel @Inject constructor(
     private val billingRepository: BillingRepository,
     private val userStore: com.kagzio.doc.data.auth.AuthUserStore,
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     sessionAuthenticator: com.kagzio.doc.data.auth.SessionAuthenticator,
 ) : ViewModel() {
     val user = userStore.user
     val sessionExpired = sessionAuthenticator.sessionExpired
     private var pendingTool: String? = null
+    private var operationId: String = ""
+    private var operationOwner: String? = null
     private val completionMutex = Mutex()
 
     suspend fun precheck(tool: String): Result<UsageStatusResponse> =
         billingRepository.getUsage().onSuccess { usage ->
-            if (usage.allowed) pendingTool = tool
+            if (usage.allowed) {
+                pendingTool = tool
+                operationId = java.util.UUID.randomUUID().toString()
+                operationOwner = userStore.user.value?.id
+            }
         }
 
-    suspend fun complete(tool: String): Result<UsageStatusResponse?> = completionMutex.withLock {
+    suspend fun complete(tool: String, bytesProcessed: Long): Result<UsageStatusResponse?> = completionMutex.withLock {
         if (pendingTool != tool) return@withLock Result.success(null)
+        operationOwner?.let { owner ->
+            // Persist before returning to the UI; retries retain the same operation ID.
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.kagzio.doc.data.worker.JobStatsScheduler.enqueue(context, owner, operationId, tool, bytesProcessed.coerceAtLeast(0)).result.get()
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                return@withLock Result.failure(error)
+            }
+        }
         billingRepository.consumeUsage(tool).map {
             pendingTool = null
             it
