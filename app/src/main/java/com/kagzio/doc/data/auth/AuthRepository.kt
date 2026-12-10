@@ -41,6 +41,7 @@ class AuthRepository @Inject constructor(
     suspend fun signOut() {
         com.kagzio.doc.data.worker.CloudSyncScheduler.disable(context)
         settings.setCloudSyncEnabled(false)
+        com.kagzio.doc.presentation.document.components.SavedSignaturesStore(context).clearAll()
         runCatching { api.logout() }
         cookieJar.clear()
         userStore.clear()

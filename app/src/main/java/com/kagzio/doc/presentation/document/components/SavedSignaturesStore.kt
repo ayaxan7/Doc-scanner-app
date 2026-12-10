@@ -101,6 +101,11 @@ class SavedSignaturesStore(private val context: Context) {
         return updated
     }
 
+    fun clearAll() {
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+        prefs.edit().remove(KEY_ITEMS).apply()
+    }
+
     private fun persist(items: List<SavedSignature>) {
         val array = JSONArray()
         items.forEach { item ->
