@@ -23,7 +23,7 @@ class UsageGateViewModel @Inject constructor(
     private val completionMutex = Mutex()
 
     suspend fun precheck(tool: String): Result<UsageStatusResponse> =
-        billingRepository.getUsage().onSuccess { usage ->
+        billingRepository.getUsage(tool).onSuccess { usage ->
             if (usage.allowed) {
                 pendingTool = tool
                 operationId = java.util.UUID.randomUUID().toString()

@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Scan App"
 include(":app")
- 

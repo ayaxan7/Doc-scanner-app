@@ -42,9 +42,16 @@ data class ApiError(
 
 data class BillingPlan(
     @SerializedName("id") val id: String,
-    @SerializedName("label") val label: String,
-    @SerializedName("amount") val amount: Long,
-    @SerializedName("days") val days: Int,
+    @SerializedName(value = "name", alternate = ["label"]) val label: String,
+    @SerializedName(value = "price", alternate = ["amount"]) val amount: Long,
+    @SerializedName(value = "durationDays", alternate = ["days"]) val days: Int,
+    @SerializedName("billingCycle") val billingCycle: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("features") val features: List<String>? = null,
+    @SerializedName("allTools") val allTools: Boolean? = null,
+    @SerializedName("tools") val tools: List<String>? = null,
+    @SerializedName("dailyJobs") val dailyJobs: Int? = null,
+    @SerializedName("dailyMinutes") val dailyMinutes: Int? = null,
 )
 
 data class BillingPlansResponse(
@@ -59,14 +66,17 @@ data class BillingMeResponse(
     @SerializedName("currentPeriodEnd") val currentPeriodEnd: String? = null,
 )
 
-data class CreateOrderRequest(@SerializedName("plan") val plan: String)
+data class CreateOrderRequest(
+    @SerializedName("plan") val plan: String? = null,
+    @SerializedName("planId") val planId: String? = null,
+)
 
 data class BillingOrder(
     @SerializedName("orderId") val orderId: String,
     @SerializedName("amount") val amount: Long,
     @SerializedName("currency") val currency: String,
     @SerializedName("keyId") val keyId: String,
-    @SerializedName("plan") val plan: String,
+    @SerializedName(value = "planId", alternate = ["plan"]) val plan: String,
     @SerializedName("description") val description: String,
 )
 
@@ -80,6 +90,18 @@ data class VerifyPaymentResponse(
     @SerializedName("ok") val ok: Boolean,
     @SerializedName("plan") val plan: String? = null,
     @SerializedName("premium") val premium: Boolean = false,
+    @SerializedName("planId") val planId: String? = null,
+    @SerializedName("planName") val planName: String? = null,
+)
+
+data class PlanUsage(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("limitType") val limitType: String? = null,
+    @SerializedName("resetsAt") val resetsAt: String? = null,
+    @SerializedName("dailyJobs") val dailyJobs: Int? = null,
+    @SerializedName("dailyMinutes") val dailyMinutes: Int? = null,
+    @SerializedName("jobsLeft") val jobsLeft: Int? = null,
+    @SerializedName("timeLeftSec") val timeLeftSec: Int? = null,
 )
 
 data class UsageStatusResponse(
@@ -93,6 +115,9 @@ data class UsageStatusResponse(
     @SerializedName("limit") val limit: Int? = null,
     @SerializedName("window") val window: String? = null,
     @SerializedName("reason") val reason: String? = null,
+    @SerializedName("toolNotIncluded") val toolNotIncluded: Boolean = false,
+    @SerializedName("plan") val plan: PlanUsage? = null,
+    @SerializedName("plans") val plans: List<PlanUsage>? = null,
 )
 
 data class ConsumeUsageRequest(@SerializedName("tool") val tool: String)
@@ -175,7 +200,7 @@ interface AuthApi {
     suspend fun verifyBillingPayment(@Body request: VerifyPaymentRequest): Response<VerifyPaymentResponse>
 
     @GET("api/usage")
-    suspend fun usageStatus(): Response<UsageStatusResponse>
+    suspend fun usageStatus(@Query("tool") tool: String? = null): Response<UsageStatusResponse>
 
     @POST("api/usage/consume")
     suspend fun consumeUsage(@Body request: ConsumeUsageRequest): Response<UsageStatusResponse>

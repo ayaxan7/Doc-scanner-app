@@ -18,12 +18,20 @@ class BillingRepository @Inject constructor(
     private val api: AuthApi,
     private val gson: Gson,
 ) {
-    suspend fun getPlans(): Result<BillingPlansResponse> = call { api.billingPlans() }
+    suspend fun getPlans(): Result<BillingPlansResponse> = call { api.billingPlans() }.mapCatching { response ->
+        require(!response.plans.isNullOrEmpty() && response.plans.all {
+            !it.id.isNullOrBlank() && !it.label.isNullOrBlank() && it.amount > 0 && it.days > 0
+        }) { "Subscription plans are unavailable. Please try again later." }
+        response
+    }
     suspend fun getSubscription(): Result<BillingMeResponse> = call { api.billingMe() }
-    suspend fun getUsage(): Result<UsageStatusResponse> = call { api.usageStatus() }
+    suspend fun getUsage(tool: String? = null): Result<UsageStatusResponse> = call { api.usageStatus(tool) }
     suspend fun consumeUsage(tool: String): Result<UsageStatusResponse> =
         call { api.consumeUsage(ConsumeUsageRequest(tool)) }
-    suspend fun createOrder(plan: String): Result<BillingOrder> = call { api.createBillingOrder(CreateOrderRequest(plan)) }
+    suspend fun createOrder(plan: String): Result<BillingOrder> = call {
+        val isPlanId = runCatching { java.util.UUID.fromString(plan) }.isSuccess
+        api.createBillingOrder(if (isPlanId) CreateOrderRequest(planId = plan) else CreateOrderRequest(plan = plan))
+    }
     suspend fun verifyPayment(orderId: String, paymentId: String, signature: String): Result<VerifyPaymentResponse> =
         call { api.verifyBillingPayment(VerifyPaymentRequest(orderId, paymentId, signature)) }
 

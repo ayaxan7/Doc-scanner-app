@@ -71,7 +71,7 @@ class AuthRepository @Inject constructor(
                     logResponse(response, body)
                     runCatching { gson.fromJson(body, ApiErrorBody::class.java).error?.code }.getOrNull()
                 }
-                throw AuthRequestException(userMessage(code, response.code()))
+                throw AuthRequestException(userMessage(code, response.code()), response.headers()["Retry-After"]?.toIntOrNull())
             }
         } catch (_: IOException) {
             throw AuthRequestException("We couldn't connect right now. Check your internet connection and try again.")
@@ -107,5 +107,5 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    private class AuthRequestException(message: String) : Exception(message)
+    class AuthRequestException(message: String, val retryAfterSec: Int? = null) : Exception(message)
 }

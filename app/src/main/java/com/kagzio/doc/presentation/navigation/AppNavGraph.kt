@@ -75,7 +75,7 @@ import com.kagzio.doc.presentation.scanner.ScanViewModel
 import com.kagzio.doc.presentation.scanner.ScannerEvent
 import com.kagzio.doc.presentation.search.SearchScreen
 import com.kagzio.doc.core.util.launchShareAppSheet
-import com.kagzio.doc.core.util.openRateAppLink
+import com.kagzio.doc.core.review.AppReview
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
@@ -94,6 +94,7 @@ fun AppNavGraph(
     val isImporting by importViewModel.isImporting.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showUsageLimitDialog by remember { mutableStateOf(false) }
+    var deniedUsage by remember { mutableStateOf<com.kagzio.doc.data.auth.UsageStatusResponse?>(null) }
     val scope = rememberCoroutineScope()
     var usageCheckInProgress by remember { mutableStateOf(false) }
 
@@ -101,6 +102,7 @@ fun AppNavGraph(
         scope.launch {
             usageGateViewModel.complete(tool, bytesProcessed).onSuccess { usage ->
                 if (usage?.tier == "anonymous" && !usage.unlimited && usage.remaining == 0) {
+                    deniedUsage = usage
                     showUsageLimitDialog = true
                 }
             }.onFailure { error ->
@@ -166,6 +168,7 @@ fun AppNavGraph(
                         if (usage.allowed) {
                             action()
                         } else {
+                            deniedUsage = usage
                             showUsageLimitDialog = true
                         }
                     }
@@ -235,6 +238,9 @@ fun AppNavGraph(
         }
 
         composable(Routes.Home.path) {
+            LaunchedEffect(Unit) {
+                AppReview.onHomeOpened(context) { navController.currentDestination?.route == Routes.Home.path }
+            }
             HomeScreen(
                 onStartScan = onStartScan,
                 onUpload = onUpload,
@@ -348,7 +354,7 @@ fun AppNavGraph(
         composable(Routes.AboutApp.path) {
             AboutAppScreen(
                 onBack = { navController.popBackStack() },
-                onRateApp = { openRateAppLink(context) },
+                onRateApp = { AppReview.rateApp(context) },
                 onTermsConditions = { navController.navigate(Routes.TermsAndConditions.path) },
                 onThirdPartyLicenses = { navController.navigate(Routes.ThirdPartyLicenses.path) },
                 onPrivacyPolicy = { navController.navigate(Routes.PrivacyPolicy.path) },
@@ -512,6 +518,7 @@ fun AppNavGraph(
     if (showUsageLimitDialog) {
         UsageLimitDialog(
             guest = currentUser == null,
+            usage = deniedUsage,
             onUpgrade = {
                 showUsageLimitDialog = false
                 navController.navigate(if (currentUser == null) Routes.Auth.path else Routes.Subscription.path)
@@ -524,6 +531,7 @@ fun AppNavGraph(
 @Composable
 private fun UsageLimitDialog(
     guest: Boolean,
+    usage: com.kagzio.doc.data.auth.UsageStatusResponse?,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -531,7 +539,7 @@ private fun UsageLimitDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Free limit reached",
+                text = if (usage?.reason == "PLAN_LIMIT_REACHED") "Plan limit reached" else "Free limit reached",
                 color = TextDark,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -539,7 +547,12 @@ private fun UsageLimitDialog(
         },
         text = {
             Text(
-                text = if (guest) "You have used your free guest trials for this period. Sign in or create an account to continue with your account's free allowance." else "You have used all your free attempts for this period. Upgrade to Premium to continue using this tool.",
+                text = when {
+                    usage?.reason == "PLAN_LIMIT_REACHED" -> "You have used your plan's daily ${if (usage.plan?.limitType == "time") "access time" else "job allowance"}. Wait for the daily reset or choose another plan."
+                    usage?.toolNotIncluded == true -> "This tool is not included in your plan, and your free allowance is used up. Choose a plan that includes it."
+                    guest -> "You have used your free guest trials for this period. Sign in or create an account to continue with your account's free allowance."
+                    else -> "You have used all your free attempts for this period. Upgrade to Premium to continue using this tool."
+                },
                 color = TextDark.copy(alpha = .78f),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,

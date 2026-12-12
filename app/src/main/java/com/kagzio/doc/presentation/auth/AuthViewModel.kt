@@ -20,9 +20,39 @@ class AuthViewModel @Inject constructor(private val repository: AuthRepository) 
     val state = _state.asStateFlow()
     private val _events = MutableSharedFlow<AuthEvent>()
     val events = _events.asSharedFlow()
+    private val deadlines = mutableMapOf<String, Long>()
+    private val _cooldowns = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val cooldowns = _cooldowns.asStateFlow()
+    private val _sent = MutableStateFlow<Set<String>>(emptySet())
+    val sent = _sent.asStateFlow()
+
+    fun otpKey(phone: String, signUp: Boolean) = "$phone:$signUp"
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                _cooldowns.value = deadlines.mapValues { (_, deadline) ->
+                    ((deadline - now).coerceAtLeast(0L).plus(999) / 1000).toInt()
+                }
+                kotlinx.coroutines.delay(250)
+            }
+        }
+    }
+
+    private fun setCooldown(key: String, seconds: Int) {
+        deadlines[key] = android.os.SystemClock.elapsedRealtime() + seconds.coerceAtLeast(0).toLong() * 1000
+        _cooldowns.value = _cooldowns.value + (key to seconds.coerceAtLeast(0))
+    }
 
     fun requestOtp(phone: String, signUp: Boolean) = runRequest {
-        repository.requestOtp(phone, signUp).getOrThrow()
+        val key = otpKey(phone, signUp)
+        if ((deadlines[key] ?: 0L) > android.os.SystemClock.elapsedRealtime()) return@runRequest
+        val response = repository.requestOtp(phone, signUp).onFailure { error ->
+            (error as? AuthRepository.AuthRequestException)?.retryAfterSec?.let { setCooldown(key, it) }
+        }.getOrThrow()
+        setCooldown(key, response.cooldownSec)
+        _sent.value = _sent.value + key
         _events.emit(AuthEvent.OtpSent)
     }
 
@@ -32,10 +62,11 @@ class AuthViewModel @Inject constructor(private val repository: AuthRepository) 
     }
 
     private fun runRequest(block: suspend () -> Unit) = viewModelScope.launch {
+        if (_state.value.isLoading) return@launch
         _state.value = AuthNetworkState(isLoading = true)
         runCatching { block() }.onFailure { _state.value = AuthNetworkState(error = it.message ?: "Something went wrong") }
         if (_state.value.error == null) _state.value = AuthNetworkState()
     }
 
-    fun clearError() { _state.value = AuthNetworkState() }
+    fun clearError() { _state.value = _state.value.copy(error = null) }
 }

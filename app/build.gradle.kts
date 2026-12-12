@@ -52,9 +52,9 @@ android {
 
     buildTypes {
         debug{
-            buildConfigField("String","AUTH_BASE_URL","\"http://192.168.1.6:3000/\"")
+//            buildConfigField("String","AUTH_BASE_URL","\"http://192.168.1.6:3000/\"")
 //            buildConfigField("String","AUTH_BASE_URL","http://192.168.1.6:3000/")
-//            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
+            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
         }
         release {
             isDebuggable = false
@@ -100,6 +100,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    implementation("com.google.android.play:review:2.0.2")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

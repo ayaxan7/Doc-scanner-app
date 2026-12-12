@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,11 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -84,11 +89,16 @@ fun AuthScreen(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val networkState by viewModel.state.collectAsStateWithLifecycle()
-    var isSignUp by remember { mutableStateOf(false) }
-    var loginValue by remember { mutableStateOf("") }
-    var nameValue by remember { mutableStateOf("") }
+    var isSignUp by rememberSaveable { mutableStateOf(false) }
+    var loginValue by rememberSaveable { mutableStateOf("") }
+    var nameValue by rememberSaveable { mutableStateOf("") }
     var otp by remember { mutableStateOf("") }
-    var otpRequested by remember { mutableStateOf(false) }
+    val sent by viewModel.sent.collectAsStateWithLifecycle()
+    val cooldowns by viewModel.cooldowns.collectAsStateWithLifecycle()
+    val otpKey = viewModel.otpKey(loginValue, isSignUp)
+    val otpRequested = otpKey in sent
+    val resendSeconds = cooldowns[otpKey] ?: 0
+    LaunchedEffect(otpKey) { otp = "" }
     val scrollState = rememberScrollState()
     val context = LocalContext.current
 
@@ -152,7 +162,7 @@ fun AuthScreen(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                AuthEvent.OtpSent -> otpRequested = true
+                AuthEvent.OtpSent -> otp = ""
                 AuthEvent.Authenticated -> onAuthenticated()
             }
         }
@@ -221,13 +231,11 @@ fun AuthScreen(
                     isSignUp = isSignUp,
                     onSignIn = {
                         isSignUp = false
-                        otpRequested = false
                         otp = ""
                         viewModel.clearError()
                     },
                     onSignUp = {
                         isSignUp = true
-                        otpRequested = false
                         otp = ""
                         viewModel.clearError()
                     })
@@ -282,7 +290,7 @@ fun AuthScreen(
                         .clip(RoundedCornerShape(24.dp))
                         .background(PrimaryBlue)
                         .clickable {
-                            if (networkState.isLoading) return@clickable
+                            if (networkState.isLoading || (!otpRequested && resendSeconds > 0)) return@clickable
                             if (otpRequested) {
                                 viewModel.verifyOtp(
                                     loginValue,
@@ -298,10 +306,27 @@ fun AuthScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (networkState.isLoading) "Please wait…" else if (!otpRequested) "Send OTP" else if (isSignUp) "Create Account" else "Login",
+                        if (networkState.isLoading) "Please wait…" else if (!otpRequested && resendSeconds > 0) "Send OTP in ${resendSeconds}s" else if (!otpRequested) "Send OTP" else if (isSignUp) "Create Account" else "Login",
                         color = Color.White,
                         fontSize = 14.sp
                     )
+                }
+                if (otpRequested) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            SmsRetriever.getClient(context).startSmsUserConsent(null)
+                            viewModel.requestOtp(loginValue, isSignUp)
+                        },
+                        enabled = !networkState.isLoading && resendSeconds == 0,
+                        modifier = Modifier.align(Alignment.End),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text(
+                            if (resendSeconds > 0) "Resend OTP in ${resendSeconds}s" else "Resend OTP",
+                            fontSize = 12.sp,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    }
                 }
                 Spacer(Modifier.height(2.dp))
             }
