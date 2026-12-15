@@ -35,8 +35,23 @@
 -dontwarn javax.xml.stream.XMLStreamReader
 -dontwarn net.sf.saxon.**
 -dontwarn org.osgi.framework.**
+-dontwarn org.osgi.annotation.**
+-dontwarn org.openxmlformats.schemas.**
+-dontwarn org.apache.xmlbeans.**
+
+# Aspose's optional LDAP certificate lookup is not used by local Word-to-PDF previews.
+-dontwarn javax.naming.NamingException
+-dontwarn javax.naming.directory.Attribute
+-dontwarn javax.naming.directory.Attributes
+-dontwarn javax.naming.directory.DirContext
+-dontwarn javax.naming.directory.InitialDirContext
 
 # Razorpay checkout uses reflection and Javascript interfaces in release builds.
+# POI initializes these Log4j factories by reflective no-argument construction.
+-keep class org.apache.logging.log4j.message.** { *; }
+-keep class org.apache.logging.log4j.util.ProviderUtil { *; }
+-keep class org.apache.xmlbeans.metadata.** { *; }
+-keep class org.openxmlformats.schemas.** { *; }
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 -keepattributes JavascriptInterface
 -keep class com.razorpay.** { *; }

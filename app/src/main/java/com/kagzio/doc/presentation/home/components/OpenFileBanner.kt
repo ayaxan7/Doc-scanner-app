@@ -38,6 +38,9 @@ fun OpenFileBanner(
         modifier = modifier
             .fillMaxWidth()
             .height(156.dp)
+            .clickable {
+                onUploadClick()
+            }
             .clip(RoundedCornerShape(24.dp))
     ) {
 
@@ -114,9 +117,7 @@ fun OpenFileBanner(
                     .height(28.dp)
                     .clip(RoundedCornerShape(50.dp))
                     .background(Color.White)
-                    .clickable {
-                        onUploadClick()
-                    }, contentAlignment = Alignment.Center
+                    , contentAlignment = Alignment.Center
             ) {
 
                 Text(

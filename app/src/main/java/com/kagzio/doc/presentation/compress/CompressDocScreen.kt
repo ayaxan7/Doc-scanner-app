@@ -2,6 +2,7 @@ package com.kagzio.doc.presentation.compress
 
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
@@ -75,6 +76,7 @@ import com.kagzio.doc.domain.model.MergePdfFile
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TagBlueBg
 import com.kagzio.doc.presentation.theme.TextGray
+import com.kagzio.doc.presentation.components.MoreToolsMenu
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -96,10 +98,18 @@ private fun tightStyle(
 fun CompressDocScreen(
     onBack: () -> Unit,
     onCompleted: (Long) -> Unit = {},
+    onMoreTool: (String, String) -> Unit = { _, _ -> },
+    initialFile: String? = null,
     viewModel: CompressDocViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LaunchedEffect(initialFile) {
+        initialFile?.let {
+            val uri = Uri.fromFile(java.io.File(it))
+            viewModel.setPdfFile(uri)
+        }
+    }
 
     LaunchedEffect(uiState.step) {
         if (uiState.step == CompressDocStep.PREVIEW) onCompleted(uiState.file?.fileSizeBytes ?: 0L)
@@ -176,7 +186,22 @@ fun CompressDocScreen(
         }
 
         // ── Bottom Action Button ──
-        if (uiState.step != CompressDocStep.COMPLETE) {
+        if (uiState.step == CompressDocStep.PREVIEW) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).navigationBarsPadding(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = viewModel::downloadCompressedFile,
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
+                    shape = com.kagzio.doc.presentation.components.ToolActionShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                ) { Text("Download", color = Color.White) }
+                MoreToolsMenu("compress", { tool -> uiState.compressedOutputPath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+            }
+        } else if (uiState.step != CompressDocStep.COMPLETE) {
             CompressBottomButton(
                 step = uiState.step,
                 hasFile = uiState.file != null,
@@ -216,7 +241,7 @@ private fun CompressDocTopBar(onBack: () -> Unit) {
             )
         }
         Text(
-            text = "Compress Doc",
+            text = "Compress",
             style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
@@ -254,7 +279,7 @@ private fun CompressConfigContent(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Reduce PDF and image file sizes while keeping the quality you need — ready to share, upload, or store.",
+                    text = "Reduce file sizes while keeping the quality you need — ready to share, upload, or store.",
                     style = tightStyle(13, color = TextGray),
                 )
             }
@@ -292,7 +317,7 @@ private fun CompressConfigContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Compress Doc",
+                            text = "Compress",
                             style = tightStyle(16, FontWeight.SemiBold),
                         )
                         Text(
@@ -422,7 +447,7 @@ private fun CompressDropZoneBox(onChooseFile: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Upload a PDF or image and choose how much you want to reduce its size.",
+                text = "Upload a file and choose how much you want to reduce its size.",
                 style = tightStyle(12, color = TextGray, textAlign = TextAlign.Center),
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -431,7 +456,7 @@ private fun CompressDropZoneBox(onChooseFile: () -> Unit) {
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
             ) {
-                Text("Choose PDF files", style = tightStyle(14, FontWeight.Medium, Color.White))
+                Text("Choose files", style = tightStyle(14, FontWeight.Medium, Color.White))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -537,94 +562,18 @@ private fun CompressPreviewSection(
     compressedFileSize: Long,
     compressedOutputPath: String?,
 ) {
-    val firstPageBitmap = remember(compressedOutputPath) {
-        compressedOutputPath?.let { path ->
-            try {
-                val f = File(path)
-                if (!f.exists()) return@let null
-                val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY) ?: return@let null
-                val renderer = android.graphics.pdf.PdfRenderer(pfd)
-                if (renderer.pageCount > 0) {
-                    val page = renderer.openPage(0)
-                    val w = 600
-                    val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
-                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    bmp.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
-                    renderer.close()
-                    pfd.close()
-                    bmp
-                } else {
-                    renderer.close()
-                    pfd.close()
-                    null
-                }
-            } catch (_: Exception) { null }
-        }
-    }
-
-    val pageCount = file?.pageCount ?: 1
-    val baseName = file?.fileName?.removeSuffix(".pdf")?.removeSuffix(".PDF") ?: "document"
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F9FC)),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Output preview",
-                            style = tightStyle(15, FontWeight.SemiBold),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = "Page 1 of $pageCount · compressed",
-                                style = tightStyle(11, color = PrimaryBlue),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFE5E7EB)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (firstPageBitmap != null) {
-                            Image(
-                                bitmap = firstPageBitmap.asImageBitmap(),
-                                contentDescription = "Preview",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(text = "$baseName compressed kagzio.pdf", style = tightStyle(14, FontWeight.Medium))
-                    Text(text = formatFileSize(compressedFileSize), style = tightStyle(12, color = TextGray))
-                }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Output preview", style = tightStyle(15, FontWeight.SemiBold))
+        Spacer(Modifier.height(8.dp))
+        val output = compressedOutputPath
+        if (output != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                com.kagzio.doc.presentation.document.ReadOnlyPdfPages(output)
             }
+            Text(File(output).name, style = tightStyle(14, FontWeight.Medium))
+            Text(formatFileSize(compressedFileSize), style = tightStyle(12, color = TextGray))
+        } else {
+            Text("Compressed file is unavailable. Please try compressing again.")
         }
     }
 }
@@ -704,7 +653,7 @@ private fun CompressionCompleteDialog(
         },
         text = {
             Text(
-                text = "Your PDF has been compressed successfully",
+                text = "Your file has been compressed successfully",
                 style = tightStyle(14, color = TextGray, textAlign = TextAlign.Center),
                 modifier = Modifier.fillMaxWidth(),
             )

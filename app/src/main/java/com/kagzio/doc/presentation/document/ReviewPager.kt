@@ -107,10 +107,12 @@ fun ReviewPager(
     onApplyFilterToAllPages: (PageFilter, () -> Unit) -> Unit = { _, onDone -> onDone() },
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     previewMode: Boolean = false,
+    openSummary: Boolean = false,
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
-    var selectedTab by remember(previewMode) { mutableStateOf(if (previewMode) 1 else 0) }
+    val requestSummary = LocalRequestSummary.current
+    var selectedTab by remember(previewMode, openSummary) { mutableStateOf(if (openSummary) 1 else 0) }
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { totalPages })
     var currentPage by remember { mutableIntStateOf(pagerState.currentPage) }
@@ -310,13 +312,13 @@ fun ReviewPager(
                         }
                         if (isRotating) isRotating = false
                         if (isFiltering) isFiltering = false
-                        selectedTab = it
+                        selectedTab = it; if (it == 1) requestSummary()
                     },
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            when (if (previewMode) 1 else selectedTab) {
+            when (selectedTab) {
                 0 -> HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
@@ -562,7 +564,7 @@ fun ReviewPager(
                 )
             }
 
-            ToolBar(
+            if (!previewMode && selectedTab == 0 && !uiState.isDocx) ToolBar(
                 onToolClick = { tool ->
                     if (tool == "sign") {
                         selectedTextSignId = null

@@ -1,5 +1,8 @@
 package com.kagzio.doc.presentation.document
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -92,6 +95,7 @@ class DocumentViewModel @Inject constructor(
     private val docxParser: DocxParser? = null,
     private val docxThumbnailGenerator: DocxThumbnailGenerator? = null,
     private val docxPageRenderer: DocxPageRenderer,
+    private val wordPdfRenderer: com.kagzio.doc.core.docx.WordPdfRenderer? = null,
     private val docParser: DocParser? = null,
     private val xlsParser: XlsParser? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
@@ -594,7 +598,7 @@ class DocumentViewModel @Inject constructor(
                     when (val result = getDocumentDetail(documentId)) {
                         is AppResult.Failure -> {
                             val message = errorText(result.error)
-                            _uiState.update { it.copy(isAnalysing = false, analysisError = message) }
+                            _uiState.update { it.copy(isPreparing = false, isAnalysing = false, analysisError = message) }
                             _events.send(DocumentEvent.Failed(message))
                             return@launch
                         }
@@ -672,12 +676,6 @@ class DocumentViewModel @Inject constructor(
                         val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
                         thumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
                     }
-                } else if (effectiveIsDocx) {
-                    val docxBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
-                    if (docxBytes != null && docxThumbnailGenerator != null) {
-                        val bitmap = docxThumbnailGenerator.generateThumbnail(docxBytes)
-                        thumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
-                    }
                 }
                 val newId = documentRepository?.saveDocument(
                     loaded.title,
@@ -707,40 +705,53 @@ class DocumentViewModel @Inject constructor(
                     }
                 }
                 // Render DOCX/DOC to page images for the page-based viewer (like PDF/scanned docs).
-                val docxPagePaths = if (effectiveIsDocx || effectiveIsDoc) {
-                    loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { source ->
-                        runCatching {
-                            val bytes = File(source).readBytes()
-                            if (bytes.isNotEmpty()) {
-                                val prefix = if (effectiveIsDocx) "docx_$currentDocumentId" else "doc_$currentDocumentId"
-                                docxPageRenderer.renderPages(bytes, context.cacheDir, prefix)
-                            } else {
-                                loaded.pagePaths
-                            }
-                        }.getOrElse { e ->
-                            val docType = if (effectiveIsDocx) "DOCX" else "DOC"
-                            _events.send(DocumentEvent.Failed(UiText.Literal("$docType page rendering failed: ${e.message}")))
-                            loaded.pagePaths
-                        }
-                    } ?: loaded.pagePaths
-                } else {
-                    loaded.pagePaths
+                var wordPreviewPath: String? = null
+                var previewError: String? = null
+                if (effectiveIsDocx || effectiveIsDoc) {
+                    try {
+                        wordPreviewPath = requireNotNull(wordPdfRenderer).render(File(requireNotNull(loaded.sourcePath)))
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { previewError = "Unable to preview this Word file: ${e.message}" }
+                    catch (e: LinkageError) { previewError = "The Word renderer could not load this document." }
+                }
+                val docxPagePaths = loaded.pagePaths
+                // Optional analysis input must not prevent the original file from being viewed.
+                val officeText = withContext(Dispatchers.IO) {
+                    try {
+                        if (effectiveIsDocx) loadDocxDocument(loaded.sourcePath)
+                        else if (effectiveIsDoc) loadDocDocument(loaded.sourcePath) else null
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                    catch (_: LinkageError) { null }
+                }
+                val workbook = withContext(Dispatchers.IO) {
+                    try { if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                }
+                val legacyWorkbook = withContext(Dispatchers.IO) {
+                    try { if (effectiveIsXls) loadXlsDocument(loaded.sourcePath) else null }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                    catch (_: LinkageError) { null }
                 }
                 _uiState.update {
                     it.copy(
                         title = title,
+                        wordPreviewPath = wordPreviewPath,
+                        previewError = previewError,
                         pagePaths = docxPagePaths,
                         documentType = effectiveType,
                         sourcePath = loaded.sourcePath,
                         summary = loaded.analysis?.summary.orEmpty(),
                         keyPoints = loaded.analysis?.keyPoints.orEmpty(),
                         hashtags = loaded.analysis?.hashtags.orEmpty(),
-                        isAnalysing = loaded.analysis == null,
+                        isAnalysing = false,
                         csvText = if (effectiveIsCsv) loadCsvText(loaded.sourcePath) else null,
-                        xlsxDocument = if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null,
-                        docxDocument = if (effectiveIsDocx) loadDocxDocument(loaded.sourcePath) else null,
-                        docDocument = if (effectiveIsDoc) loadDocDocument(loaded.sourcePath) else null,
-                        xlsDocument = if (effectiveIsXls) loadXlsDocument(loaded.sourcePath) else null,
+                        xlsxDocument = workbook,
+                        docxDocument = if (effectiveIsDocx) officeText else null,
+                        docDocument = if (effectiveIsDoc) officeText else null,
+                        xlsDocument = legacyWorkbook,
                     )
                 }
                 // Categorize documents that already have analysis but no folder yet
@@ -770,13 +781,15 @@ class DocumentViewModel @Inject constructor(
                             documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
                             _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
                         }
-                    } else if (effectiveIsDocx || effectiveIsDoc) {
+                    } else if (effectiveIsDoc) {
                         val docBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                         if (docBytes != null && docxThumbnailGenerator != null) {
-                            val bitmap = docxThumbnailGenerator.generateThumbnail(docBytes)
-                            val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
-                            documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
-                            _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                            runCatching {
+                                val bitmap = docxThumbnailGenerator.generateThumbnail(docBytes)
+                                val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
+                                documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                                _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
+                            }
                         }
                     }
                 }
@@ -793,19 +806,7 @@ class DocumentViewModel @Inject constructor(
                 if (effectiveIsXls) {
                     xlsOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
-                if (loaded.analysis == null) {
-                    if (effectiveIsCsv) {
-                        analyseCsvText(loaded, loadCsvText(loaded.sourcePath) ?: "")
-                    } else if (effectiveIsXlsx) {
-                        analyseXlsxText(loaded)
-                    } else if (effectiveIsDocx) {
-                        analyseDocxText(loaded)
-                    } else if (effectiveIsDoc) {
-                        analyseDocText(loaded)
-                    } else if (effectiveIsXls) {
-                        analyseXlsText(loaded)
-                    }
-                }
+
             } else {
                 _uiState.update {
                     it.copy(
@@ -816,7 +817,7 @@ class DocumentViewModel @Inject constructor(
                         summary = loaded.analysis?.summary.orEmpty(),
                         keyPoints = loaded.analysis?.keyPoints.orEmpty(),
                         hashtags = loaded.analysis?.hashtags.orEmpty(),
-                        isAnalysing = loaded.analysis == null,
+                        isAnalysing = false,
                         csvText = null,
                         xlsxDocument = null,
                         docxDocument = null,
@@ -824,8 +825,44 @@ class DocumentViewModel @Inject constructor(
                         xlsDocument = null,
                     )
                 }
-                analysePages(loaded)
+
             }
+            prepareTitle()
+        }
+    }
+
+    private suspend fun prepareTitle() {
+        val loaded = document ?: return
+        if (documentId == 0L) {
+            try {
+                val state = uiState.value
+                val text = state.docxDocument ?: state.csvText ?: state.docDocument
+                val input = if (!text.isNullOrBlank()) AnalysisInput.Text(text.take(12000))
+                    else AnalysisInput.Images(state.pagePaths.take(2))
+                val title = documentAnalyzer?.generateTitle(input)?.trim().orEmpty()
+                if (title.isNotBlank()) {
+                    val name = "KAGZIO " + title.removePrefix("KAGZIO ").replace(Regex("[/\\\\:*?\"<>|]"), "").take(120)
+                    documentRepository?.updateDocument(currentDocumentId, name, loaded.pagePaths.size, loaded.pagePaths)
+                    document = loaded.copy(title = name)
+                    _uiState.update { it.copy(title = name) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the imported filename when naming is unavailable. */ }
+        }
+        _uiState.update { it.copy(isPreparing = false) }
+    }
+
+    fun requestSummary() {
+        val loaded = document ?: return
+        if (uiState.value.isPreparing || uiState.value.isAnalysing || loaded.analysis != null || uiState.value.hasAnalysis) return
+        _uiState.update { it.copy(isAnalysing = true, analysisError = null) }
+        when {
+            uiState.value.isCsv -> analyseCsvText(loaded, loadCsvText(loaded.sourcePath).orEmpty())
+            uiState.value.isXlsx -> analyseXlsxText(loaded)
+            uiState.value.isDocx -> analyseDocxText(loaded)
+            uiState.value.isDoc -> analyseDocText(loaded)
+            uiState.value.isXls -> analyseXlsText(loaded)
+            else -> viewModelScope.launch { analysePages(loaded) }
         }
     }
 
@@ -844,9 +881,11 @@ class DocumentViewModel @Inject constructor(
     /** Reads the stored DOCX source file into extracted text (session-only, not persisted). */
     private fun loadDocxDocument(sourcePath: String?): String? {
         val parser = docxParser ?: return null
-        return sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
-            parser.parseText(File(path).readBytes())
-        } ?: null
+        return runCatching {
+            sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
+                parser.parseText(File(path).readBytes())
+            }
+        }.getOrNull()
     }
 
     /** Reads the stored DOC source file into extracted text (session-only, not persisted). */

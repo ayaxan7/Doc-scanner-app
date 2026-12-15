@@ -14,11 +14,11 @@ object HomeDefaults {
 
     val tools: List<ToolItem> = listOf(
         ToolItem("Scan", R.drawable.ic_scan),
-        ToolItem("Upload", R.drawable.ic_upload),
+        ToolItem("Upload file", R.drawable.ic_upload),
         ToolItem("Split", R.drawable.ic_split),
-        ToolItem("Merge Pdf", R.drawable.ic_merge),
-        ToolItem("Compress Doc", R.drawable.ic_compress),
-        ToolItem("Convert Files", R.drawable.ic_convert_files),
+        ToolItem("Merge", R.drawable.ic_merge),
+        ToolItem("Compress", R.drawable.ic_compress),
+        ToolItem("Convert", R.drawable.ic_convert_files),
     )
 
 //    val sampleDocuments: List<DocumentUiModel> = listOf(

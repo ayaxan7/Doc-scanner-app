@@ -101,14 +101,16 @@ fun CsvTabs(
     onShare: () -> Unit,
     isExporting: Boolean,
     previewMode: Boolean = false,
+    openSummary: Boolean = false,
 ) {
-    var selectedTab by remember(previewMode) { mutableStateOf(if (previewMode) 1 else 0) }
+    val requestSummary = LocalRequestSummary.current
+    var selectedTab by remember(previewMode, openSummary) { mutableStateOf(if (openSummary) 1 else 0) }
     val scrollState = rememberScrollState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (!previewMode) {
             Spacer(modifier = Modifier.height(12.dp))
-            SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it })
+            SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it; if (it == 1) requestSummary() })
             Spacer(modifier = Modifier.height(8.dp))
         }
 
@@ -117,7 +119,7 @@ fun CsvTabs(
                 .weight(1f)
                 .verticalScroll(scrollState),
         ) {
-            when (if (previewMode) 1 else selectedTab) {
+            when (selectedTab) {
                 0 -> CsvEditPage(uiState = uiState, onCsvTextChanged = onCsvTextChanged)
                 1 -> CsvSummaryPage(
                     uiState = uiState,

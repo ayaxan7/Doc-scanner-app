@@ -1,6 +1,7 @@
 package com.kagzio.doc.presentation.split
 
 import android.content.Intent
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -107,6 +108,7 @@ import com.kagzio.doc.presentation.theme.SecondaryColor
 import com.kagzio.doc.presentation.theme.TagBlueBg
 import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
+import com.kagzio.doc.presentation.components.MoreToolsMenu
 import kotlin.math.roundToInt
 
 private fun tightStyle(
@@ -137,10 +139,38 @@ private fun formatFileSize(bytes: Long): String {
 fun SplitFileScreen(
     onBack: () -> Unit,
     onCompleted: (Long) -> Unit = {},
+    onMoreTool: (String, String) -> Unit = { _, _ -> },
+    initialFile: String? = null,
     viewModel: SplitFileViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var pendingOutputTool by remember { mutableStateOf<String?>(null) }
+    pendingOutputTool?.let { tool ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingOutputTool = null },
+            title = { Text("Choose output file") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(uiState.splitOutputs.size) { index ->
+                        val output = uiState.splitOutputs[index]
+                        androidx.compose.material3.TextButton(onClick = {
+                            pendingOutputTool = null
+                            onMoreTool(tool, output.file.absolutePath)
+                        }) { Text(output.fileName) }
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+    }
+
+    LaunchedEffect(initialFile) {
+        initialFile?.let {
+            val uri = Uri.fromFile(java.io.File(it))
+            viewModel.setSourceFile(uri)
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.step) {
@@ -239,7 +269,7 @@ fun SplitFileScreen(
             }
 
             // ── Bottom Action Button (hidden on COMPLETE) ──
-            if (uiState.step != SplitDocStep.COMPLETE) {
+            if (uiState.step != SplitDocStep.COMPLETE && uiState.step != SplitDocStep.PREVIEW) {
                 SplitBottomButton(
                     step = uiState.step,
                     hasFile = uiState.sourceFile != null,
@@ -250,6 +280,24 @@ fun SplitFileScreen(
                     onSplit = viewModel::startSplit,
                     onDownloadAll = viewModel::downloadAllFiles,
                 )
+            }
+            if (uiState.step == SplitDocStep.PREVIEW) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = viewModel::downloadAllFiles,
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
+                        shape = com.kagzio.doc.presentation.components.ToolActionShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    ) { Text("Download", color = Color.White) }
+                    MoreToolsMenu("split", { tool -> if (uiState.splitOutputs.size > 1) pendingOutputTool = tool else uiState.splitOutputs.firstOrNull()?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+                }
             }
         }
 
@@ -298,7 +346,7 @@ private fun SplitTopBar(onBack: () -> Unit) {
             )
         }
         Text(
-            text = "Split File",
+            text = "Split",
             style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
@@ -344,7 +392,7 @@ private fun SplitConfigContent(
         item {
             Column {
                 Text(
-                    text = "Split Your Doc",
+                    text = "Split",
                     style = tightStyle(18, FontWeight.Bold),
                 )
                 Spacer(modifier = Modifier.height(4.dp))

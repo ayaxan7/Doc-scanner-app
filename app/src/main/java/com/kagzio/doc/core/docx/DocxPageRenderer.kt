@@ -104,8 +104,22 @@ class DocxPageRenderer @Inject constructor() {
 
     private fun extractParagraphs(docxBytes: ByteArray): List<String> {
         return XWPFDocument(ByteArrayInputStream(docxBytes)).use { document ->
-            document.paragraphs.mapNotNull { it.text }
-                .filter { it.isNotBlank() }
+            buildList {
+                document.paragraphs.mapNotNullTo(this) { it.text.takeIf(String::isNotBlank) }
+                document.tables.forEach { table ->
+                    table.rows.forEach { row ->
+                        row.tableCells.forEach { cell ->
+                            cell.paragraphs.mapNotNullTo(this) { it.text.takeIf(String::isNotBlank) }
+                        }
+                    }
+                }
+                document.headerList.forEach { header ->
+                    header.paragraphs.mapNotNullTo(this) { it.text.takeIf(String::isNotBlank) }
+                }
+                document.footerList.forEach { footer ->
+                    footer.paragraphs.mapNotNullTo(this) { it.text.takeIf(String::isNotBlank) }
+                }
+            }
         }
     }
 

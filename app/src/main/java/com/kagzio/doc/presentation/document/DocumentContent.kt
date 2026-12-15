@@ -1,6 +1,8 @@
 package com.kagzio.doc.presentation.document
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,9 +51,11 @@ fun DocumentContent(
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
     previewMode: Boolean = false,
     onEnterEditMode: () -> Unit = {},
+    onSummarize: () -> Unit = {},
+    openSummary: Boolean = false,
 ) {
-    if (uiState.isAnalysing && !uiState.hasAnalysis) {
-        AnalysingScreen()
+    if (uiState.isPreparing) {
+        AnalysingScreen(messages = listOf("Preparing your document…", "Loading content and naming your file…"))
         return
     }
 
@@ -78,11 +82,25 @@ fun DocumentContent(
                 onSave = onSave,
                 onDownload = onDownload,
                 isExporting = isExporting,
-                showEditIcon = previewMode,
+                showEditIcon = previewMode || uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls,
                 onEditClick = onEnterEditMode,
+                onSummarizeClick = if (previewMode || uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls) onSummarize else null,
             )
 
             when {
+                openSummary && uiState.analysisError != null && !uiState.hasAnalysis -> AnalysisFailedBody(
+                    message = uiState.analysisError.literalOrNull() ?: "Could not generate summary",
+                    onRetry = onRetry,
+                )
+                (uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls) && openSummary -> SummaryPage(uiState, onDownload, onShare)
+                uiState.isDocx || uiState.isDoc -> {
+                    uiState.wordPreviewPath?.let { ReadOnlyPdfPages(it) }
+                        ?: androidx.compose.material3.Text(uiState.previewError ?: "Word preview is unavailable.", Modifier.padding(20.dp))
+                }
+                uiState.isXlsx || uiState.isXls -> {
+                    uiState.sourcePath?.let { SpreadsheetViewer(it) }
+                        ?: androidx.compose.material3.Text("Spreadsheet file is unavailable.", Modifier.padding(20.dp))
+                }
                 uiState.isCsv -> CsvTabs(
                     uiState = uiState,
                     onCsvTextChanged = onCsvTextChanged,
@@ -90,18 +108,9 @@ fun DocumentContent(
                     onShare = onShare,
                     isExporting = isExporting,
                     previewMode = previewMode,
+                    openSummary = openSummary,
                 )
 
-                uiState.isXlsx -> XlsxTabs(
-                    uiState = uiState,
-                    onXlsxCellChanged = onXlsxCellChanged,
-                    onDownload = onDownload,
-                    onShare = onShare,
-                    isExporting = isExporting,
-                    previewMode = previewMode,
-                )
-
-                uiState.isAnalysing -> AnalysingBody()
 
                 uiState.analysisError != null && !uiState.hasAnalysis -> AnalysisFailedBody(
                     message = uiState.analysisError.literalOrNull() ?: "",
@@ -131,6 +140,7 @@ fun DocumentContent(
                     onApplyFilterToAllPages = onApplyFilterToAllPages,
                     onGetAppliedFilter = onGetAppliedFilter,
                     previewMode = previewMode,
+                    openSummary = openSummary,
                 )
             }
         }

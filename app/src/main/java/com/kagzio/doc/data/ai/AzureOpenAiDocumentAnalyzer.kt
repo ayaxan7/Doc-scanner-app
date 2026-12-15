@@ -27,6 +27,20 @@ class AzureOpenAiDocumentAnalyzer @Inject constructor(
     private val service: AzureOpenAiService,
     private val dispatchers: AppDispatchers,
 ) : DocumentAnalyzer {
+    override suspend fun generateTitle(input: AnalysisInput): String = withContext(dispatchers.io) {
+        check(config.isConfigured) { "AI naming is unavailable" }
+        val images = if (input is AnalysisInput.Images) input.paths.take(2).mapNotNull {
+            imageEncoder.encodeJpeg(it, MAX_IMAGE_DIMENSION)?.let(::toBase64)
+        } else emptyList()
+        val json = org.json.JSONObject(ChatRequestFactory.create(config.deployment, input, images, false))
+        json.getJSONArray("messages").getJSONObject(0).put("content",
+            "Return only a specific filename title of 3-7 words for this document. No summary, extension, quotes or commentary.")
+        json.put("max_tokens", 80)
+        val response = service.chat(config.apiKey, config.deployment, AzureOpenAiConfig.API_VERSION,
+            json.toString().toRequestBody(JSON_MEDIA_TYPE))
+        check(response.isSuccessful) { "Could not name document" }
+        response.body()?.content()?.trim().orEmpty().also { require(it.isNotBlank()) }
+    }
 
     override suspend fun analyse(input: AnalysisInput): DocumentAnalysis =
         withContext(dispatchers.io) {

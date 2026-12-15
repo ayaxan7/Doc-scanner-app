@@ -55,7 +55,12 @@ class MergePdfViewModel @Inject constructor(
     private val _events = MutableSharedFlow<MergePdfEvent>()
     val events: SharedFlow<MergePdfEvent> = _events.asSharedFlow()
 
+    fun dismissError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
     fun addPdfFiles(uris: List<Uri>) {
+        if (uris.isEmpty() || _uiState.value.isLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -72,6 +77,9 @@ class MergePdfViewModel @Inject constructor(
                         isLoading = false,
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = "Failed to open PDF(s)") }
             }
@@ -79,6 +87,7 @@ class MergePdfViewModel @Inject constructor(
     }
 
     fun removeFile(fileId: String) {
+        if (_uiState.value.isLoading) return
         _uiState.update { state ->
             val remainingFiles = state.files.filter { it.id != fileId }
             val remainingPages = state.pages.filter { it.fileId != fileId }
@@ -97,7 +106,7 @@ class MergePdfViewModel @Inject constructor(
 
     fun onContinue() {
         val files = _uiState.value.files
-        if (files.size < 2) return
+        if (files.size < 2 || _uiState.value.isLoading || _uiState.value.step != MergePdfStep.UPLOAD) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -113,8 +122,11 @@ class MergePdfViewModel @Inject constructor(
                         isLoading = false,
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Failed to load page previews") }
+                _uiState.update { it.copy(isLoading = false, error = "Unable to load page previews. Please retry, or remove any damaged or password-protected file.") }
             }
         }
     }
@@ -134,8 +146,14 @@ class MergePdfViewModel @Inject constructor(
     fun onPageTapped(page: MergePdfPage) {
         viewModelScope.launch {
             val file = _uiState.value.files.firstOrNull { it.id == page.fileId } ?: return@launch
-            val bitmap = pdfMergeManager.renderLargePreview(page, file)
-            _uiState.update { it.copy(previewBitmap = bitmap) }
+            try {
+                val bitmap = pdfMergeManager.renderLargePreview(page, file)
+                _uiState.update { it.copy(previewBitmap = bitmap) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = "Unable to preview this page. Please try again or remove the affected file.") }
+            }
         }
     }
 
@@ -147,6 +165,7 @@ class MergePdfViewModel @Inject constructor(
     }
 
     fun startMerge() {
+        if (_uiState.value.isLoading || _uiState.value.step != MergePdfStep.ORDER || _uiState.value.pages.isEmpty()) return
         viewModelScope.launch {
             _uiState.update { it.copy(step = MergePdfStep.MERGING, isLoading = true, error = null) }
             try {
@@ -168,6 +187,9 @@ class MergePdfViewModel @Inject constructor(
                         mergedPageCount = state.pages.size,
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(step = MergePdfStep.ORDER, isLoading = false, error = "Merge failed: ${e.message}")
@@ -184,6 +206,9 @@ class MergePdfViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(step = MergePdfStep.COMPLETE, exportedFile = exported)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
             } catch (e: Exception) {
                 _events.emit(MergePdfEvent.ShowError("Download failed"))
             }

@@ -1,6 +1,7 @@
 package com.kagzio.doc.presentation.convert
 
 import android.content.Intent
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +79,7 @@ import com.kagzio.doc.presentation.theme.SecondaryColor
 import com.kagzio.doc.presentation.theme.TagBlueBg
 import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
+import com.kagzio.doc.presentation.components.MoreToolsMenu
 
 private fun formatFileSize(bytes: Long): String {
     if (bytes <= 0) return "0 B"
@@ -107,10 +109,18 @@ private fun tightStyle(
 fun ConvertFilesScreen(
     onBack: () -> Unit,
     onCompleted: (Long) -> Unit = {},
+    onMoreTool: (String, String) -> Unit = { _, _ -> },
+    initialFile: String? = null,
     viewModel: ConvertFilesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LaunchedEffect(initialFile) {
+        initialFile?.let {
+            val uri = Uri.fromFile(java.io.File(it))
+            viewModel.setSourceFile(uri)
+        }
+    }
 
     LaunchedEffect(uiState.step) {
         if (uiState.step == ConvertStep.PREVIEW) onCompleted(uiState.sourceFile?.fileSizeBytes ?: 0L)
@@ -202,7 +212,7 @@ fun ConvertFilesScreen(
             }
 
             // ── Bottom Action Button (hidden on COMPLETE) ──
-            if (uiState.step != ConvertStep.COMPLETE) {
+            if (uiState.step != ConvertStep.COMPLETE && uiState.step != ConvertStep.PREVIEW) {
                 ConvertBottomButton(
                     step = uiState.step,
                     hasFile = uiState.sourceFile != null,
@@ -211,6 +221,24 @@ fun ConvertFilesScreen(
                     onConvert = viewModel::startConvert,
                     onDownload = viewModel::downloadConvertedFile,
                 )
+            }
+            if (uiState.step == ConvertStep.PREVIEW) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = viewModel::downloadConvertedFile,
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
+                        shape = com.kagzio.doc.presentation.components.ToolActionShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    ) { Text("Download", color = Color.White) }
+                    MoreToolsMenu("convert", { tool -> uiState.conversionResult?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+                }
             }
         }
 

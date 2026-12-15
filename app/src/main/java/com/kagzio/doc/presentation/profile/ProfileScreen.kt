@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,10 +156,13 @@ fun ProfileContent(
     var controlsVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(listState) {
-        snapshotFlow {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }.distinctUntilChanged().collect { isAtTop ->
-            controlsVisible = isAtTop
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) {
+                controlsVisible = true
+            } else {
+                delay(2_000)
+                controlsVisible = false
+            }
         }
     }
 
@@ -266,7 +270,7 @@ fun ProfileContent(
 
         // Floating bottom navigation
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = true,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 36.dp),

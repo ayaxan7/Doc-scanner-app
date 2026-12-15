@@ -1,6 +1,5 @@
 package com.kagzio.doc.presentation.document
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +49,7 @@ fun DocumentTopBar(
     isExporting: Boolean = false,
     showEditIcon: Boolean = false,
     onEditClick: () -> Unit = {},
+    onSummarizeClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -82,7 +82,17 @@ fun DocumentTopBar(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        if (showEditIcon) {
+        if (showEditIcon && onSummarizeClick != null) {
+            TopBarAction(painterResource(R.drawable.ic_edit_doc), "Edit", onEditClick, false)
+
+            TopBarAction(
+                painterResource(R.drawable.ic_summarise_doc),
+                "Summary",
+                onClick = onSummarizeClick,
+                isLoading = false
+            )
+
+        } else if (showEditIcon) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -102,7 +112,7 @@ fun DocumentTopBar(
             TopBarAction(
                 painter = painterResource(R.drawable.ic_save),
                 contentDescription = "Save",
-                onClick = { Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show() },
+                onClick = onSave,
                 isLoading = false,
             )
         }
@@ -150,19 +160,20 @@ fun TopBarAction(
                     painter = painter,
                     contentDescription = contentDescription,
                     tint = Color.White,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = contentDescription,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 12.sp
-                )
+//                Text(
+//                    text = contentDescription,
+//                    color = Color.White,
+//                    fontSize = 10.sp,
+//                    fontWeight = FontWeight.Normal,
+//                    lineHeight = 12.sp
+//                )
             }
         }
     }
+    Spacer(modifier = Modifier.width(12.dp))
 }
 
 @Composable

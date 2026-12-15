@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,12 +43,28 @@ import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextGray
 import java.io.File
 
+val LocalRequestSummary = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 fun SummaryPage(
     uiState: DocumentUiState,
     onDownload: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val requestSummary = LocalRequestSummary.current
+    LaunchedEffect(uiState.hasAnalysis, uiState.isAnalysing) {
+        if (!uiState.hasAnalysis && !uiState.isAnalysing && uiState.analysisError == null) requestSummary()
+    }
+    if (uiState.isAnalysing && !uiState.hasAnalysis) {
+        com.kagzio.doc.presentation.document.components.AnalysingScreen(
+            messages = listOf("Generating your AI summary…", "Identifying key points in your document…"),
+        )
+        return
+    }
+    if (uiState.analysisError != null && !uiState.hasAnalysis) {
+        AnalysisFailedBody(uiState.analysisError.literalOrNull() ?: "Could not generate summary", requestSummary)
+        return
+    }
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
     val pagerState = rememberPagerState(pageCount = { totalPages })
@@ -107,7 +124,11 @@ fun SummaryPage(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Gradient Document Summary Card
-            DocumentSummaryGradientCard(summary = uiState.summary)
+            if (uiState.hasAnalysis) {
+                DocumentSummaryGradientCard(summary = uiState.summary)
+            } else if (!uiState.isAnalysing) {
+                androidx.compose.material3.TextButton(onClick = requestSummary) { Text("Retry summary") }
+            }
 
             if (uiState.keyPoints.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))

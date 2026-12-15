@@ -31,12 +31,25 @@ fun DocumentScreen(
     onCsvTextChanged: (String) -> Unit = { _ -> },
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
     previewMode: Boolean = false,
+    initialSummary: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var isPreviewMode by remember { mutableStateOf(previewMode) }
+    var openSummary by remember { mutableStateOf(initialSummary) }
+    LaunchedEffect(initialSummary, uiState.isPreparing) {
+        if (initialSummary && !uiState.isPreparing) viewModel.requestSummary()
+    }
+    val readOnlyOffice = uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls
+    val returnToDocument: () -> Unit = {
+        openSummary = false
+        isPreviewMode = true
+    }
+    androidx.activity.compose.BackHandler(enabled = readOnlyOffice && openSummary) {
+        returnToDocument()
+    }
 
     // Apply pages appended from another scan session to this document.
     val pendingPaths by pendingScanPages.paths.collectAsState(emptyList())
@@ -93,10 +106,11 @@ fun DocumentScreen(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalRequestSummary provides viewModel::requestSummary) {
     DocumentContent(
         uiState = uiState,
-        onBack = onBack,
-        onRetry = viewModel::retry,
+        onBack = { if (readOnlyOffice && openSummary) returnToDocument() else onBack() },
+        onRetry = { if (openSummary) viewModel.requestSummary() else viewModel.retry() },
         onToolClick = viewModel::onToolClick,
         onSaveCrop = { pageIndex, quad, ratioName, onDone ->
             viewModel.cropPage(
@@ -124,8 +138,15 @@ fun DocumentScreen(
         onCsvTextChanged = viewModel::updateCsvText,
         onXlsxCellChanged = viewModel::updateXlsxCell,
         previewMode = isPreviewMode,
-        onEnterEditMode = { isPreviewMode = false },
+        onEnterEditMode = { if (!uiState.isDocx) isPreviewMode = false },
+        onSummarize = {
+            openSummary = true
+            isPreviewMode = false
+            viewModel.requestSummary()
+        },
+        openSummary = openSummary,
     )
+    }
 }
 
 @Composable
@@ -154,6 +175,8 @@ fun DocumentScreen(
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
     previewMode: Boolean = false,
     onEnterEditMode: () -> Unit = {},
+    onSummarize: () -> Unit = {},
+    openSummary: Boolean = false,
 ) {
     DocumentContent(
         uiState = uiState,
@@ -181,6 +204,8 @@ fun DocumentScreen(
         onXlsxCellChanged = onXlsxCellChanged,
         previewMode = previewMode,
         onEnterEditMode = onEnterEditMode,
+                onSummarize = onSummarize,
+                openSummary = openSummary,
     )
 }
 

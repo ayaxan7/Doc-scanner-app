@@ -80,6 +80,16 @@ import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
 
+private fun navigateFromMoreTools(navController: NavController, tool: String, file: String) {
+    navController.currentBackStackEntry?.savedStateHandle?.set("tool_input", file)
+    when (tool) {
+        "compress" -> navController.navigate(Routes.CompressDoc.path)
+        "merge" -> navController.navigate(Routes.MergePdf.path)
+        "convert" -> navController.navigate(Routes.ConvertFiles.path)
+        "split" -> navController.navigate(Routes.SplitFile.path)
+    }
+}
+
 @Composable
 fun AppNavGraph(
     pendingScanPages: PendingScanPagesHolder,
@@ -133,7 +143,7 @@ fun AppNavGraph(
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
                     if (!event.previewMode) completeProtectedTool("image-to-pdf", event.bytesProcessed)
-                    navController.navigate(Routes.Document(0L, previewMode = event.previewMode).path)
+                    navController.navigate(Routes.Document(0L, previewMode = false).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
@@ -384,6 +394,13 @@ fun AppNavGraph(
             MergePdfScreen(
                 onBack = { navController.popBackStack() },
                 onCompleted = { completeProtectedTool("merge", it) },
+                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                onMoreTool = { tool, file ->
+                    if (tool == "summary") {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
+                    } else navigateFromMoreTools(navController, tool, file)
+                },
             )
         }
 
@@ -391,6 +408,13 @@ fun AppNavGraph(
             CompressDocScreen(
                 onBack = { navController.popBackStack() },
                 onCompleted = { completeProtectedTool("compress", it) },
+                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                onMoreTool = { tool, file ->
+                    if (tool == "summary") {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
+                    } else navigateFromMoreTools(navController, tool, file)
+                },
             )
         }
 
@@ -398,6 +422,13 @@ fun AppNavGraph(
             ConvertFilesScreen(
                 onBack = { navController.popBackStack() },
                 onCompleted = { completeProtectedTool("convert", it) },
+                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                onMoreTool = { tool, file ->
+                    if (tool == "summary") {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
+                    } else navigateFromMoreTools(navController, tool, file)
+                },
             )
         }
 
@@ -405,6 +436,13 @@ fun AppNavGraph(
             SplitFileScreen(
                 onBack = { navController.popBackStack() },
                 onCompleted = { completeProtectedTool("split", it) },
+                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                onMoreTool = { tool, file ->
+                    if (tool == "summary") {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
+                    } else navigateFromMoreTools(navController, tool, file)
+                },
             )
         }
 
@@ -424,6 +462,7 @@ fun AppNavGraph(
             val docId = backStackEntry.arguments?.getLong(ARG_DOCUMENT_ID) ?: 0L
             val previewMode = backStackEntry.arguments?.getBoolean(ARG_PREVIEW_MODE) ?: false
             DocumentScreen(
+                initialSummary = remember(backStackEntry) { navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>("open_output_summary") == true },
                 onBack = { navController.popBackStack() },
                 onAddPage = {
                     runProtectedTool("ocr") {
@@ -493,26 +532,9 @@ fun AppNavGraph(
     }
 
     if (isImporting) {
-        Box(
-            modifier = androidx.compose.ui.Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.35f)),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-            androidx.compose.material3.Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                color = Color.White,
-            ) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = androidx.compose.ui.Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(color = PrimaryBlue)
-                    androidx.compose.foundation.layout.Spacer(modifier = androidx.compose.ui.Modifier.height(12.dp))
-                    Text("Preparing document…", color = TextDark, fontSize = 14.sp)
-                }
-            }
-        }
+        com.kagzio.doc.presentation.document.components.AnalysingScreen(
+            messages = listOf("Preparing your document…", "Loading your file…"),
+        )
     }
 
     if (showUsageLimitDialog) {

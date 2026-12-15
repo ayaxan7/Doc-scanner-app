@@ -8,6 +8,9 @@ import com.kagzio.doc.domain.model.DocumentType
 data class DocumentUiState(
     val documentId: Long = 0L,
     val isAnalysing: Boolean = true,
+    val isPreparing: Boolean = true,
+    val wordPreviewPath: String? = null,
+    val previewError: String? = null,
     val title: String = "",
     val pagePaths: List<String> = emptyList(),
     val summary: String = "",
