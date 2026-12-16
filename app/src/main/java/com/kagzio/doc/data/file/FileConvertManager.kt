@@ -48,10 +48,13 @@ enum class ConvertFormat(
     DOCX("docx", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "DOCX"),
     JPEG("jpeg", "jpeg", "image/jpeg", "JPEG"),
     JPG("jpg", "jpg", "image/jpeg", "JPG"),
-    PNG("png", "png", "image/png", "PNG");
+    PNG("png", "png", "image/png", "PNG"),
+    WEBP("webp", "webp", "image/webp", "WEBP"),
+    TXT("txt", "txt", "text/plain", "TXT"),
+    CSV("csv", "csv", "text/csv", "CSV");
 
     val isImage: Boolean
-        get() = this == JPEG || this == JPG || this == PNG
+        get() = this == JPEG || this == JPG || this == PNG || this == WEBP
 
     val isWord: Boolean
         get() = this == WORD || this == DOC || this == DOCX
@@ -62,10 +65,13 @@ enum class ConvertFormat(
             return when (ext) {
                 "pdf" -> PDF
                 "docx" -> DOCX
-                "doc" -> DOC
+                "doc", "rtf", "odt" -> DOC
                 "jpeg" -> JPEG
                 "jpg" -> JPG
                 "png" -> PNG
+                "webp", "bmp", "gif", "heic", "heif" -> WEBP
+                "txt" -> TXT
+                "csv" -> CSV
                 else -> PDF
             }
         }
@@ -114,19 +120,31 @@ class FileConvertManager @Inject constructor(
      * Reads a picked URI into local cache and inspects format and page count.
      */
     suspend fun prepareSourceFile(uri: Uri): ConvertSourceFile = withContext(dispatchers.io) {
-        val fileName = queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}"
+        val mime = context.contentResolver.getType(uri)
+        val fileName = FileFormatSupport.normalizeFileName(
+            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            mime,
+        )
+        val family = FileFormatSupport.detectFamily(fileName, mime)
+        if (family == ToolFileFamily.EXCEL) {
+            throw IllegalArgumentException("Excel files are not supported by Convert.")
+        }
+        if (!FileFormatSupport.supportsTool("convert", fileName, mime)) {
+            throw IllegalArgumentException("Unsupported file format for Convert.")
+        }
+
         val tempDir = File(context.cacheDir, "convert_inputs").apply { mkdirs() }
         val id = UUID.randomUUID().toString()
         val tempFile = File(tempDir, "${id}_$fileName")
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tempFile.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw AppError.Storage
+        if (!FileFormatSupport.copyUriToFile(context, uri, tempFile)) {
+            throw AppError.Storage
+        }
 
         val detectedFormat = ConvertFormat.fromFileName(fileName)
 
-        val pageCount = when (detectedFormat) {
-            ConvertFormat.PDF -> {
+        val pageCount = when (family) {
+            ToolFileFamily.PDF -> {
                 val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
                 if (pfd != null) {
                     try {
@@ -139,16 +157,11 @@ class FileConvertManager @Inject constructor(
                     }
                 } else 1
             }
-            ConvertFormat.DOCX, ConvertFormat.DOC -> {
-                try {
-                    val bytes = tempFile.readBytes()
-                    val pages = docxPageRenderer.renderPages(bytes, File(context.cacheDir, "docx_temp"), "probe")
-                    pages.size.coerceAtLeast(1)
-                } catch (_: Exception) {
-                    1
-                }
+            ToolFileFamily.WORD -> FileFormatSupport.extractWordPages(tempFile).size.coerceAtLeast(1)
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val lines = runCatching { tempFile.readLines().size }.getOrDefault(1)
+                (lines / 40).coerceAtLeast(1)
             }
-            ConvertFormat.JPEG, ConvertFormat.JPG, ConvertFormat.PNG -> 1
             else -> 1
         }
 
@@ -171,9 +184,9 @@ class FileConvertManager @Inject constructor(
         targetFormat: ConvertFormat,
         quality: ConvertQuality,
     ): ConvertedFileResult = withContext(dispatchers.io) {
-        val baseName = source.fileName.substringBeforeLast('.')
-        val outputDir = File(context.cacheDir, "convert_outputs").apply { mkdirs() }
+        val baseName = cleanBaseName(source.fileName)
         val outId = System.currentTimeMillis()
+        val outputDir = File(context.cacheDir, "convert_outputs/$outId").apply { mkdirs() }
 
         when {
             // Target is an image format (JPEG, JPG, PNG)
@@ -187,6 +200,10 @@ class FileConvertManager @Inject constructor(
             // Target is PDF
             targetFormat == ConvertFormat.PDF -> {
                 convertDocumentToPdf(source, quality, baseName, outputDir, outId)
+            }
+            // Target is TXT or CSV
+            targetFormat == ConvertFormat.TXT || targetFormat == ConvertFormat.CSV -> {
+                convertDocumentToPlainText(source, targetFormat, baseName, outputDir, outId)
             }
             else -> {
                 // Fallback direct copy
@@ -228,7 +245,7 @@ class FileConvertManager @Inject constructor(
 
         if (renderedBitmaps.size <= 1) {
             // Single page: direct image file
-            val outFile = File(outputDir, "${baseName}_converted_$outId.$ext")
+            val outFile = File(outputDir, "${baseName}_converted.$ext")
             FileOutputStream(outFile).use { fos ->
                 val bmp = renderedBitmaps.firstOrNull() ?: Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
                 bmp.compress(compressFormat, quality.jpegQuality, fos)
@@ -245,7 +262,7 @@ class FileConvertManager @Inject constructor(
             )
         } else {
             // Multi-page: zip archive of all images
-            val zipFile = File(outputDir, "${baseName}_converted_$outId.zip")
+            val zipFile = File(outputDir, "${baseName}_converted.zip")
             ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
                 for ((index, bmp) in renderedBitmaps.withIndex()) {
                     val entryName = "${baseName}_page_${index + 1}.$ext"
@@ -277,8 +294,7 @@ class FileConvertManager @Inject constructor(
         outputDir: File,
         outId: Long,
     ): ConvertedFileResult {
-        val ext = if (targetFormat == ConvertFormat.DOC) "doc" else "docx"
-        val outFile = File(outputDir, "${baseName}_converted_$outId.$ext")
+        val outFile = File(outputDir, "${baseName}_converted.docx")
         val renderedBitmaps = extractPagesAsBitmaps(source, quality.scale)
         val thumbFile = File(outputDir, "thumb_${outId}.jpg")
 
@@ -422,12 +438,38 @@ class FileConvertManager @Inject constructor(
         )
     }
 
+    private fun convertDocumentToPlainText(
+        source: ConvertSourceFile,
+        targetFormat: ConvertFormat,
+        baseName: String,
+        outputDir: File,
+        outId: Long,
+    ): ConvertedFileResult {
+        val srcFile = File(source.cachedFilePath)
+        val lines = when (FileFormatSupport.detectFamily(source.fileName)) {
+            ToolFileFamily.WORD -> FileFormatSupport.readWordTextLines(srcFile)
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> runCatching { srcFile.readLines() }.getOrDefault(listOf(""))
+            else -> listOf("Converted from ${source.fileName}")
+        }
+        val outFile = File(outputDir, "${baseName}_converted.${targetFormat.extension}")
+        outFile.writeText(lines.joinToString("\n"))
+        return ConvertedFileResult(
+            file = outFile,
+            fileName = outFile.name,
+            fileSizeBytes = outFile.length(),
+            pageCount = (lines.size / 40).coerceAtLeast(1),
+            targetFormat = targetFormat,
+            isZip = false,
+            previewThumbnailPath = null,
+        )
+    }
+
     private fun extractPagesAsBitmaps(source: ConvertSourceFile, scale: Float): List<Bitmap> {
         val srcFile = File(source.cachedFilePath)
         val bitmaps = mutableListOf<Bitmap>()
 
-        when (source.detectedFormat) {
-            ConvertFormat.PDF -> {
+        when (FileFormatSupport.detectFamily(source.fileName)) {
+            ToolFileFamily.PDF -> {
                 val pfd = ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY)
                 if (pfd != null) {
                     try {
@@ -448,17 +490,17 @@ class FileConvertManager @Inject constructor(
                     }
                 }
             }
-            ConvertFormat.DOCX, ConvertFormat.DOC -> {
-                try {
-                    val bytes = srcFile.readBytes()
-                    val pagePaths = docxPageRenderer.renderPages(bytes, File(context.cacheDir, "docx_render"), "page")
-                    for (path in pagePaths) {
-                        val bmp = BitmapFactory.decodeFile(path)
-                        if (bmp != null) bitmaps.add(bmp)
-                    }
-                } catch (_: Exception) {}
+            ToolFileFamily.WORD -> {
+                val wordPages = FileFormatSupport.extractWordPages(srcFile)
+                wordPages.forEach { wordPage ->
+                    bitmaps.add(FileFormatSupport.renderWordPageThumbnail(wordPage, 1240, 1754))
+                }
             }
-            ConvertFormat.JPEG, ConvertFormat.JPG, ConvertFormat.PNG -> {
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val lines = runCatching { srcFile.readLines() }.getOrDefault(listOf(""))
+                bitmaps.addAll(renderLinesToBitmaps(lines))
+            }
+            ToolFileFamily.IMAGE -> {
                 val bmp = BitmapFactory.decodeFile(srcFile.absolutePath)
                 if (bmp != null) bitmaps.add(bmp)
             }
@@ -474,6 +516,33 @@ class FileConvertManager @Inject constructor(
             bitmaps.add(fallback)
         }
         return bitmaps
+    }
+
+    private fun cleanBaseName(fileName: String): String {
+        return fileName
+            .substringBeforeLast('.', fileName)
+            .replace(Regex("_\\d{10,14}$"), "")
+            .ifBlank { "document" }
+    }
+
+    private fun renderLinesToBitmaps(lines: List<String>): List<Bitmap> {
+        val chunks = lines.chunked(40).ifEmpty { listOf(listOf("")) }
+        return chunks.map { chunk ->
+            val bmp = createBitmap(800, 1100)
+            bmp.eraseColor(android.graphics.Color.WHITE)
+            val canvas = android.graphics.Canvas(bmp)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.BLACK
+                textSize = 20f
+            }
+            var y = 48f
+            for (line in chunk) {
+                if (y > 1060f) break
+                canvas.drawText(line.take(72), 40f, y, paint)
+                y += 24f
+            }
+            bmp
+        }
     }
 
     /**

@@ -135,17 +135,7 @@ fun ConvertFilesScreen(
     }
 
     val openPicker = {
-        filePickerLauncher.launch(
-            arrayOf(
-                "application/pdf",
-                "application/msword",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "image/jpeg",
-                "image/png",
-                "image/jpg",
-                "*/*",
-            ),
-        )
+        filePickerLauncher.launch(com.kagzio.doc.data.file.FileFormatSupport.allNonExcelMimeTypes)
     }
 
     LaunchedEffect(Unit) {
@@ -236,8 +226,17 @@ fun ConvertFilesScreen(
                         modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
                         shape = com.kagzio.doc.presentation.components.ToolActionShape,
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                    ) { Text("Download", color = Color.White) }
-                    MoreToolsMenu("convert", { tool -> uiState.conversionResult?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FileDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = Color.White,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download", color = Color.White)
+                    }
+                    MoreToolsMenu("convert", { tool -> uiState.conversionResult?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f), outputFilePath = uiState.conversionResult?.file?.absolutePath)
                 }
             }
         }
@@ -718,29 +717,15 @@ private fun ConvertPreviewSection(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Preview Image Box
+                    // Scrollable Output Preview Box
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp)
+                            .height(500.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFFE2E8F0)),
-                        contentAlignment = Alignment.Center,
                     ) {
-                        if (result.previewThumbnailPath != null) {
-                            AsyncImage(
-                                model = result.previewThumbnailPath,
-                                contentDescription = "Preview",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Fit,
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(R.drawable.ic_merge_pdf_preview_icon),
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                            )
-                        }
+                        com.kagzio.doc.presentation.components.UniversalFilePreview(result.file.absolutePath)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -751,11 +736,7 @@ private fun ConvertPreviewSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val displayName = if (result.targetFormat.isWord) {
-                            "${sourceFile?.fileName?.substringBeforeLast('.') ?: "document"}. word"
-                        } else {
-                            result.fileName
-                        }
+                        val displayName = result.fileName
                         Text(
                             text = displayName,
                             style = tightStyle(14, FontWeight.SemiBold),

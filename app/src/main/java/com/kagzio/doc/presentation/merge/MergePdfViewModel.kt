@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kagzio.doc.data.file.FileFormatSupport
 import com.kagzio.doc.data.file.PdfMergeManager
+import com.kagzio.doc.data.file.ToolFileFamily
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.model.MergePdfFile
 import com.kagzio.doc.domain.model.MergePdfPage
@@ -36,6 +38,8 @@ data class MergePdfUiState(
     val mergedPageCount: Int = 0,
     val exportedFile: ExportedFile? = null,
     val previewBitmap: Bitmap? = null,
+    val previewHtmlPath: String? = null,
+    val lockedFamily: ToolFileFamily? = null,
 )
 
 sealed interface MergePdfEvent {
@@ -64,7 +68,16 @@ class MergePdfViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val newFiles = uris.map { uri -> pdfMergeManager.preparePdfFile(uri) }
+                var expectedFamily = _uiState.value.lockedFamily
+                    ?: _uiState.value.files.firstOrNull()?.let { FileFormatSupport.detectFamily(it.fileName) }
+                val newFiles = mutableListOf<MergePdfFile>()
+                for (uri in uris) {
+                    val prepared = pdfMergeManager.prepareMergeFile(uri, expectedFamily)
+                    if (expectedFamily == null) {
+                        expectedFamily = FileFormatSupport.detectFamily(prepared.fileName)
+                    }
+                    newFiles.add(prepared)
+                }
                 val isOrderStep = _uiState.value.step == MergePdfStep.ORDER
                 val newPages = if (isOrderStep) {
                     newFiles.flatMap { pdfMergeManager.renderPageThumbnails(it) }
@@ -74,6 +87,7 @@ class MergePdfViewModel @Inject constructor(
                     state.copy(
                         files = state.files + newFiles,
                         pages = if (isOrderStep) state.pages + newPages else state.pages,
+                        lockedFamily = expectedFamily,
                         isLoading = false,
                     )
                 }
@@ -81,7 +95,9 @@ class MergePdfViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false) }
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Failed to open PDF(s)") }
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Unable to open selected file(s)."
+                _uiState.update { it.copy(isLoading = false, error = msg) }
+                _events.emit(MergePdfEvent.ShowError(msg))
             }
         }
     }
@@ -100,6 +116,7 @@ class MergePdfViewModel @Inject constructor(
                 files = remainingFiles,
                 pages = remainingPages,
                 step = nextStep,
+                lockedFamily = if (remainingFiles.isEmpty()) null else state.lockedFamily,
             )
         }
     }
@@ -160,7 +177,7 @@ class MergePdfViewModel @Inject constructor(
     fun dismissPreview() {
         _uiState.update { state ->
             state.previewBitmap?.recycle()
-            state.copy(previewBitmap = null)
+            state.copy(previewBitmap = null, previewHtmlPath = null)
         }
     }
 
@@ -170,10 +187,13 @@ class MergePdfViewModel @Inject constructor(
             _uiState.update { it.copy(step = MergePdfStep.MERGING, isLoading = true, error = null) }
             try {
                 val state = _uiState.value
-                val filesById = state.files.associateBy { it.id }
                 val outputDir = File(appContext.cacheDir, "merge_output").apply { mkdirs() }
-                val outputFile = File(outputDir, "KAGZIO_merged_${System.currentTimeMillis()}.pdf")
-                pdfMergeManager.mergePdfPages(state.pages, filesById, outputFile, state.outputQuality)
+                val outputFile = pdfMergeManager.mergeAnyFiles(
+                    files = state.files,
+                    pages = state.pages,
+                    outputDir = outputDir,
+                    quality = state.outputQuality,
+                )
 
                 // Save to Room DB with AI analysis
                 pdfMergeManager.saveMergedDocumentToApp(outputFile, state.pages)
@@ -217,9 +237,17 @@ class MergePdfViewModel @Inject constructor(
 
     fun openFile() {
         val exported = _uiState.value.exportedFile ?: return
+        val ext = (_uiState.value.mergedOutputPath ?: exported.fileName).substringAfterLast('.', "pdf").lowercase()
+        val mime = when (ext) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "txt" -> "text/plain"
+            "csv" -> "text/csv"
+            else -> "*/*"
+        }
         _uiState.update { it.copy(step = MergePdfStep.PREVIEW) }
         viewModelScope.launch {
-            _events.emit(MergePdfEvent.OpenFile(exported.uri, "application/pdf"))
+            _events.emit(MergePdfEvent.OpenFile(exported.uri, mime))
         }
     }
 

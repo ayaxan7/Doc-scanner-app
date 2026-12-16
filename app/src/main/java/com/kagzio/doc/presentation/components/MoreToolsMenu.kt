@@ -45,9 +45,15 @@ fun MoreToolsMenu(
     currentTool: String,
     onToolSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    outputFilePath: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val available = tools.filterNot { it.first == currentTool }
+    val available = remember(currentTool, outputFilePath) {
+        val filtered = tools.filter { (id, _) ->
+            id != currentTool && (outputFilePath == null || com.kagzio.doc.data.file.FileFormatSupport.supportsTool(id, outputFilePath))
+        }
+        filtered.ifEmpty { listOf("summary" to "AI Summary") }
+    }
     Column(modifier = modifier, horizontalAlignment = Alignment.End) {
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,

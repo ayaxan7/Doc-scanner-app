@@ -46,6 +46,7 @@ import com.kagzio.doc.presentation.theme.PrimaryBlue
 fun CsvEditPage(
     uiState: DocumentUiState,
     onCsvTextChanged: (String) -> Unit,
+    isEditable: Boolean = true,
 ) {
     val csvText = uiState.csvText ?: return
 
@@ -65,31 +66,43 @@ fun CsvEditPage(
         modifier = containerModifier,
         contentAlignment = Alignment.TopStart
     ) {
-        TextField(
-            value = text,
-            onValueChange = {
-                text = it
-                onCsvTextChanged(it)
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
-            singleLine = false,
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Done
-            ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                disabledContainerColor = Color.White,
-                errorContainerColor = Color.White,
-                focusedTextColor = Color.Black,
-                unfocusedTextColor = Color.Black,
-                cursorColor = PrimaryBlue,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent
+        if (isEditable) {
+            TextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    onCsvTextChanged(it)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                singleLine = false,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done
+                ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    disabledContainerColor = Color.White,
+                    errorContainerColor = Color.White,
+                    focusedTextColor = Color.Black,
+                    unfocusedTextColor = Color.Black,
+                    cursorColor = PrimaryBlue,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
             )
-        )
+        } else {
+            Text(
+                text = text.ifBlank { "No content" },
+                color = Color.Black,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+            )
+        }
     }
 }
 
@@ -120,7 +133,7 @@ fun CsvTabs(
                 .verticalScroll(scrollState),
         ) {
             when (selectedTab) {
-                0 -> CsvEditPage(uiState = uiState, onCsvTextChanged = onCsvTextChanged)
+                0 -> CsvEditPage(uiState = uiState, onCsvTextChanged = onCsvTextChanged, isEditable = !previewMode)
                 1 -> CsvSummaryPage(
                     uiState = uiState,
                     onDownload = onDownload,
@@ -214,7 +227,7 @@ fun CsvBottomBar(
     onShare: () -> Unit,
 ) {
     val downloadLabel = when (uiState.documentType) {
-        DocumentType.CSV -> "Save as CSV"
+        DocumentType.CSV -> if (uiState.sourcePath?.endsWith(".txt", ignoreCase = true) == true) "Save as TXT" else "Save as CSV"
         DocumentType.DOCX -> "Save as DOCX"
         DocumentType.DOC -> "Save as DOC"
         DocumentType.XLSX -> "Save as XLSX"

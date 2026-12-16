@@ -143,6 +143,33 @@ class ImportViewModel @Inject constructor(
                     sourcePath = copyContentUriToFile(uri, context.filesDir, "csv")
                     documentType = DocumentType.CSV
                 }
+                mime == "text/plain" || hasExtension(displayName, "txt") -> {
+                    csvCount++
+                    if (csvCount > 1) {
+                        return@withContext ImportResult(
+                            failure = "Only one text file can be imported at a time."
+                        )
+                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "txt")
+                    documentType = DocumentType.CSV
+                }
+                mime == "application/zip" || hasExtension(displayName, "zip") -> {
+                    csvCount++
+                    val zipPath = copyContentUriToFile(uri, context.cacheDir, "zip")
+                    val summaryFile = java.io.File(context.filesDir, "zip_summary_${System.currentTimeMillis()}.txt")
+                    val contents = zipPath?.let { path ->
+                        runCatching {
+                            java.util.zip.ZipFile(java.io.File(path)).use { zip ->
+                                zip.entries().asSequence()
+                                    .filter { !it.isDirectory }
+                                    .joinToString("\n") { "${it.name} (${it.size} bytes)" }
+                            }
+                        }.getOrNull()
+                    }.orEmpty().ifBlank { "ZIP archive: ${displayName ?: "archive.zip"}" }
+                    summaryFile.writeText(contents)
+                    sourcePath = summaryFile.absolutePath
+                    documentType = DocumentType.CSV
+                }
                 mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
                     hasExtension(displayName, "xlsx") -> {
                     xlsxCount++
@@ -155,6 +182,7 @@ class ImportViewModel @Inject constructor(
                     documentType = DocumentType.XLSX
                 }
                 mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+                    mime == "application/vnd.google-apps.document" ||
                     hasExtension(displayName, "docx") -> {
                     docxCount++
                     if (docxCount > 1) {
@@ -162,7 +190,12 @@ class ImportViewModel @Inject constructor(
                             failure = "Only one DOCX can be imported at a time."
                         )
                     }
-                    sourcePath = copyContentUriToFile(uri, context.filesDir, "docx")
+                    val dest = java.io.File(context.filesDir, "gdoc_${System.currentTimeMillis()}.docx")
+                    sourcePath = if (com.kagzio.doc.data.file.FileFormatSupport.copyUriToFile(context, uri, dest)) {
+                        dest.absolutePath
+                    } else {
+                        copyContentUriToFile(uri, context.filesDir, "docx")
+                    }
                     documentType = DocumentType.DOCX
                 }
                 mime == "application/msword" || hasExtension(displayName, "doc") -> {

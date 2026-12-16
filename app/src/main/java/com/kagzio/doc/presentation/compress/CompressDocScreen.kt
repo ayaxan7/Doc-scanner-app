@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -124,7 +125,9 @@ fun CompressDocScreen(
         }
     }
 
-    val openPicker: () -> Unit = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+    val openPicker: () -> Unit = {
+        pdfPickerLauncher.launch(com.kagzio.doc.data.file.FileFormatSupport.allNonExcelMimeTypes)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -198,8 +201,17 @@ fun CompressDocScreen(
                     modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
                     shape = com.kagzio.doc.presentation.components.ToolActionShape,
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                ) { Text("Download", color = Color.White) }
-                MoreToolsMenu("compress", { tool -> uiState.compressedOutputPath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FileDownload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = Color.White,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Download", color = Color.White)
+                }
+                MoreToolsMenu("compress", { tool -> uiState.compressedOutputPath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f), outputFilePath = uiState.compressedOutputPath)
             }
         } else if (uiState.step != CompressDocStep.COMPLETE) {
             CompressBottomButton(
@@ -508,14 +520,15 @@ private fun CompressFileCard(file: MergePdfFile, onRemove: () -> Unit) {
                 )
             }
 
-            // PDF capsule badge
+            // File extension capsule badge
+            val badge = file.fileName.substringAfterLast('.', "FILE").uppercase().take(5)
             Box(
                 modifier = Modifier
                     .border(1.dp, PrimaryBlue.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "PDF",
+                    text = badge,
                     style = tightStyle(12, FontWeight.Medium, PrimaryBlue),
                 )
             }
@@ -567,8 +580,9 @@ private fun CompressPreviewSection(
         Spacer(Modifier.height(8.dp))
         if (compressedOutputPath != null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                com.kagzio.doc.presentation.document.ReadOnlyPdfPages(compressedOutputPath)
+                com.kagzio.doc.presentation.components.UniversalFilePreview(compressedOutputPath)
             }
+            Spacer(Modifier.height(8.dp))
             Text(File(compressedOutputPath).name, style = tightStyle(14, FontWeight.Medium))
             Text(formatFileSize(compressedFileSize), style = tightStyle(12, color = TextGray))
         } else {

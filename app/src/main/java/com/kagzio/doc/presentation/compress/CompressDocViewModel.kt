@@ -75,7 +75,7 @@ class CompressDocViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val prepared = pdfCompressManager.preparePdfFile(uri)
+                val prepared = pdfCompressManager.prepareCompressFile(uri)
                 _uiState.update { state ->
                     state.copy(
                         file = prepared,
@@ -84,7 +84,9 @@ class CompressDocViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Failed to open PDF") }
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to open file"
+                _uiState.update { it.copy(isLoading = false, error = msg) }
+                _events.emit(CompressDocEvent.ShowError(msg))
             }
         }
     }
@@ -128,12 +130,10 @@ class CompressDocViewModel @Inject constructor(
             try {
                 val state = _uiState.value
                 val outputDir = File(appContext.cacheDir, "compress_output").apply { mkdirs() }
-                val outputFile = File(outputDir, "compressed_${System.currentTimeMillis()}.pdf")
-
-                pdfCompressManager.compressPdf(
+                val outputFile = pdfCompressManager.compressAnyFile(
                     file = currentFile,
                     qualityPercent = state.qualityPercentage,
-                    outputFile = outputFile,
+                    outputDir = outputDir,
                     targetSizeBytes = state.estimatedCompressedSize,
                 )
 
@@ -177,9 +177,20 @@ class CompressDocViewModel @Inject constructor(
 
     fun openFile() {
         val exported = _uiState.value.exportedFile ?: return
+        val ext = (_uiState.value.compressedOutputPath ?: exported.fileName).substringAfterLast('.', "pdf").lowercase()
+        val mime = when (ext) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "zip" -> "application/zip"
+            else -> "*/*"
+        }
         _uiState.update { it.copy(step = CompressDocStep.PREVIEW) }
         viewModelScope.launch {
-            _events.emit(CompressDocEvent.OpenFile(exported.uri, "application/pdf"))
+            _events.emit(CompressDocEvent.OpenFile(exported.uri, mime))
         }
     }
 

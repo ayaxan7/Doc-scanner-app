@@ -20,10 +20,12 @@ import org.apache.poi.ss.usermodel.WorkbookFactory
 import org.apache.poi.ss.usermodel.DataFormatter
 import androidx.core.graphics.createBitmap
 
-/** Only visible pages are rasterized, off the UI thread. */
+/** Only visible pages are rasterized, off the UI thread, with a 30-page in-memory LRU cache. */
 @Composable
 fun ReadOnlyPdfPages(path: String) {
     var error by remember(path) { mutableStateOf<String?>(null) }
+    val pageCache = remember(path) { android.util.LruCache<Int, Bitmap>(30) }
+    val renderMutex = remember(path) { kotlinx.coroutines.sync.Mutex() }
     val count by produceState(0, path) {
         try { value = withContext(Dispatchers.IO) {
             ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use {
@@ -34,24 +36,35 @@ fun ReadOnlyPdfPages(path: String) {
     }
     if (error != null) { Text(error!!, Modifier.padding(16.dp)); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(count) { index ->
-            val bitmap by produceState<Bitmap?>(null, path, index) {
-                try { value = withContext(Dispatchers.IO) {
-                    ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use {
-                        PdfRenderer(it).use { pdf ->
-                            pdf.openPage(index).use { page ->
-                                val width = 1000
-                                createBitmap(width,
-                                    (width.toFloat() * page.height / page.width).toInt()
-                                        .coerceAtLeast(1)
-                                ).also { image ->
-                                    image.eraseColor(android.graphics.Color.WHITE)
-                                    page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        items(count, key = { it }) { index ->
+            val cached = pageCache.get(index)
+            val bitmap by produceState<Bitmap?>(cached, path, index) {
+                if (value != null) return@produceState
+                try {
+                    val rendered = withContext(Dispatchers.IO) {
+                        renderMutex.lock()
+                        try {
+                            pageCache.get(index)?.let { return@withContext it }
+                            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                PdfRenderer(pfd).use { pdf ->
+                                    pdf.openPage(index).use { page ->
+                                        val width = 900
+                                        createBitmap(
+                                            width,
+                                            (width.toFloat() * page.height / page.width).toInt().coerceAtLeast(1),
+                                        ).also { image ->
+                                            image.eraseColor(android.graphics.Color.WHITE)
+                                            page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                        }
+                                    }
                                 }
-                            }
+                            }.also { pageCache.put(index, it) }
+                        } finally {
+                            renderMutex.unlock()
                         }
                     }
-                } } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    value = rendered
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { error = "Unable to render this page. Please reopen the file." }
             }
             Text("Page ${index + 1} of $count")

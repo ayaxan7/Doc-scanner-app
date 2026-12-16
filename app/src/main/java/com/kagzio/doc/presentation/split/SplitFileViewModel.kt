@@ -329,7 +329,7 @@ class SplitFileViewModel @Inject constructor(
                     it.copy(
                         step = SplitDocStep.COMPLETE,
                         lastExportedUri = exported.uri,
-                        lastExportedMimeType = "application/pdf",
+                        lastExportedMimeType = mimeForExtension(item.file.extension),
                     )
                 }
             } catch (_: Exception) {
@@ -359,7 +359,7 @@ class SplitFileViewModel @Inject constructor(
                         it.copy(
                             step = SplitDocStep.COMPLETE,
                             lastExportedUri = exportedList.firstOrNull()?.uri,
-                            lastExportedMimeType = "application/pdf",
+                            lastExportedMimeType = mimeForExtension(outputs.firstOrNull()?.file?.extension.orEmpty()),
                         )
                     }
                 }
@@ -376,6 +376,15 @@ class SplitFileViewModel @Inject constructor(
         viewModelScope.launch {
             _events.emit(SplitFileEvent.OpenFile(uri, mime))
         }
+    }
+
+    private fun mimeForExtension(ext: String): String = when (ext.lowercase()) {
+        "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "txt" -> "text/plain"
+        "csv" -> "text/csv"
+        "zip" -> "application/zip"
+        else -> "*/*"
     }
 
     fun reset() {

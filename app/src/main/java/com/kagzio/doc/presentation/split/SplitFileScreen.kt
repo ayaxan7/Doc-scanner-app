@@ -184,14 +184,7 @@ fun SplitFileScreen(
     }
 
     val openPicker = {
-        filePickerLauncher.launch(
-            arrayOf(
-                "application/pdf",
-                "application/msword",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "*/*",
-            ),
-        )
+        filePickerLauncher.launch(com.kagzio.doc.data.file.FileFormatSupport.allNonExcelMimeTypes)
     }
 
     LaunchedEffect(Unit) {
@@ -295,8 +288,17 @@ fun SplitFileScreen(
                         modifier = Modifier.weight(1f).height(com.kagzio.doc.presentation.components.ToolActionHeight),
                         shape = com.kagzio.doc.presentation.components.ToolActionShape,
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                    ) { Text("Download", color = Color.White) }
-                    MoreToolsMenu("split", { tool -> if (uiState.splitOutputs.size > 1) pendingOutputTool = tool else uiState.splitOutputs.firstOrNull()?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FileDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = Color.White,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download", color = Color.White)
+                    }
+                    MoreToolsMenu("split", { tool -> if (uiState.splitOutputs.size > 1) pendingOutputTool = tool else uiState.splitOutputs.firstOrNull()?.file?.absolutePath?.let { onMoreTool(tool, it) } }, Modifier.weight(1f), outputFilePath = uiState.splitOutputs.firstOrNull()?.file?.absolutePath)
                 }
             }
         }
@@ -1224,7 +1226,7 @@ private fun SplitPreviewSection(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "$pageText pdf",
+                                text = "$pageText • ${item.file.extension.uppercase()}",
                                 style = tightStyle(11, FontWeight.Medium, PrimaryBlue),
                             )
                         }
@@ -1232,29 +1234,15 @@ private fun SplitPreviewSection(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Preview Image Container
+                    // Scrollable Output Preview Container
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(240.dp)
+                            .height(440.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFFE2E8F0)),
-                        contentAlignment = Alignment.Center,
                     ) {
-                        if (item.previewThumbnailPath != null) {
-                            AsyncImage(
-                                model = item.previewThumbnailPath,
-                                contentDescription = "Preview",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Fit,
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(R.drawable.ic_merge_pdf_preview_icon),
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                            )
-                        }
+                        com.kagzio.doc.presentation.components.UniversalFilePreview(item.file.absolutePath)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))

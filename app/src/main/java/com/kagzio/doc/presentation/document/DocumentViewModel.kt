@@ -233,8 +233,13 @@ class DocumentViewModel @Inject constructor(
                 java.io.File(sourcePath).outputStream().use { out ->
                     out.write(text.toByteArray(Charsets.UTF_8))
                 }
-                val exported = exporter.exportCsv(loaded.title, text, ExportTarget.Downloads)
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "text/csv"))
+                val isTxt = sourcePath.endsWith(".txt", ignoreCase = true)
+                val exported = if (isTxt) {
+                    exporter.exportTxt(loaded.title, text, ExportTarget.Downloads)
+                } else {
+                    exporter.exportCsv(loaded.title, text, ExportTarget.Downloads)
+                }
+                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, if (isTxt) "text/plain" else "text/csv"))
                 _uiState.update { it.copy(isExporting = false, csvDirty = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(errorText(AppError.from(e))))
@@ -250,7 +255,12 @@ class DocumentViewModel @Inject constructor(
         val exporter = documentCsvExporter ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
-            val exported = exporter.exportCsv(loaded.title, text, ExportTarget.Share)
+            val isTxt = loaded.sourcePath?.endsWith(".txt", ignoreCase = true) == true
+            val exported = if (isTxt) {
+                exporter.exportTxt(loaded.title, text, ExportTarget.Share)
+            } else {
+                exporter.exportCsv(loaded.title, text, ExportTarget.Share)
+            }
             _events.send(DocumentEvent.ShareReady(exported.uri, exported.fileName))
             _uiState.update { it.copy(isExporting = false) }
         }

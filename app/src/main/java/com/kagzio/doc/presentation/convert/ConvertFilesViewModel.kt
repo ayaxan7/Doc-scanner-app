@@ -34,7 +34,7 @@ enum class ConvertStep {
 data class ConvertFilesUiState(
     val step: ConvertStep = ConvertStep.UPLOAD,
     val sourceFile: ConvertSourceFile? = null,
-    val targetFormat: ConvertFormat = ConvertFormat.WORD,
+    val targetFormat: ConvertFormat = ConvertFormat.DOCX,
     val quality: ConvertQuality = ConvertQuality.BALANCE,
     val isLoading: Boolean = false,
     val error: String? = null,
@@ -47,35 +47,40 @@ data class ConvertFilesUiState(
     val availableTargetFormats: List<ConvertFormat>
         get() = when (sourceFile?.detectedFormat) {
             ConvertFormat.PDF -> listOf(
-                ConvertFormat.WORD,
-                ConvertFormat.DOC,
                 ConvertFormat.DOCX,
                 ConvertFormat.JPEG,
                 ConvertFormat.PNG,
                 ConvertFormat.JPG,
+                ConvertFormat.TXT,
             )
             ConvertFormat.DOC, ConvertFormat.DOCX, ConvertFormat.WORD -> listOf(
                 ConvertFormat.PDF,
                 ConvertFormat.JPEG,
                 ConvertFormat.PNG,
                 ConvertFormat.JPG,
+                ConvertFormat.TXT,
             )
-            ConvertFormat.JPEG, ConvertFormat.JPG, ConvertFormat.PNG -> listOf(
+            ConvertFormat.JPEG, ConvertFormat.JPG, ConvertFormat.PNG, ConvertFormat.WEBP -> listOf(
                 ConvertFormat.PDF,
-                ConvertFormat.WORD,
                 ConvertFormat.DOCX,
-                ConvertFormat.DOC,
                 ConvertFormat.PNG,
                 ConvertFormat.JPG,
             )
-            else -> listOf(
-                ConvertFormat.WORD,
+            ConvertFormat.TXT, ConvertFormat.CSV -> listOf(
                 ConvertFormat.PDF,
-                ConvertFormat.DOC,
+                ConvertFormat.DOCX,
+                ConvertFormat.JPEG,
+                ConvertFormat.PNG,
+                ConvertFormat.TXT,
+                ConvertFormat.CSV,
+            )
+            else -> listOf(
+                ConvertFormat.PDF,
                 ConvertFormat.DOCX,
                 ConvertFormat.JPEG,
                 ConvertFormat.PNG,
                 ConvertFormat.JPG,
+                ConvertFormat.TXT,
             )
         }
 }

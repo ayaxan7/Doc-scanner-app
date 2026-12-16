@@ -73,12 +73,12 @@ fun DocumentTopBar(
                 modifier = Modifier.size(16.dp),
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
+//        Spacer(modifier = Modifier.width(2.dp))
         Text(
             text = title.ifBlank { "Scanned document" },
             color = Color.White,
             fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )

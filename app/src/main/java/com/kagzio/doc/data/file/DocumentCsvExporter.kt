@@ -30,21 +30,32 @@ open class DocumentCsvExporter @Inject constructor(
 ) {
 
     open suspend fun exportCsv(title: String, csvText: String, target: ExportTarget): ExportedFile =
-        withContext(dispatchers.io) {
-            val fileName = appendKagzioToFileName(sanitizeFileName(title.ifBlank { "Scan" }), ".csv")
-            val draft = File(context.cacheDir, "exports/$fileName").apply { parentFile?.mkdirs() }
-            draft.outputStream().use { out -> out.write(csvText.toByteArray(Charsets.UTF_8)) }
-            when (target) {
-                ExportTarget.Downloads -> publishToDownloads(draft, fileName)
-                ExportTarget.Share -> shareUri(draft, fileName)
-            }
-        }
+        exportPlainText(title, csvText, target, ".csv", "text/csv")
 
-    private fun publishToDownloads(draft: File, fileName: String): ExportedFile {
+    open suspend fun exportTxt(title: String, txtText: String, target: ExportTarget): ExportedFile =
+        exportPlainText(title, txtText, target, ".txt", "text/plain")
+
+    private suspend fun exportPlainText(
+        title: String,
+        content: String,
+        target: ExportTarget,
+        extension: String,
+        mimeType: String,
+    ): ExportedFile = withContext(dispatchers.io) {
+        val fileName = appendKagzioToFileName(sanitizeFileName(title.ifBlank { "Scan" }), extension)
+        val draft = File(context.cacheDir, "exports/$fileName").apply { parentFile?.mkdirs() }
+        draft.outputStream().use { out -> out.write(content.toByteArray(Charsets.UTF_8)) }
+        when (target) {
+            ExportTarget.Downloads -> publishToDownloads(draft, fileName, mimeType)
+            ExportTarget.Share -> shareUri(draft, fileName)
+        }
+    }
+
+    private fun publishToDownloads(draft: File, fileName: String, mimeType: String = "text/csv"): ExportedFile {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ScanApp")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }

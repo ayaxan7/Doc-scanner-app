@@ -83,43 +83,84 @@ class PdfSplitManager @Inject constructor(
      * and generates thumbnail previews for all pages.
      */
     suspend fun prepareSourceFile(uri: Uri): SplitSourceFile = withContext(dispatchers.io) {
-        val fileName = queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}.pdf"
+        val mime = context.contentResolver.getType(uri)
+        val fileName = FileFormatSupport.normalizeFileName(
+            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            mime,
+        )
+        val family = FileFormatSupport.detectFamily(fileName, mime)
+        if (family == ToolFileFamily.EXCEL) {
+            throw IllegalArgumentException("Excel files are not supported by Split.")
+        }
+        if (!FileFormatSupport.supportsTool("split", fileName, mime)) {
+            throw IllegalArgumentException("Unsupported file format for Split.")
+        }
+
         val tempDir = File(context.cacheDir, "split_inputs").apply { mkdirs() }
         val id = UUID.randomUUID().toString()
         val tempFile = File(tempDir, "${id}_$fileName")
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tempFile.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw AppError.Storage
+        if (!FileFormatSupport.copyUriToFile(context, uri, tempFile)) {
+            throw AppError.Storage
+        }
 
-        val isWord = fileName.endsWith(".docx", ignoreCase = true) || fileName.endsWith(".doc", ignoreCase = true)
         val thumbsDir = File(context.cacheDir, "split_thumbs/$id").apply { mkdirs() }
         val pages = mutableListOf<SplitPageItem>()
 
-        if (!isWord) {
-            // PDF handling
-            val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                ?: throw AppError.Storage
+        when (family) {
+            ToolFileFamily.PDF -> {
+                val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                    ?: throw AppError.Storage
+                val pageCount: Int
+                try {
+                    val renderer = PdfRenderer(pfd)
+                    pageCount = renderer.pageCount
+                    for (i in 0 until pageCount) {
+                        val page = renderer.openPage(i)
+                        val w = 240
+                        val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+                        val bmp = createBitmap(w, h)
+                        bmp.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        page.close()
 
-            val pageCount: Int
-            try {
-                val renderer = PdfRenderer(pfd)
-                pageCount = renderer.pageCount
-                for (i in 0 until pageCount) {
-                    val page = renderer.openPage(i)
-                    val w = 240
-                    val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
-                    val bmp = createBitmap(w, h)
-                    bmp.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
+                        val thumbFile = File(thumbsDir, "thumb_$i.jpg")
+                        FileOutputStream(thumbFile).use { out ->
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                        }
+                        bmp.recycle()
 
-                    val thumbFile = File(thumbsDir, "thumb_$i.jpg")
-                    FileOutputStream(thumbFile).use { out ->
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                        pages.add(
+                            SplitPageItem(
+                                originalPageIndex = i,
+                                displayPageNumber = i + 1,
+                                thumbnailPath = thumbFile.absolutePath,
+                            ),
+                        )
                     }
-                    bmp.recycle()
+                    renderer.close()
+                } finally {
+                    pfd.close()
+                }
 
+                SplitSourceFile(
+                    id = id,
+                    uri = uri,
+                    fileName = fileName,
+                    fileSizeBytes = tempFile.length(),
+                    pageCount = pageCount,
+                    cachedFilePath = tempFile.absolutePath,
+                    isPdf = true,
+                    pages = pages,
+                )
+            }
+            ToolFileFamily.WORD -> {
+                val wordPages = FileFormatSupport.extractWordPages(tempFile)
+                wordPages.forEachIndexed { i, wordPage ->
+                    val thumbFile = File(thumbsDir, "thumb_$i.jpg")
+                    val bmp = FileFormatSupport.renderWordPageThumbnail(wordPage, 240, 320)
+                    FileOutputStream(thumbFile).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 80, out) }
+                    bmp.recycle()
                     pages.add(
                         SplitPageItem(
                             originalPageIndex = i,
@@ -128,48 +169,63 @@ class PdfSplitManager @Inject constructor(
                         ),
                     )
                 }
-                renderer.close()
-            } finally {
-                pfd.close()
-            }
 
-            SplitSourceFile(
-                id = id,
-                uri = uri,
-                fileName = fileName,
-                fileSizeBytes = tempFile.length(),
-                pageCount = pageCount,
-                cachedFilePath = tempFile.absolutePath,
-                isPdf = true,
-                pages = pages,
-            )
-        } else {
-            // Word document handling
-            val bytes = tempFile.readBytes()
-            val pagePaths = docxPageRenderer.renderPages(bytes, thumbsDir, "thumb")
-            val count = pagePaths.size.coerceAtLeast(1)
-            for (i in 0 until count) {
-                val path = pagePaths.getOrNull(i) ?: ""
-                pages.add(
-                    SplitPageItem(
-                        originalPageIndex = i,
-                        displayPageNumber = i + 1,
-                        thumbnailPath = path,
-                    ),
+                SplitSourceFile(
+                    id = id,
+                    uri = uri,
+                    fileName = fileName,
+                    fileSizeBytes = tempFile.length(),
+                    pageCount = pages.size.coerceAtLeast(1),
+                    cachedFilePath = tempFile.absolutePath,
+                    isPdf = false,
+                    pages = pages,
                 )
             }
-
-            SplitSourceFile(
-                id = id,
-                uri = uri,
-                fileName = fileName,
-                fileSizeBytes = tempFile.length(),
-                pageCount = count,
-                cachedFilePath = tempFile.absolutePath,
-                isPdf = false,
-                pages = pages,
-            )
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val lines = runCatching { tempFile.readLines() }.getOrDefault(listOf(""))
+                val chunks = lines.chunked(40).ifEmpty { listOf(listOf("")) }
+                chunks.forEachIndexed { i, chunk ->
+                    val thumbFile = File(thumbsDir, "thumb_$i.jpg")
+                    renderTextThumb(chunk, thumbFile)
+                    pages.add(
+                        SplitPageItem(
+                            originalPageIndex = i,
+                            displayPageNumber = i + 1,
+                            thumbnailPath = thumbFile.absolutePath,
+                        ),
+                    )
+                }
+                SplitSourceFile(
+                    id = id,
+                    uri = uri,
+                    fileName = fileName,
+                    fileSizeBytes = tempFile.length(),
+                    pageCount = pages.size.coerceAtLeast(1),
+                    cachedFilePath = tempFile.absolutePath,
+                    isPdf = false,
+                    pages = pages,
+                )
+            }
+            else -> throw IllegalArgumentException("Unsupported file format for Split.")
         }
+    }
+
+    private fun renderTextThumb(lines: List<String>, outFile: File) {
+        val bmp = createBitmap(240, 320)
+        bmp.eraseColor(android.graphics.Color.WHITE)
+        val canvas = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.DKGRAY
+            textSize = 9f
+        }
+        var y = 16f
+        for (line in lines.take(28)) {
+            if (y > 308f) break
+            canvas.drawText(line.take(36), 10f, y, paint)
+            y += 10f
+        }
+        FileOutputStream(outFile).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 80, out) }
+        bmp.recycle()
     }
 
     /**
@@ -181,8 +237,8 @@ class PdfSplitManager @Inject constructor(
         ranges: List<SplitFileRange>,
         rearrangedPages: List<SplitPageItem>,
     ): List<SplitOutputItem> = withContext(dispatchers.io) {
-        val baseName = source.fileName.removeSuffix(".pdf").removeSuffix(".PDF")
-            .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
+        val baseName = source.fileName.substringBeforeLast('.', source.fileName)
+        val family = FileFormatSupport.detectFamily(source.fileName)
         val outputDir = File(context.cacheDir, "split_outputs_${System.currentTimeMillis()}").apply { mkdirs() }
         val outputList = mutableListOf<SplitOutputItem>()
 
@@ -198,16 +254,11 @@ class PdfSplitManager @Inject constructor(
             }
             if (selectedSlice.isEmpty()) continue
 
-            val outFileName = "${baseName}_part_${idx + 1}.pdf"
-            val outFile = File(outputDir, outFileName)
-
-            val pageDataList = renderPagesToJpegData(source, selectedSlice)
-            PdfCompressManager.writeJpegStreamsToPdf(pageDataList, outFile, 0L)
-
+            val outFile = writeSplitSlice(source, family, selectedSlice, outputDir, "${baseName}_part_${idx + 1}")
             outputList.add(
                 SplitOutputItem(
                     file = outFile,
-                    fileName = outFileName,
+                    fileName = outFile.name,
                     fileSizeBytes = outFile.length(),
                     pageCount = selectedSlice.size,
                     previewThumbnailPath = selectedSlice.firstOrNull()?.thumbnailPath,
@@ -227,25 +278,64 @@ class PdfSplitManager @Inject constructor(
     ): List<SplitOutputItem> = withContext(dispatchers.io) {
         if (selectedPages.isEmpty()) return@withContext emptyList()
 
-        val baseName = source.fileName.removeSuffix(".pdf").removeSuffix(".PDF")
-            .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
+        val baseName = source.fileName.substringBeforeLast('.', source.fileName)
+        val family = FileFormatSupport.detectFamily(source.fileName)
         val outputDir = File(context.cacheDir, "split_outputs_${System.currentTimeMillis()}").apply { mkdirs() }
 
-        val outFileName = "${baseName}_custom_split.pdf"
-        val outFile = File(outputDir, outFileName)
-
-        val pageDataList = renderPagesToJpegData(source, selectedPages)
-        PdfCompressManager.writeJpegStreamsToPdf(pageDataList, outFile, 0L)
+        val outFile = writeSplitSlice(source, family, selectedPages, outputDir, "${baseName}_custom_split")
 
         listOf(
             SplitOutputItem(
                 file = outFile,
-                fileName = outFileName,
+                fileName = outFile.name,
                 fileSizeBytes = outFile.length(),
                 pageCount = selectedPages.size,
                 previewThumbnailPath = selectedPages.firstOrNull()?.thumbnailPath,
             ),
         )
+    }
+
+    private fun writeSplitSlice(
+        source: SplitSourceFile,
+        family: ToolFileFamily,
+        selectedSlice: List<SplitPageItem>,
+        outputDir: File,
+        baseOutName: String,
+    ): File {
+        return when (family) {
+            ToolFileFamily.WORD -> {
+                val outFile = File(outputDir, "$baseOutName.docx")
+                val srcFile = File(source.cachedFilePath)
+                val wordPages = FileFormatSupport.extractWordPages(srcFile)
+                val selectedWordPages = selectedSlice.mapNotNull { pageItem ->
+                    wordPages.getOrNull(pageItem.originalPageIndex)
+                }.ifEmpty {
+                    listOf(FileFormatSupport.WordPageContent(emptyList()))
+                }
+                FileFormatSupport.writeWordPagesToDocx(selectedWordPages, outFile)
+                outFile
+            }
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val ext = if (family == ToolFileFamily.CSV) "csv" else "txt"
+                val outFile = File(outputDir, "$baseOutName.$ext")
+                val allLines = runCatching { File(source.cachedFilePath).readLines() }.getOrDefault(listOf(""))
+                val totalPages = source.pageCount.coerceAtLeast(1)
+                val linesPerPage = (allLines.size.toFloat() / totalPages).coerceAtLeast(1f)
+                val selectedLines = selectedSlice.flatMap { pageItem ->
+                    val start = (pageItem.originalPageIndex * linesPerPage).toInt().coerceIn(0, allLines.size)
+                    val end = (((pageItem.originalPageIndex + 1) * linesPerPage).toInt() + 1).coerceIn(start, allLines.size)
+                    allLines.subList(start, end)
+                }
+                outFile.writeText(selectedLines.joinToString("\n"))
+                outFile
+            }
+            else -> {
+                val outFile = File(outputDir, "$baseOutName.pdf")
+                val pageDataList = renderPagesToJpegData(source, selectedSlice)
+                PdfCompressManager.writeJpegStreamsToPdf(pageDataList, outFile, 0L)
+                outFile
+            }
+        }
     }
 
     private fun renderPagesToJpegData(
@@ -328,16 +418,23 @@ class PdfSplitManager @Inject constructor(
         originalFileName: String,
         partIndex: Int,
     ): ExportedFile = withContext(dispatchers.io) {
-        val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
-            .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
-        val downloadName = appendKagzioToFileName("$baseName split part $partIndex", "pdf")
+        val baseName = originalFileName.substringBeforeLast('.', originalFileName)
+        val ext = item.file.extension.lowercase().ifBlank { "pdf" }
+        val mime = when (ext) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "txt" -> "text/plain"
+            "csv" -> "text/csv"
+            else -> "application/octet-stream"
+        }
+        val downloadName = appendKagzioToFileName("$baseName split part $partIndex", ext)
 
-        val exported = publishToDownloads(item.file, downloadName)
+        val exported = publishToDownloads(item.file, downloadName, mime)
 
         notificationHelper.showDownloadNotification(
             fileName = downloadName,
             uri = exported.uri,
-            mimeType = "application/pdf",
+            mimeType = mime,
         )
 
         exported
@@ -362,12 +459,12 @@ class PdfSplitManager @Inject constructor(
         items: List<SplitOutputItem>,
         originalFileName: String,
     ): ExportedFile = withContext(dispatchers.io) {
-        val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
-            .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
+        val baseName = originalFileName.substringBeforeLast('.', originalFileName)
         val zipFile = File(context.cacheDir, "${baseName}_split_${System.currentTimeMillis()}.zip")
         java.util.zip.ZipOutputStream(FileOutputStream(zipFile).buffered()).use { zos ->
             items.forEachIndexed { index, item ->
-                val entryName = appendKagzioToFileName("$baseName split part ${index + 1}", "pdf")
+                val ext = item.file.extension.lowercase().ifBlank { "pdf" }
+                val entryName = appendKagzioToFileName("$baseName split part ${index + 1}", ext)
                 zos.putNextEntry(java.util.zip.ZipEntry(entryName))
                 item.file.inputStream().use { input -> input.copyTo(zos) }
                 zos.closeEntry()

@@ -89,8 +89,15 @@ fun DocumentScreen(
                     }
 
                     is DocumentEvent.ShareReady -> {
+                        val shareMime = when (event.fileName.substringAfterLast('.', "pdf").lowercase()) {
+                            "txt" -> "text/plain"
+                            "csv" -> "text/csv"
+                            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            "doc" -> "application/msword"
+                            else -> "application/pdf"
+                        }
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/pdf"
+                            type = shareMime
 
                             putExtra(Intent.EXTRA_STREAM, event.uri.toUri())
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

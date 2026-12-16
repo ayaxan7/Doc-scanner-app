@@ -47,35 +47,56 @@ class PdfCompressManager @Inject constructor(
 ) {
 
     /**
-     * Reads a PDF from a content Uri, copies it to local cache,
-     * and extracts page count and metadata.
+     * Reads any supported file (PDF, Word, Image, TXT, CSV — excluding Excel) from a content Uri,
+     * copies it to local cache, and extracts page count and metadata.
      */
-    suspend fun preparePdfFile(uri: Uri): MergePdfFile = withContext(dispatchers.io) {
-        val fileName = queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}.pdf"
+    suspend fun preparePdfFile(uri: Uri): MergePdfFile = prepareCompressFile(uri)
+
+    suspend fun prepareCompressFile(uri: Uri): MergePdfFile = withContext(dispatchers.io) {
+        val mime = context.contentResolver.getType(uri)
+        val rawName = FileFormatSupport.normalizeFileName(
+            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            mime,
+        )
+        val family = FileFormatSupport.detectFamily(rawName, mime)
+        if (family == ToolFileFamily.EXCEL) {
+            throw IllegalArgumentException("Excel files are not supported by Compress.")
+        }
+        if (!FileFormatSupport.supportsTool("compress", rawName, mime)) {
+            throw IllegalArgumentException("Unsupported file format for Compress.")
+        }
+
         val tempDir = File(context.cacheDir, "compress_inputs").apply { mkdirs() }
         val id = UUID.randomUUID().toString()
-        val tempFile = File(tempDir, "${id}_$fileName")
+        val tempFile = File(tempDir, "${id}_$rawName")
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tempFile.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw AppError.Storage
+        if (!FileFormatSupport.copyUriToFile(context, uri, tempFile)) {
+            throw AppError.Storage
+        }
 
-        val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            ?: throw AppError.Storage
-
-        val pageCount = try {
-            val renderer = PdfRenderer(pfd)
-            val count = renderer.pageCount
-            renderer.close()
-            count
-        } finally {
-            pfd.close()
+        val pageCount = when (family) {
+            ToolFileFamily.PDF -> {
+                val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                    ?: throw AppError.Storage
+                try {
+                    PdfRenderer(pfd).use { it.pageCount }
+                } finally {
+                    pfd.close()
+                }
+            }
+            ToolFileFamily.WORD -> FileFormatSupport.extractWordPages(tempFile).size.coerceAtLeast(1)
+            ToolFileFamily.IMAGE -> 1
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val lines = runCatching { tempFile.readLines().size }.getOrDefault(1)
+                (lines / 40).coerceAtLeast(1)
+            }
+            else -> 1
         }
 
         MergePdfFile(
             id = id,
             uri = uri,
-            fileName = fileName,
+            fileName = rawName,
             fileSizeBytes = tempFile.length(),
             pageCount = pageCount,
             cachedFilePath = tempFile.absolutePath,
@@ -250,6 +271,170 @@ class PdfCompressManager @Inject constructor(
         }
     }
 
+    suspend fun compressAnyFile(
+        file: MergePdfFile,
+        qualityPercent: Int,
+        outputDir: File,
+        targetSizeBytes: Long? = null,
+    ): File = withContext(dispatchers.io) {
+        outputDir.mkdirs()
+        val srcFile = File(file.cachedFilePath)
+        if (!srcFile.exists()) throw AppError.Storage
+        val stamp = System.currentTimeMillis()
+        when (FileFormatSupport.detectFamily(file.fileName)) {
+            ToolFileFamily.PDF -> {
+                val out = File(outputDir, "compressed_$stamp.pdf")
+                compressPdf(file, qualityPercent, out, targetSizeBytes)
+            }
+            ToolFileFamily.WORD -> {
+                val out = File(outputDir, "compressed_$stamp.docx")
+                compressWordFile(srcFile, qualityPercent, out)
+            }
+            ToolFileFamily.IMAGE -> {
+                compressImageFile(srcFile, file.fileName, qualityPercent, outputDir, stamp)
+            }
+            ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
+                val out = File(outputDir, "compressed_$stamp.zip")
+                compressTextOrCsvToZip(srcFile, file.fileName, out)
+            }
+            else -> throw IllegalArgumentException("Unsupported file format for Compress.")
+        }
+    }
+
+    private fun compressWordFile(srcFile: File, qualityPercent: Int, outputFile: File): File {
+        val ext = srcFile.extension.lowercase()
+        val jpegQ = qualityPercent.coerceIn(25, 92)
+        val scale = (qualityPercent / 100f).coerceIn(0.45f, 0.95f)
+
+        if (ext == "docx") {
+            // Recompress embedded images inside the docx ZIP package while keeping all XML/formatting intact
+            java.util.zip.ZipFile(srcFile).use { zipIn ->
+                java.util.zip.ZipOutputStream(FileOutputStream(outputFile)).use { zipOut ->
+                    zipOut.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+                    val entries = zipIn.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        zipOut.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                        val bytes = zipIn.getInputStream(entry).use { it.readBytes() }
+                        val lower = entry.name.lowercase()
+                        val isMediaImage = lower.startsWith("word/media/") &&
+                            (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp"))
+                        if (isMediaImage) {
+                            val recompressed = recompressImageBytes(bytes, lower, jpegQ, scale)
+                            if (recompressed != null && recompressed.size < bytes.size) {
+                                zipOut.write(recompressed)
+                            } else {
+                                zipOut.write(bytes)
+                            }
+                        } else {
+                            zipOut.write(bytes)
+                        }
+                        zipOut.closeEntry()
+                    }
+                }
+            }
+            if (outputFile.length() >= srcFile.length()) {
+                srcFile.copyTo(outputFile, overwrite = true)
+            }
+            return outputFile
+        }
+
+        // Legacy .doc / .rtf / .odt -> convert paragraphs to compressed .docx
+        val lines = FileFormatSupport.readWordTextLines(srcFile)
+        org.apache.poi.xwpf.usermodel.XWPFDocument().use { doc ->
+            lines.forEach { line ->
+                doc.createParagraph().createRun().setText(line)
+            }
+            FileOutputStream(outputFile).use { fos -> doc.write(fos) }
+        }
+        return outputFile
+    }
+
+    private fun recompressImageBytes(bytes: ByteArray, name: String, quality: Int, scale: Float): ByteArray? {
+        return runCatching {
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val targetW = (bmp.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (bmp.height * scale).toInt().coerceAtLeast(1)
+            val scaled = if (targetW != bmp.width || targetH != bmp.height) {
+                Bitmap.createScaledBitmap(bmp, targetW, targetH, true).also {
+                    if (it !== bmp) bmp.recycle()
+                }
+            } else bmp
+            val baos = ByteArrayOutputStream()
+            val fmt = if (name.endsWith(".png")) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            scaled.compress(fmt, quality, baos)
+            scaled.recycle()
+            baos.toByteArray()
+        }.getOrNull()
+    }
+
+    private fun compressImageFile(
+        srcFile: File,
+        originalName: String,
+        qualityPercent: Int,
+        outputDir: File,
+        stamp: Long,
+    ): File {
+        val ext = originalName.substringAfterLast('.', "jpg").lowercase()
+        val outExt = when (ext) {
+            "webp" -> "webp"
+            else -> "jpg"
+        }
+        val outputFile = File(outputDir, "compressed_$stamp.$outExt")
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+        var sample = 1
+        val maxDim = when {
+            qualityPercent >= 80 -> 2400
+            qualityPercent >= 60 -> 1800
+            else -> 1280
+        }
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        val bmp = BitmapFactory.decodeFile(
+            srcFile.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: throw IllegalStateException("Could not decode image.")
+
+        val scale = if (qualityPercent < 75) (qualityPercent / 85f).coerceIn(0.45f, 1f) else 1f
+        val finalBmp = if (scale < 0.99f) {
+            val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+            val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bmp, w, h, true).also { if (it !== bmp) bmp.recycle() }
+        } else bmp
+
+        val format = when (outExt) {
+            "webp" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
+            else -> Bitmap.CompressFormat.JPEG
+        }
+        FileOutputStream(outputFile).use { fos ->
+            finalBmp.compress(format, qualityPercent.coerceIn(20, 95), fos)
+        }
+        finalBmp.recycle()
+
+        if (outputFile.length() >= srcFile.length() && ext == outExt) {
+            srcFile.copyTo(outputFile, overwrite = true)
+        }
+        return outputFile
+    }
+
+    private fun compressTextOrCsvToZip(srcFile: File, originalName: String, outputFile: File): File {
+        java.util.zip.ZipOutputStream(FileOutputStream(outputFile)).use { zipOut ->
+            zipOut.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+            zipOut.putNextEntry(java.util.zip.ZipEntry(originalName))
+            srcFile.inputStream().use { input -> input.copyTo(zipOut) }
+            zipOut.closeEntry()
+        }
+        return outputFile
+    }
+
     /**
      * Compresses the PDF to closely match the desired [targetSizeBytes] (or [qualityPercent]).
      * Uses target-budget allocation, adaptive resolution & JPEG quality, and exact padding calibration
@@ -396,42 +581,57 @@ class PdfCompressManager @Inject constructor(
         val appDocDir = File(context.filesDir, "documents/compressed_${System.currentTimeMillis()}").apply { mkdirs() }
         val savedPagePaths = mutableListOf<String>()
 
-        // Render first page as thumbnail
-        val pfd = ParcelFileDescriptor.open(compressedPdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
-        if (pfd != null) {
-            try {
-                val renderer = PdfRenderer(pfd)
-                if (renderer.pageCount > 0) {
-                    val page = renderer.openPage(0)
-                    val w = 360
-                    val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
-                    val bitmap = createBitmap(w, h)
-                    bitmap.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
+        val family = FileFormatSupport.detectFamily(compressedPdfFile.name)
+        when (family) {
+            ToolFileFamily.PDF -> {
+                val pfd = ParcelFileDescriptor.open(compressedPdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                if (pfd != null) {
+                    try {
+                        val renderer = PdfRenderer(pfd)
+                        if (renderer.pageCount > 0) {
+                            val page = renderer.openPage(0)
+                            val w = 360
+                            val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+                            val bitmap = createBitmap(w, h)
+                            bitmap.eraseColor(android.graphics.Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
 
-                    val thumbFile = File(appDocDir, "thumb.jpg")
-                    FileOutputStream(thumbFile).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            val thumbFile = File(appDocDir, "thumb.jpg")
+                            FileOutputStream(thumbFile).use { out ->
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            }
+                            savedPagePaths.add(thumbFile.absolutePath)
+                            bitmap.recycle()
+                        }
+                        renderer.close()
+                    } catch (_: Exception) {}
+                    finally {
+                        pfd.close()
                     }
-                    savedPagePaths.add(thumbFile.absolutePath)
-                    bitmap.recycle()
                 }
-                renderer.close()
-            } catch (_: Exception) {}
-            finally {
-                pfd.close()
             }
+            ToolFileFamily.IMAGE -> {
+                val thumbFile = File(appDocDir, "thumb.jpg")
+                compressedPdfFile.copyTo(thumbFile, overwrite = true)
+                savedPagePaths.add(thumbFile.absolutePath)
+            }
+            else -> Unit
         }
 
-        val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
+        val baseName = originalFileName.substringBeforeLast('.', originalFileName)
         val initialTitle = "$baseName compressed"
+        val docType = when (family) {
+            ToolFileFamily.WORD -> if (compressedPdfFile.extension.equals("doc", true)) DocumentType.DOC else DocumentType.DOCX
+            ToolFileFamily.CSV -> DocumentType.CSV
+            else -> DocumentType.SCANNED
+        }
 
         val docId = documentRepository.saveDocument(
             title = initialTitle,
             createdAt = System.currentTimeMillis(),
             pagePaths = savedPagePaths,
-            documentType = DocumentType.SCANNED.storedValue,
+            documentType = docType.storedValue,
             sourcePath = compressedPdfFile.absolutePath,
             thumbnailPath = savedPagePaths.firstOrNull(),
         )
@@ -482,25 +682,36 @@ class PdfCompressManager @Inject constructor(
         compressedPdfFile: File,
         originalFileName: String,
     ): ExportedFile = withContext(dispatchers.io) {
-        val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
-        val fileName = appendKagzioToFileName("$baseName compressed", "pdf")
-        val exportedFile = publishToDownloads(compressedPdfFile, fileName)
+        val baseName = originalFileName.substringBeforeLast('.', originalFileName)
+        val outExt = compressedPdfFile.extension.lowercase().ifBlank { "pdf" }
+        val mimeType = when (outExt) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "zip" -> "application/zip"
+            else -> "application/octet-stream"
+        }
+        val fileName = appendKagzioToFileName("$baseName compressed", outExt)
+        val exportedFile = publishToDownloads(compressedPdfFile, fileName, mimeType)
 
         // Show download notification
         notificationHelper.showDownloadNotification(
             fileName = fileName,
             uri = exportedFile.uri,
-            mimeType = "application/pdf",
+            mimeType = mimeType,
         )
 
         exportedFile
     }
 
-    private fun publishToDownloads(sourceFile: File, fileName: String): ExportedFile {
+    private fun publishToDownloads(sourceFile: File, fileName: String, mimeType: String): ExportedFile {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ScanApp")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }

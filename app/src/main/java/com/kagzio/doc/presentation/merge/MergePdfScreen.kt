@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -155,7 +156,10 @@ fun MergePdfScreen(
         }
     }
 
-    val openPicker: () -> Unit = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+    val openPicker: () -> Unit = {
+        val mimes = com.kagzio.doc.data.file.FileFormatSupport.mimeTypesForFamily(uiState.lockedFamily)
+        pdfPickerLauncher.launch(mimes)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -232,6 +236,25 @@ fun MergePdfScreen(
         PagePreviewDialog(
             bitmap = bitmap,
             onDismiss = viewModel::dismissPreview,
+        )
+    }
+    uiState.previewHtmlPath?.let { htmlPath ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPreview,
+            confirmButton = {
+                Button(onClick = viewModel::dismissPreview) {
+                    Text("Close", style = tightStyle(14, FontWeight.Medium, Color.White))
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp),
+                ) {
+                    com.kagzio.doc.presentation.document.ReadOnlyWordHtml(htmlPath)
+                }
+            },
         )
     }
 
@@ -497,7 +520,7 @@ private fun DropZoneBox(onChooseFiles: () -> Unit) {
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
             ) {
-                Text("Choose PDF files", style = tightStyle(14, FontWeight.Medium, Color.White))
+                Text("Choose files", style = tightStyle(14, FontWeight.Medium, Color.White))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -686,90 +709,44 @@ private fun PreviewSection(
     mergedFileSize: Long,
     mergedOutputPath: String?,
 ) {
-    val pageBitmaps = remember(mergedOutputPath) {
-        mergedOutputPath?.let { path ->
-            try {
-                val file = File(path)
-                if (!file.exists()) return@let null
-                val pfd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
-                val renderer = android.graphics.pdf.PdfRenderer(pfd)
-                if (renderer.pageCount > 0) {
-                    val pages = (0 until renderer.pageCount).map { index ->
-                        val page = renderer.openPage(index)
-                        val w = 600
-                        val h = (w * page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
-                        val bmp = createBitmap(w, h)
-                        bmp.eraseColor(android.graphics.Color.WHITE)
-                        page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        page.close()
-                        bmp
-                    }
-                    renderer.close()
-                    pfd.close()
-                    pages
-                } else {
-                    renderer.close()
-                    pfd.close()
-                    emptyList()
-                }
-            } catch (_: Exception) { null }
-        }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
     ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F9FC)),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Output preview",
+                style = tightStyle(15, FontWeight.SemiBold),
+            )
+            Box(
+                modifier = Modifier
+                    .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Output preview",
-                            style = tightStyle(15, FontWeight.SemiBold),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = "$mergedPageCount pages merged",
-                                style = tightStyle(11, color = PrimaryBlue),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pageBitmaps.orEmpty().forEachIndexed { index, bitmap ->
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "Page ${index + 1}",
-                                contentScale = ContentScale.FillWidth,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFE5E7EB)),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(text = "KAGZIO merged.pdf", style = tightStyle(14, FontWeight.Medium))
-                    Text(text = formatFileSize(mergedFileSize), style = tightStyle(12, color = TextGray))
-                }
+                Text(
+                    text = "$mergedPageCount pages merged",
+                    style = tightStyle(11, color = PrimaryBlue),
+                )
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (mergedOutputPath != null) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                com.kagzio.doc.presentation.components.UniversalFilePreview(mergedOutputPath)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            val outName = File(mergedOutputPath).name
+            Text(text = outName, style = tightStyle(14, FontWeight.Medium))
+            Text(text = formatFileSize(mergedFileSize), style = tightStyle(12, color = TextGray))
+        } else {
+            Text("Merged file is unavailable.", style = tightStyle(14, color = TextGray))
         }
     }
 }
@@ -793,7 +770,7 @@ private fun BottomActionButton(
             onContinue,
         )
         MergePdfStep.ORDER -> Triple(
-            "Merge ${uiState.files.size} PDFs",
+            "Merge ${uiState.files.size} files",
             !uiState.isLoading,
             onMerge,
         )
@@ -820,11 +797,14 @@ private fun BottomActionButton(
             if (uiState.step == MergePdfStep.ORDER) {
                 Icon(painter = painterResource(id = R.drawable.ic_merge), contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
+            } else if (uiState.step == MergePdfStep.PREVIEW) {
+                Icon(imageVector = Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
             }
             Text(text, style = tightStyle(15, FontWeight.SemiBold, Color.White))
         }
         if (uiState.step == MergePdfStep.PREVIEW) {
-            MoreToolsMenu("merge", onMoreTool, Modifier.weight(1f))
+            MoreToolsMenu("merge", onMoreTool, Modifier.weight(1f), outputFilePath = uiState.mergedOutputPath)
         }
     }
 }
