@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,8 +66,6 @@ fun SummaryPage(
         return
     }
     val pagePaths = uiState.pagePaths
-    val totalPages = pagePaths.size
-    val pagerState = rememberPagerState(pageCount = { totalPages })
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -89,17 +87,28 @@ fun SummaryPage(
                     .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (pagePaths.isNotEmpty()) {
-                    HorizontalPager(
-                        state = pagerState,
+                if (uiState.wordPreviewPath != null) {
+                    ReadOnlyWordHtml(uiState.wordPreviewPath)
+                } else if (pagePaths.isNotEmpty()) {
+                    LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                    ) { index ->
-                        AsyncImage(
-                            model = File(pagePaths[index]),
-                            contentDescription = "Document page ${index + 1}",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(pagePaths) { index, path ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "Page ${index + 1} of ${pagePaths.size}",
+                                    color = TextGray,
+                                    fontSize = 12.sp,
+                                )
+                                AsyncImage(
+                                    model = File(path),
+                                    contentDescription = "Document page ${index + 1}",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     }
                 } else {
                     Text(text = "No document preview", color = TextGray, fontSize = 13.sp)

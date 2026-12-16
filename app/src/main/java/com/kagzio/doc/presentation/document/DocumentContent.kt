@@ -82,9 +82,9 @@ fun DocumentContent(
                 onSave = onSave,
                 onDownload = onDownload,
                 isExporting = isExporting,
-                showEditIcon = previewMode || uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls,
+                showEditIcon = previewMode,
                 onEditClick = onEnterEditMode,
-                onSummarizeClick = if (previewMode || uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls) onSummarize else null,
+                onSummarizeClick = if (previewMode) onSummarize else null,
             )
 
             when {
@@ -94,7 +94,7 @@ fun DocumentContent(
                 )
                 (uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls) && openSummary -> SummaryPage(uiState, onDownload, onShare)
                 uiState.isDocx || uiState.isDoc -> {
-                    uiState.wordPreviewPath?.let { ReadOnlyPdfPages(it) }
+                    uiState.wordPreviewPath?.let { ReadOnlyWordHtml(it) }
                         ?: androidx.compose.material3.Text(uiState.previewError ?: "Word preview is unavailable.", Modifier.padding(20.dp))
                 }
                 uiState.isXlsx || uiState.isXls -> {

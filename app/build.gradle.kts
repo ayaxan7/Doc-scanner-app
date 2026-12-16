@@ -100,10 +100,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation("com.aspose:aspose-words:25.6:android.via.java") {
-        // The shared Java POM pulls desktop ImageIO/JOGL; Android uses the standalone classifier.
-        isTransitive = false
-    }
+
     implementation("com.google.android.play:review:2.0.2")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

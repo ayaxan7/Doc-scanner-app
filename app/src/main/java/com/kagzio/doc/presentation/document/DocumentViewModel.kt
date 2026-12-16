@@ -95,7 +95,7 @@ class DocumentViewModel @Inject constructor(
     private val docxParser: DocxParser? = null,
     private val docxThumbnailGenerator: DocxThumbnailGenerator? = null,
     private val docxPageRenderer: DocxPageRenderer,
-    private val wordPdfRenderer: com.kagzio.doc.core.docx.WordPdfRenderer? = null,
+    private val wordHtmlRenderer: com.kagzio.doc.core.docx.WordHtmlRenderer? = null,
     private val docParser: DocParser? = null,
     private val xlsParser: XlsParser? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
@@ -709,7 +709,7 @@ class DocumentViewModel @Inject constructor(
                 var previewError: String? = null
                 if (effectiveIsDocx || effectiveIsDoc) {
                     try {
-                        wordPreviewPath = requireNotNull(wordPdfRenderer).render(File(requireNotNull(loaded.sourcePath)))
+                        wordPreviewPath = requireNotNull(wordHtmlRenderer).render(File(requireNotNull(loaded.sourcePath)))
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { previewError = "Unable to preview this Word file: ${e.message}" }
                     catch (e: LinkageError) { previewError = "The Word renderer could not load this document." }
@@ -827,6 +827,7 @@ class DocumentViewModel @Inject constructor(
                 }
 
             }
+            _uiState.update { it.copy(isPreparing = false) }
             prepareTitle()
         }
     }
@@ -842,7 +843,7 @@ class DocumentViewModel @Inject constructor(
                 val title = documentAnalyzer?.generateTitle(input)?.trim().orEmpty()
                 if (title.isNotBlank()) {
                     val name = "KAGZIO " + title.removePrefix("KAGZIO ").replace(Regex("[/\\\\:*?\"<>|]"), "").take(120)
-                    documentRepository?.updateDocument(currentDocumentId, name, loaded.pagePaths.size, loaded.pagePaths)
+                    documentRepository?.updateDocument(currentDocumentId, name, loaded.pagePaths.size, loaded.pagePaths, uiState.value.documentType.storedValue, loaded.sourcePath)
                     document = loaded.copy(title = name)
                     _uiState.update { it.copy(title = name) }
                 }

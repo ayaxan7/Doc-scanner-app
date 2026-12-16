@@ -127,3 +127,49 @@ private fun columnName(index: Int): String {
     while (value > 0) { value--; label = ('A' + value % 26) + label; value /= 26 }
     return label
 }
+
+@Composable
+fun ReadOnlyWordHtml(path: String) {
+    val html by produceState<String?>(null, path) {
+        value = withContext(Dispatchers.IO) {
+            try { File(path).readText() } catch (_: Exception) { "<p>Unable to load Word preview. Please reopen the file.</p>" }
+        }
+    }
+    if (html == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return }
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            android.webkit.WebView(context).apply {
+                // Keep swipes inside the embedded document instead of letting the
+                // surrounding summary scroll container intercept the gesture.
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN ->
+                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL ->
+                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                    false
+                }
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkLoads = true
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?) = true
+                }
+            }
+        },
+        update = { web ->
+            if (web.tag != path) {
+                web.tag = path
+                web.loadDataWithBaseURL(null, html!!, "text/html", "UTF-8", null)
+            }
+        },
+        onRelease = { it.stopLoading(); it.destroy() },
+    )
+}

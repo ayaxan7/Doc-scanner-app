@@ -9,7 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.runtime.mutableStateOf
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.core.ui.UiText
-import com.kagzio.doc.core.docx.WordPdfRenderer
+import com.kagzio.doc.core.docx.WordHtmlRenderer
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.zip.ZipEntry
@@ -62,22 +62,20 @@ class OfficeViewerTest {
         return file
     }
 
-    @Test fun wordRendersMultipleScrollableReadOnlyPages(): Unit = runBlocking {
+    @Test fun wordRendersReadOnlyHtml(): Unit = runBlocking {
         val source = zipFile(".docx", mapOf(
             "[Content_Types].xml" to """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""",
             "_rels/.rels" to """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""",
             "word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Layout test: first page</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/><w:t>Second page</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>"""
         ))
-        val rendered = File(WordPdfRenderer(context).render(source))
+        val rendered = File(WordHtmlRenderer(context).render(source))
         try {
-            ParcelFileDescriptor.open(rendered, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { assertTrue("Word page break must survive rendering", it.pageCount >= 2) }
-            }
-            compose.setContent { ReadOnlyPdfPages(rendered.path) }
-            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("Page 1").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
-            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("Page 2").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("Page 2").assertIsDisplayed()
+            val html = rendered.readText()
+            assertTrue(html.contains("Layout test: first page"))
+            assertTrue(html.contains("Second page"))
+            assertTrue(!html.contains("Aspose"))
+            compose.setContent { ReadOnlyWordHtml(rendered.path) }
+            compose.waitForIdle()
             compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         } finally { source.delete() }
     }

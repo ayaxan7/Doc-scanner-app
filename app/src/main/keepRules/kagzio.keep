@@ -39,12 +39,7 @@
 -dontwarn org.openxmlformats.schemas.**
 -dontwarn org.apache.xmlbeans.**
 
-# Aspose's optional LDAP certificate lookup is not used by local Word-to-PDF previews.
--dontwarn javax.naming.NamingException
--dontwarn javax.naming.directory.Attribute
--dontwarn javax.naming.directory.Attributes
--dontwarn javax.naming.directory.DirContext
--dontwarn javax.naming.directory.InitialDirContext
+
 
 # Razorpay checkout uses reflection and Javascript interfaces in release builds.
 # POI initializes these Log4j factories by reflective no-argument construction.

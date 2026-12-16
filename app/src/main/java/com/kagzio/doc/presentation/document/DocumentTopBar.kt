@@ -107,15 +107,8 @@ fun DocumentTopBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-        } else {
-            val context = LocalContext.current
-            TopBarAction(
-                painter = painterResource(R.drawable.ic_save),
-                contentDescription = "Save",
-                onClick = onSave,
-                isLoading = false,
-            )
         }
+
 //        TopBarAction(
 //            painter = painterResource(R.drawable.ic_save),
 //            contentDescription = "Save",

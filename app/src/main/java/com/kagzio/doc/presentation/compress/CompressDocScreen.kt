@@ -565,12 +565,11 @@ private fun CompressPreviewSection(
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Output preview", style = tightStyle(15, FontWeight.SemiBold))
         Spacer(Modifier.height(8.dp))
-        val output = compressedOutputPath
-        if (output != null) {
+        if (compressedOutputPath != null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                com.kagzio.doc.presentation.document.ReadOnlyPdfPages(output)
+                com.kagzio.doc.presentation.document.ReadOnlyPdfPages(compressedOutputPath)
             }
-            Text(File(output).name, style = tightStyle(14, FontWeight.Medium))
+            Text(File(compressedOutputPath).name, style = tightStyle(14, FontWeight.Medium))
             Text(formatFileSize(compressedFileSize), style = tightStyle(12, color = TextGray))
         } else {
             Text("Compressed file is unavailable. Please try compressing again.")
