@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 fun DocumentScreen(
     viewModel: DocumentViewModel = hiltViewModel(),
     onBack: () -> Unit,
+    onNavigateHome: () -> Unit = onBack,
     onAddPage: () -> Unit,
     pendingScanPages: PendingScanPagesHolder,
     onCsvTextChanged: (String) -> Unit = { _ -> },
@@ -106,7 +107,7 @@ fun DocumentScreen(
                     }
 
                     is DocumentEvent.Deleted -> {
-                        onBack()
+                        onNavigateHome()
                     }
                 }
             }

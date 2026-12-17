@@ -465,6 +465,7 @@ fun AppNavGraph(
             DocumentScreen(
                 initialSummary = remember(backStackEntry) { navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>("open_output_summary") == true },
                 onBack = { navController.popBackStack() },
+                onNavigateHome = { navController.popBackStack(Routes.Home.path, inclusive = false) },
                 onAddPage = {
                     runProtectedTool("ocr") {
                         pendingScanPages.appendToDocumentId.value = docId

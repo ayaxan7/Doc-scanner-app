@@ -47,14 +47,30 @@ class DocumentRepositoryImpl @Inject constructor(
 
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
+    private fun isEmptyDocument(entity: DocumentEntity): Boolean {
+        val type = com.kagzio.doc.domain.model.DocumentType.fromStoredValue(entity.documentType)
+        if (type == com.kagzio.doc.domain.model.DocumentType.SCANNED) {
+            return entity.pagePaths.isEmpty() && entity.pageCount <= 0 && entity.sourcePath.isNullOrBlank()
+        }
+        return entity.sourcePath.isNullOrBlank() && entity.pagePaths.isEmpty()
+    }
+
     override fun observeDocuments(): Flow<List<Document>> =
         combine(documentDao.observeDocuments(), authUserStore.user) { entities, user ->
-            entities.filter { it.ownerUserId == user?.id.orEmpty() }.map { it.toDomain(pageSizeProvider) }
+            val owned = entities.filter { it.ownerUserId == user?.id.orEmpty() }
+            val (emptyDocs, validDocs) = owned.partition { isEmptyDocument(it) }
+            if (emptyDocs.isNotEmpty()) {
+                emptyDocs.forEach { documentDao.deleteDocumentById(it.id) }
+            }
+            validDocs.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun getAllDocuments(): List<Document> =
         withContext(dispatchers.io) {
-            documentDao.getAllDocuments().filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+            val owned = documentDao.getAllDocuments().filter { it.ownerUserId == owner }
+            val (emptyDocs, validDocs) = owned.partition { isEmptyDocument(it) }
+            emptyDocs.forEach { documentDao.deleteDocumentById(it.id) }
+            validDocs.map { it.toDomain(pageSizeProvider) }
         }
 
     override suspend fun searchDocuments(query: String): List<Document> =
@@ -63,13 +79,17 @@ class DocumentRepositoryImpl @Inject constructor(
             if (trimmed.isEmpty()) {
                 emptyList()
             } else {
-                documentDao.searchDocuments(trimmed).filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+                documentDao.searchDocuments(trimmed)
+                    .filter { it.ownerUserId == owner && !isEmptyDocument(it) }
+                    .map { it.toDomain(pageSizeProvider) }
             }
         }
 
     override suspend fun getDocumentStats(): DocumentStats =
         withContext(dispatchers.io) {
-            val documents = documentDao.getAllDocuments().filter { it.ownerUserId == owner }.map { it.toDomain(pageSizeProvider) }
+            val documents = documentDao.getAllDocuments()
+                .filter { it.ownerUserId == owner && !isEmptyDocument(it) }
+                .map { it.toDomain(pageSizeProvider) }
             DocumentStats(
                 documentCount = documents.size,
                 pageCount = documents.sumOf { it.pageCount },

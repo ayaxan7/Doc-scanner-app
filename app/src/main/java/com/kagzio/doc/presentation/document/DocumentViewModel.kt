@@ -818,10 +818,18 @@ class DocumentViewModel @Inject constructor(
                 }
 
             } else {
+                val validPages = loaded.pagePaths.filter { it.isNotBlank() && File(it).exists() }
+                if (validPages.isEmpty() && (loaded.sourcePath.isNullOrBlank() || !File(loaded.sourcePath).let { it.exists() && it.length() > 0L })) {
+                    if (currentDocumentId > 0L) {
+                        documentRepository?.deleteDocument(currentDocumentId)
+                    }
+                    _events.send(DocumentEvent.Deleted(currentDocumentId))
+                    return@launch
+                }
                 _uiState.update {
                     it.copy(
                         title = loaded.title,
-                        pagePaths = loaded.pagePaths,
+                        pagePaths = validPages,
                         documentType = loaded.documentType,
                         sourcePath = loaded.sourcePath,
                         summary = loaded.analysis?.summary.orEmpty(),
@@ -1532,7 +1540,9 @@ class DocumentViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (updated.isEmpty()) {
-                documentRepository?.deleteDocument(currentDocumentId)
+                if (currentDocumentId > 0L) {
+                    documentRepository?.deleteDocument(currentDocumentId)
+                }
                 _events.send(DocumentEvent.Deleted(currentDocumentId))
             } else {
                 documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)

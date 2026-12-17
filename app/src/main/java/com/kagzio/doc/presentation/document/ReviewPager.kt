@@ -111,6 +111,10 @@ fun ReviewPager(
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
+    if (totalPages == 0) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
     val requestSummary = LocalRequestSummary.current
     var selectedTab by remember(previewMode, openSummary) { mutableStateOf(if (openSummary) 1 else 0) }
     val coroutineScope = rememberCoroutineScope()
