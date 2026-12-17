@@ -55,10 +55,10 @@ class BillingRepository @Inject constructor(
         }
     }
 
-    private fun friendlyMessage(code: Int): String = when {
-        code == 401 -> "Please sign in again to continue."
-        code == 503 -> "Payments are unavailable right now. Please try again later."
-        code in 500..599 -> "Something went wrong on our end. Please try again."
+    private fun friendlyMessage(code: Int): String = when (code) {
+        401 -> "Please sign in again to continue."
+        503 -> "Payments are unavailable right now. Please try again later."
+        in 500..599 -> "Something went wrong on our end. Please try again."
         else -> "We couldn't complete that request. Please try again."
     }
 

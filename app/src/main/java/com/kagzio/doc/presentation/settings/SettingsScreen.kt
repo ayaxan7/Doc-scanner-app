@@ -148,6 +148,7 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsContent(
+    modifier: Modifier = Modifier,
     versionName: String,
     appLockEnabled: Boolean,
     notificationsEnabled: Boolean,
@@ -159,7 +160,6 @@ fun SettingsContent(
     onFavouriteDocumentsToggle: (Boolean) -> Unit = {},
     onCloudSyncToggle: (Boolean) -> Unit = {},
     onShareApp: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
