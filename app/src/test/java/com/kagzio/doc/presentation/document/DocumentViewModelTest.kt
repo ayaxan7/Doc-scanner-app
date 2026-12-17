@@ -75,6 +75,7 @@ class DocumentViewModelTest {
         createdAt = 1_760_000_000_000L,
         pagePaths = listOf("/tmp/page-1.jpg"),
         analysis = analysed,
+        folderId = "folder-1", // Already categorized; these tests isolate analysis/export behavior.
     )
 
     private fun createViewModel(
@@ -98,9 +99,14 @@ class DocumentViewModelTest {
     }
 
     @Test
-    fun `loads the document then analyses it`() = runTest(dispatcher) {
+    fun `loads the document and analyses only when requested`() = runTest(dispatcher) {
         analyzer.result = analysis
         val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertTrue(analyzer.inputs.isEmpty())
+        assertTrue(repository.analysisUpdates.isEmpty())
+        assertEquals("", viewModel.uiState.value.summary)
+        viewModel.requestSummary()
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -116,6 +122,8 @@ class DocumentViewModelTest {
     fun `the analysis is persisted`() = runTest(dispatcher) {
         analyzer.result = analysis
         val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.requestSummary()
         advanceUntilIdle()
 
         assertEquals(listOf(1L to analysis), repository.analysisUpdates)
@@ -141,6 +149,8 @@ class DocumentViewModelTest {
         )
         val viewModel = createViewModel()
         advanceUntilIdle()
+        viewModel.requestSummary()
+        advanceUntilIdle()
 
         assertEquals("Document · 14 Oct 2026", viewModel.uiState.value.title)
     }
@@ -149,6 +159,8 @@ class DocumentViewModelTest {
     fun `an export uses the ai title`() = runTest(dispatcher) {
         analyzer.result = analysis
         val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.requestSummary()
         advanceUntilIdle()
         exporter.exported = ExportedFile("October_Invoice.pdf", "content://downloads/1")
 
@@ -163,6 +175,8 @@ class DocumentViewModelTest {
         analyzer.failure = AppError.Network
         val viewModel = createViewModel()
         advanceUntilIdle()
+        viewModel.requestSummary()
+        advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals(false, state.isAnalysing)
@@ -176,11 +190,13 @@ class DocumentViewModelTest {
         analyzer.failure = AppError.Network
         val viewModel = createViewModel()
         advanceUntilIdle()
+        viewModel.requestSummary()
+        advanceUntilIdle()
         assertNotNull(viewModel.uiState.value.analysisError)
 
         analyzer.failure = null
         analyzer.result = analysis
-        viewModel.retry()
+        viewModel.requestSummary()
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.analysisError)

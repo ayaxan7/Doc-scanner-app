@@ -2,6 +2,8 @@ package com.kagzio.doc.presentation.document
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import app.cash.turbine.test
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.xlsx.XlsxParser
@@ -162,7 +164,8 @@ class DocumentViewModelXlsxTest {
             val bytes = buildTestXlsxBytes()
             val source = sourceFile("sales.xlsx", bytes)
             val viewModel = createViewModel(xlsxDetail(source.absolutePath))
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertEquals(DocumentType.XLSX, state.documentType)
@@ -178,9 +181,11 @@ class DocumentViewModelXlsxTest {
         val bytes = buildTestXlsxBytes()
         val source = sourceFile("sales.xlsx", bytes)
         val viewModel = createViewModel(xlsxDetail(source.absolutePath))
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
 
         viewModel.updateXlsxCell(0, 1, "10")
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -194,7 +199,8 @@ class DocumentViewModelXlsxTest {
             val bytes = buildTestXlsxBytes()
             val source = sourceFile("sales.xlsx", bytes)
             val viewModel = createViewModel(xlsxDetail(source.absolutePath))
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
 
             // Verify state loaded correctly
             val xlsxDoc = viewModel.uiState.value.xlsxDocument
@@ -206,7 +212,8 @@ class DocumentViewModelXlsxTest {
 
             viewModel.events.test {
                 viewModel.download()
-                advanceUntilIdle()
+                kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
                 val event = awaitItem()
                 assertTrue(event is DocumentEvent.Downloaded)
                 assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", (event as DocumentEvent.Downloaded).mimeType)
@@ -223,12 +230,14 @@ class DocumentViewModelXlsxTest {
         val source = sourceFile("sales.xlsx", bytes)
         val originalBytes = source.readBytes()
         val viewModel = createViewModel(xlsxDetail(source.absolutePath))
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
         exporter.exported = ExportedFile("Sales Report.xlsx", "content://exports/1")
 
         viewModel.events.test {
             viewModel.share()
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
             val event = awaitItem()
             assertTrue(event is DocumentEvent.ShareReady)
             cancelAndIgnoreRemainingEvents()

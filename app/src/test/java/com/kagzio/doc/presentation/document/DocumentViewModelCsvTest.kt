@@ -2,6 +2,8 @@ package com.kagzio.doc.presentation.document
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import app.cash.turbine.test
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.data.file.DocumentCsvExporter
@@ -101,7 +103,8 @@ class DocumentViewModelCsvTest {
         runTest(dispatcher) {
             val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100\nBob,200")
             val viewModel = createViewModel(csvDetail(source.absolutePath))
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertEquals(DocumentType.CSV, state.documentType)
@@ -116,9 +119,11 @@ class DocumentViewModelCsvTest {
     fun `updating csv text marks the document dirty`() = runTest(dispatcher) {
         val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100")
         val viewModel = createViewModel(csvDetail(source.absolutePath))
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
 
         viewModel.updateCsvText("Name,Amount\nAlice,999")
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -130,12 +135,14 @@ class DocumentViewModelCsvTest {
     fun `csv download persists to the source path and exports to downloads`() = runTest(dispatcher) {
         val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100")
         val viewModel = createViewModel(csvDetail(source.absolutePath))
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
         exporter.exported = ExportedFile("Invoice.csv", "content://downloads/1")
 
         viewModel.events.test {
             viewModel.download()
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
             assertEquals(
                 DocumentEvent.Downloaded("Invoice.csv", "content://downloads/1", "text/csv"),
                 awaitItem(),
@@ -153,12 +160,14 @@ class DocumentViewModelCsvTest {
     fun `csv share exports without mutating the source path`() = runTest(dispatcher) {
         val source = sourceFile("invoice.csv", "Name,Amount\nAlice,100")
         val viewModel = createViewModel(csvDetail(source.absolutePath))
+        kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
         advanceUntilIdle()
         exporter.exported = ExportedFile("Invoice.csv", "content://exports/1")
 
         viewModel.events.test {
             viewModel.share()
-            advanceUntilIdle()
+            kotlinx.coroutines.withContext(Dispatchers.Default) { withTimeout(10_000) { viewModel.uiState.first { !it.isPreparing } } }
+        advanceUntilIdle()
             val event = awaitItem()
             assertTrue(event is DocumentEvent.ShareReady)
             cancelAndIgnoreRemainingEvents()

@@ -68,3 +68,9 @@
     public static int w(...);
     public static int e(...);
 }
+
+# Cloud sync persists these Gson payload field names on the server. They do
+# not use SerializedName, so both fields and reflective construction must survive R8.
+-keep class com.kagzio.doc.data.sync.CloudSyncRepository$FolderPayload { *; }
+-keep class com.kagzio.doc.data.sync.CloudSyncRepository$DocumentPayload { *; }
+-keep class com.kagzio.doc.data.sync.CloudSyncRepository$AssetPayload { *; }

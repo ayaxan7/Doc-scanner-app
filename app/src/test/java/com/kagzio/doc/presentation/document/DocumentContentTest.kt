@@ -20,7 +20,7 @@ class DocumentContentTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun analysedState() = DocumentUiState(
+    private fun analysedState() = DocumentUiState(isPreparing = false,
         documentId = 1L,
         isAnalysing = false,
         title = "October Invoice",
@@ -35,7 +35,8 @@ class DocumentContentTest {
         composeRule.setContent {
             ScanAppTheme {
                 DocumentContent(
-                    uiState = DocumentUiState(isAnalysing = true),
+                    uiState = DocumentUiState(isPreparing = false, isAnalysing = true),
+                    openSummary = true,
                     onBack = {},
                     onRetry = {},
                     onToolClick = {},
@@ -45,7 +46,7 @@ class DocumentContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Analyzing your document. Please wait...").assertIsDisplayed()
+        composeRule.onNodeWithText("Generating your AI summary…").assertIsDisplayed()
     }
 
     @Test
@@ -192,13 +193,14 @@ class DocumentContentTest {
         composeRule.setContent {
             ScanAppTheme {
                 DocumentContent(
-                    uiState = DocumentUiState(
+                    uiState = DocumentUiState(isPreparing = false,
                         isAnalysing = false,
                         title = "Doc",
                         analysisError = UiText.Literal("No internet connection"),
                     ),
                     onBack = {},
                     onRetry = { retries++ },
+                    openSummary = true,
                     onToolClick = {},
                     onDownload = {},
                     onShare = {},
@@ -275,13 +277,11 @@ class DocumentContentTest {
         composeRule.onNodeWithText("Edit Doc").assertDoesNotExist()
         composeRule.onNodeWithText("Summarise Doc").assertDoesNotExist()
 
-        // Summary content is visible
-        composeRule.onNodeWithText("Document Summary").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("An invoice from Acme for October.")
-            .performScrollTo().assertIsDisplayed()
+        // Read-only preview does not generate or display the summary.
+        composeRule.onNodeWithText("Document Summary").assertDoesNotExist()
 
         // Edit icon is visible in top bar and clickable
-        composeRule.onNodeWithContentDescription("Edit document").performClick()
+        composeRule.onNodeWithContentDescription("Edit").performClick()
         assertEquals(true, editClicked)
     }
 }
