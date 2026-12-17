@@ -17,7 +17,6 @@ import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.docx.DocxPageRenderer
 import com.kagzio.doc.core.error.AppError
 import com.kagzio.doc.core.notification.NotificationHelper
-import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.repository.DocumentRepository
@@ -85,7 +84,7 @@ class PdfSplitManager @Inject constructor(
     suspend fun prepareSourceFile(uri: Uri): SplitSourceFile = withContext(dispatchers.io) {
         val mime = context.contentResolver.getType(uri)
         val fileName = FileFormatSupport.normalizeFileName(
-            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            queryDisplayName(uri) ?: "Document",
             mime,
         )
         val family = FileFormatSupport.detectFamily(fileName, mime)
@@ -254,7 +253,7 @@ class PdfSplitManager @Inject constructor(
             }
             if (selectedSlice.isEmpty()) continue
 
-            val outFile = writeSplitSlice(source, family, selectedSlice, outputDir, "${baseName}_part_${idx + 1}")
+            val outFile = writeSplitSlice(source, family, selectedSlice, outputDir, "$baseName ${idx + 1}")
             outputList.add(
                 SplitOutputItem(
                     file = outFile,
@@ -282,7 +281,7 @@ class PdfSplitManager @Inject constructor(
         val family = FileFormatSupport.detectFamily(source.fileName)
         val outputDir = File(context.cacheDir, "split_outputs_${System.currentTimeMillis()}").apply { mkdirs() }
 
-        val outFile = writeSplitSlice(source, family, selectedPages, outputDir, "${baseName}_custom_split")
+        val outFile = writeSplitSlice(source, family, selectedPages, outputDir, "$baseName 1")
 
         listOf(
             SplitOutputItem(
@@ -304,7 +303,7 @@ class PdfSplitManager @Inject constructor(
     ): File {
         return when (family) {
             ToolFileFamily.WORD -> {
-                val outFile = File(outputDir, "$baseOutName.docx")
+                val outFile = File(outputDir, toolOutputName(baseOutName, "docx"))
                 val srcFile = File(source.cachedFilePath)
                 val wordPages = FileFormatSupport.extractWordPages(srcFile)
                 val selectedWordPages = selectedSlice.mapNotNull { pageItem ->
@@ -317,7 +316,7 @@ class PdfSplitManager @Inject constructor(
             }
             ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
                 val ext = if (family == ToolFileFamily.CSV) "csv" else "txt"
-                val outFile = File(outputDir, "$baseOutName.$ext")
+                val outFile = File(outputDir, toolOutputName(baseOutName, ext))
                 val allLines = runCatching { File(source.cachedFilePath).readLines() }.getOrDefault(listOf(""))
                 val totalPages = source.pageCount.coerceAtLeast(1)
                 val linesPerPage = (allLines.size.toFloat() / totalPages).coerceAtLeast(1f)
@@ -330,7 +329,7 @@ class PdfSplitManager @Inject constructor(
                 outFile
             }
             else -> {
-                val outFile = File(outputDir, "$baseOutName.pdf")
+                val outFile = File(outputDir, toolOutputName(baseOutName, "pdf"))
                 val pageDataList = renderPagesToJpegData(source, selectedSlice)
                 PdfCompressManager.writeJpegStreamsToPdf(pageDataList, outFile, 0L)
                 outFile
@@ -427,7 +426,7 @@ class PdfSplitManager @Inject constructor(
             "csv" -> "text/csv"
             else -> "application/octet-stream"
         }
-        val downloadName = appendKagzioToFileName("$baseName split part $partIndex", ext)
+        val downloadName = toolOutputName("$baseName $partIndex", ext)
 
         val exported = publishToDownloads(item.file, downloadName, mime)
 
@@ -464,13 +463,13 @@ class PdfSplitManager @Inject constructor(
         java.util.zip.ZipOutputStream(FileOutputStream(zipFile).buffered()).use { zos ->
             items.forEachIndexed { index, item ->
                 val ext = item.file.extension.lowercase().ifBlank { "pdf" }
-                val entryName = appendKagzioToFileName("$baseName split part ${index + 1}", ext)
+                val entryName = toolOutputName("$baseName ${index + 1}", ext)
                 zos.putNextEntry(java.util.zip.ZipEntry(entryName))
                 item.file.inputStream().use { input -> input.copyTo(zos) }
                 zos.closeEntry()
             }
         }
-        val downloadName = appendKagzioToFileName("$baseName split", "zip")
+        val downloadName = toolOutputName(baseName, "zip")
         val exported = publishToDownloads(zipFile, downloadName, "application/zip")
         notificationHelper.showDownloadNotification(
             fileName = downloadName,
@@ -490,7 +489,7 @@ class PdfSplitManager @Inject constructor(
     ): Long = withContext(dispatchers.io) {
         val baseName = originalFileName.removeSuffix(".pdf").removeSuffix(".PDF")
             .removeSuffix(".docx").removeSuffix(".DOCX").removeSuffix(".doc")
-        val initialTitle = "$baseName split part $partIndex"
+        val initialTitle = "$baseName $partIndex"
 
         val appDocDir = File(context.filesDir, "documents/split_${System.currentTimeMillis()}_$partIndex").apply { mkdirs() }
         val savedPagePaths = mutableListOf<String>()

@@ -143,7 +143,8 @@ fun AppNavGraph(
             when (event) {
                 is ImportViewModel.ImportEvent.Ready -> {
                     if (!event.previewMode) completeProtectedTool("image-to-pdf", event.bytesProcessed)
-                    navController.navigate(Routes.Document(0L, previewMode = false).path)
+                    // Imported files open read-only; scanning has its own edit-mode route.
+                    navController.navigate(Routes.Document(0L, previewMode = true).path)
                 }
                 is ImportViewModel.ImportEvent.Failed -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()

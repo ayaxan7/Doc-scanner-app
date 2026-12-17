@@ -17,7 +17,6 @@ import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.docx.DocxPageRenderer
 import com.kagzio.doc.core.error.AppError
 import com.kagzio.doc.core.notification.NotificationHelper
-import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.repository.DocumentRepository
@@ -122,7 +121,7 @@ class FileConvertManager @Inject constructor(
     suspend fun prepareSourceFile(uri: Uri): ConvertSourceFile = withContext(dispatchers.io) {
         val mime = context.contentResolver.getType(uri)
         val fileName = FileFormatSupport.normalizeFileName(
-            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            queryDisplayName(uri) ?: "Document",
             mime,
         )
         val family = FileFormatSupport.detectFamily(fileName, mime)
@@ -207,7 +206,7 @@ class FileConvertManager @Inject constructor(
             }
             else -> {
                 // Fallback direct copy
-                val outFile = File(outputDir, "${baseName}_$outId.${targetFormat.extension}")
+                val outFile = File(outputDir, toolOutputName(baseName, targetFormat.extension))
                 File(source.cachedFilePath).copyTo(outFile, overwrite = true)
                 ConvertedFileResult(
                     file = outFile,
@@ -245,7 +244,7 @@ class FileConvertManager @Inject constructor(
 
         if (renderedBitmaps.size <= 1) {
             // Single page: direct image file
-            val outFile = File(outputDir, "${baseName}_converted.$ext")
+            val outFile = File(outputDir, toolOutputName(baseName, ext))
             FileOutputStream(outFile).use { fos ->
                 val bmp = renderedBitmaps.firstOrNull() ?: Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
                 bmp.compress(compressFormat, quality.jpegQuality, fos)
@@ -262,10 +261,10 @@ class FileConvertManager @Inject constructor(
             )
         } else {
             // Multi-page: zip archive of all images
-            val zipFile = File(outputDir, "${baseName}_converted.zip")
+            val zipFile = File(outputDir, toolOutputName(baseName, "zip"))
             ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
                 for ((index, bmp) in renderedBitmaps.withIndex()) {
-                    val entryName = "${baseName}_page_${index + 1}.$ext"
+                    val entryName = toolOutputName("$baseName Page ${index + 1}", ext)
                     zos.putNextEntry(ZipEntry(entryName))
                     val baos = ByteArrayOutputStream()
                     bmp.compress(compressFormat, quality.jpegQuality, baos)
@@ -294,7 +293,7 @@ class FileConvertManager @Inject constructor(
         outputDir: File,
         outId: Long,
     ): ConvertedFileResult {
-        val outFile = File(outputDir, "${baseName}_converted.docx")
+        val outFile = File(outputDir, toolOutputName(baseName, "docx"))
         val renderedBitmaps = extractPagesAsBitmaps(source, quality.scale)
         val thumbFile = File(outputDir, "thumb_${outId}.jpg")
 
@@ -397,7 +396,7 @@ class FileConvertManager @Inject constructor(
         outputDir: File,
         outId: Long,
     ): ConvertedFileResult {
-        val outFile = File(outputDir, "${baseName}_converted_$outId.pdf")
+        val outFile = File(outputDir, toolOutputName(baseName, "pdf"))
         val renderedBitmaps = extractPagesAsBitmaps(source, quality.scale)
 
         val pagesData = mutableListOf<PdfCompressManager.JpegPageData>()
@@ -451,7 +450,7 @@ class FileConvertManager @Inject constructor(
             ToolFileFamily.TEXT, ToolFileFamily.CSV -> runCatching { srcFile.readLines() }.getOrDefault(listOf(""))
             else -> listOf("Converted from ${source.fileName}")
         }
-        val outFile = File(outputDir, "${baseName}_converted.${targetFormat.extension}")
+        val outFile = File(outputDir, toolOutputName(baseName, targetFormat.extension))
         outFile.writeText(lines.joinToString("\n"))
         return ConvertedFileResult(
             file = outFile,
@@ -619,7 +618,7 @@ class FileConvertManager @Inject constructor(
     ): ExportedFile = withContext(dispatchers.io) {
         val baseName = originalFileName.substringBeforeLast('.')
         val ext = if (result.isZip) "zip" else result.targetFormat.extension
-        val downloadName = appendKagzioToFileName(baseName, ext)
+        val downloadName = toolOutputName(result.file.nameWithoutExtension, ext)
         val mimeType = if (result.isZip) "application/zip" else result.targetFormat.mimeType
 
         val exportedFile = publishToDownloads(result.file, downloadName, mimeType)

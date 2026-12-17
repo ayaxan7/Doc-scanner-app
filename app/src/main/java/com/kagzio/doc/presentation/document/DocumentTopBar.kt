@@ -78,12 +78,15 @@ fun DocumentTopBar(
             text = title.ifBlank { "Scanned document" },
             color = Color.White,
             fontSize = 19.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
             modifier = Modifier.weight(1f),
+            overflow = TextOverflow.Ellipsis
         )
-        if (showEditIcon && onSummarizeClick != null) {
-            TopBarAction(painterResource(R.drawable.ic_edit_doc), "Edit", onEditClick, false)
+        if (onSummarizeClick != null) {
+            if (showEditIcon) {
+                TopBarAction(painterResource(R.drawable.ic_edit_doc), "Edit", onEditClick, false)
+            }
 
             TopBarAction(
                 painterResource(R.drawable.ic_summarise_doc),

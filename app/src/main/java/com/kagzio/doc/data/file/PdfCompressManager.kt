@@ -16,7 +16,6 @@ import androidx.core.content.FileProvider
 import com.kagzio.doc.core.dispatchers.AppDispatchers
 import com.kagzio.doc.core.error.AppError
 import com.kagzio.doc.core.notification.NotificationHelper
-import com.kagzio.doc.core.util.appendKagzioToFileName
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportedFile
 import com.kagzio.doc.domain.model.MergePdfFile
@@ -55,7 +54,7 @@ class PdfCompressManager @Inject constructor(
     suspend fun prepareCompressFile(uri: Uri): MergePdfFile = withContext(dispatchers.io) {
         val mime = context.contentResolver.getType(uri)
         val rawName = FileFormatSupport.normalizeFileName(
-            queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}",
+            queryDisplayName(uri) ?: "Document",
             mime,
         )
         val family = FileFormatSupport.detectFamily(rawName, mime)
@@ -281,20 +280,22 @@ class PdfCompressManager @Inject constructor(
         val srcFile = File(file.cachedFilePath)
         if (!srcFile.exists()) throw AppError.Storage
         val stamp = System.currentTimeMillis()
+        val operationDir = File(outputDir, UUID.randomUUID().toString()).apply { mkdirs() }
+        val outputTitle = file.fileName.substringBeforeLast('.', file.fileName)
         when (FileFormatSupport.detectFamily(file.fileName)) {
             ToolFileFamily.PDF -> {
-                val out = File(outputDir, "compressed_$stamp.pdf")
+                val out = File(operationDir, toolOutputName(outputTitle, "pdf"))
                 compressPdf(file, qualityPercent, out, targetSizeBytes)
             }
             ToolFileFamily.WORD -> {
-                val out = File(outputDir, "compressed_$stamp.docx")
+                val out = File(operationDir, toolOutputName(outputTitle, "docx"))
                 compressWordFile(srcFile, qualityPercent, out)
             }
             ToolFileFamily.IMAGE -> {
-                compressImageFile(srcFile, file.fileName, qualityPercent, outputDir, stamp)
+                compressImageFile(srcFile, file.fileName, qualityPercent, operationDir, stamp)
             }
             ToolFileFamily.TEXT, ToolFileFamily.CSV -> {
-                val out = File(outputDir, "compressed_$stamp.zip")
+                val out = File(operationDir, toolOutputName(outputTitle, "zip"))
                 compressTextOrCsvToZip(srcFile, file.fileName, out)
             }
             else -> throw IllegalArgumentException("Unsupported file format for Compress.")
@@ -380,7 +381,7 @@ class PdfCompressManager @Inject constructor(
             "webp" -> "webp"
             else -> "jpg"
         }
-        val outputFile = File(outputDir, "compressed_$stamp.$outExt")
+        val outputFile = File(outputDir, toolOutputName(originalName.substringBeforeLast('.', originalName), outExt))
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
@@ -694,7 +695,7 @@ class PdfCompressManager @Inject constructor(
             "zip" -> "application/zip"
             else -> "application/octet-stream"
         }
-        val fileName = appendKagzioToFileName("$baseName compressed", outExt)
+        val fileName = toolOutputName(compressedPdfFile.nameWithoutExtension, outExt)
         val exportedFile = publishToDownloads(compressedPdfFile, fileName, mimeType)
 
         // Show download notification

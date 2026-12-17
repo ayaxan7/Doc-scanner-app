@@ -1,13 +1,25 @@
 package com.kagzio.doc.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,16 +66,48 @@ fun MoreToolsMenu(
         }
         filtered.ifEmpty { listOf("summary" to "AI Summary") }
     }
-    Column(modifier = modifier, horizontalAlignment = Alignment.End) {
-        androidx.compose.material3.DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            available.forEach { (id, label) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label, color = PrimaryBlue) },
-                    onClick = { expanded = false; onToolSelected(id) },
+    val density = LocalDensity.current
+    var buttonWidth by remember { mutableStateOf(0) }
+    val gap = with(density) { 6.dp.roundToPx() }
+    val positionProvider = remember(gap) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - popupContentSize.width else anchorBounds.left
+                return IntOffset(
+                    x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                    (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0),
                 )
+            }
+        }
+    }
+    Box(modifier = modifier.onSizeChanged { buttonWidth = it.width }) {
+        if (expanded && buttonWidth > 0) {
+            Popup(
+                popupPositionProvider = positionProvider,
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Surface(
+                    modifier = Modifier.width(with(density) { buttonWidth.toDp() }),
+                    shape = ToolActionShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, PrimaryBlue),
+                    shadowElevation = 4.dp,
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                        available.forEach { (id, label) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label, color = PrimaryBlue) },
+                                onClick = { expanded = false; onToolSelected(id) },
+                            )
+                        }
+                    }
+                }
             }
         }
         Row(

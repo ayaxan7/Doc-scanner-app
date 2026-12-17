@@ -302,22 +302,22 @@ class PdfMergeManager @Inject constructor(
         }
         val family = families.first()
         outputDir.mkdirs()
-        val stamp = System.currentTimeMillis()
+        val operationDir = File(outputDir, UUID.randomUUID().toString()).apply { mkdirs() }
         val filesById = files.associateBy { it.id }
 
         when (family) {
             ToolFileFamily.PDF -> {
-                val out = File(outputDir, "KAGZIO_merged_$stamp.pdf")
+                val out = File(operationDir, "Kagzio merged.pdf")
                 mergePdfPages(pages, filesById, out, quality)
                 out
             }
             ToolFileFamily.IMAGE -> {
-                val out = File(outputDir, "KAGZIO_merged_$stamp.pdf")
+                val out = File(operationDir, "Kagzio merged.pdf")
                 mergeImagesToPdf(pages, filesById, out, quality)
                 out
             }
             ToolFileFamily.WORD -> {
-                val out = File(outputDir, "KAGZIO_merged_$stamp.docx")
+                val out = File(operationDir, "Kagzio merged.docx")
                 val pagesByFileId = files.associate { f ->
                     f.id to FileFormatSupport.extractWordPages(File(f.cachedFilePath))
                 }
@@ -332,7 +332,7 @@ class PdfMergeManager @Inject constructor(
                 out
             }
             ToolFileFamily.TEXT -> {
-                val out = File(outputDir, "KAGZIO_merged_$stamp.txt")
+                val out = File(operationDir, "Kagzio merged.txt")
                 val orderedFiles = pages.mapNotNull { filesById[it.fileId] }.distinctBy { it.id }
                     .ifEmpty { files }
                 val combined = orderedFiles.joinToString("\n\n") { f ->
@@ -342,7 +342,7 @@ class PdfMergeManager @Inject constructor(
                 out
             }
             ToolFileFamily.CSV -> {
-                val out = File(outputDir, "KAGZIO_merged_$stamp.csv")
+                val out = File(operationDir, "Kagzio merged.csv")
                 val orderedFiles = pages.mapNotNull { filesById[it.fileId] }.distinctBy { it.id }
                     .ifEmpty { files }
                 val sb = StringBuilder()
@@ -591,7 +591,7 @@ class PdfMergeManager @Inject constructor(
             "csv" -> "text/csv"
             else -> "application/octet-stream"
         }
-        val fileName = com.kagzio.doc.core.util.appendKagzioToFileName("merged", ext)
+        val fileName = "Kagzio merged.$ext"
         val exportedFile = publishToDownloads(mergedPdfFile, fileName, mimeType)
 
         // Show download notification
