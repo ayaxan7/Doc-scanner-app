@@ -199,9 +199,9 @@ fun SettingsContent(
 
             item {
                 SettingsToggleRow(
-                    iconRes = R.drawable.ic_notifications,
-                    title = "Cloud Sync",
-                    subtitle = "Back up and sync your files across devices",
+                    iconRes = R.drawable.ic_google_drive_sync,
+                    title = "G-Drive Sync",
+                    subtitle = "Back up and sync your files with your Google account",
                     checked = cloudSyncEnabled,
                     onCheckedChange = onCloudSyncToggle,
                 )
