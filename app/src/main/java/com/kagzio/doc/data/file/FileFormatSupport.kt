@@ -20,7 +20,6 @@ object FileFormatSupport {
         "application/x-pdf",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.google-apps.document",
         "application/rtf",
         "text/rtf",
         "application/vnd.oasis.opendocument.text",
@@ -49,7 +48,6 @@ object FileFormatSupport {
 
             ext in setOf("doc", "docx", "rtf", "odt") ||
                 mime == "application/msword" ||
-                mime == "application/vnd.google-apps.document" ||
                 mime.contains("wordprocessingml") ||
                 mime.contains("opendocument.text") ||
                 mime == "application/rtf" ||
@@ -110,7 +108,6 @@ object FileFormatSupport {
         ToolFileFamily.WORD -> arrayOf(
             "application/msword",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.google-apps.document",
             "application/rtf",
             "text/rtf",
             "application/vnd.oasis.opendocument.text",
@@ -121,37 +118,10 @@ object FileFormatSupport {
         null, ToolFileFamily.EXCEL, ToolFileFamily.ZIP, ToolFileFamily.OTHER -> allNonExcelMimeTypes
     }
 
-    fun normalizeFileName(rawName: String, mimeType: String?): String {
-        if (mimeType.equals("application/vnd.google-apps.document", ignoreCase = true) &&
-            !rawName.contains('.')
-        ) {
-            return "$rawName.docx"
-        }
-        return rawName
-    }
+    fun normalizeFileName(rawName: String, mimeType: String?): String = rawName
 
     fun copyUriToFile(context: android.content.Context, uri: android.net.Uri, destFile: File): Boolean {
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri)
-        if (mime.equals("application/vnd.google-apps.document", ignoreCase = true)) {
-            val afd = runCatching {
-                resolver.openTypedAssetFileDescriptor(
-                    uri,
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    null,
-                )
-            }.getOrNull() ?: runCatching {
-                resolver.openTypedAssetFileDescriptor(uri, "application/pdf", null)
-            }.getOrNull()
-            if (afd != null) {
-                afd.use { descriptor ->
-                    descriptor.createInputStream().use { input ->
-                        destFile.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
-                return true
-            }
-        }
         return runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 destFile.outputStream().use { output -> input.copyTo(output) }

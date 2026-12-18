@@ -53,6 +53,7 @@ fun DocumentContent(
     onEnterEditMode: () -> Unit = {},
     onSummarize: () -> Unit = {},
     openSummary: Boolean = false,
+    onHelpClick: (() -> Unit)? = null,
 ) {
     if (uiState.isPreparing) {
         AnalysingScreen(messages = listOf("Preparing your document…", "Loading content and naming your file…"))
@@ -85,6 +86,7 @@ fun DocumentContent(
                 showEditIcon = previewMode && !uiState.isDocx && !uiState.isDoc,
                 onEditClick = onEnterEditMode,
                 onSummarizeClick = if (previewMode) onSummarize else null,
+                onHelpClick = onHelpClick,
             )
 
             when {

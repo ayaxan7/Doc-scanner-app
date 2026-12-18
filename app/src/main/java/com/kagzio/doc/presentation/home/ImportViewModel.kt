@@ -182,7 +182,6 @@ class ImportViewModel @Inject constructor(
                     documentType = DocumentType.XLSX
                 }
                 mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-                    mime == "application/vnd.google-apps.document" ||
                     hasExtension(displayName, "docx") -> {
                     docxCount++
                     if (docxCount > 1) {
@@ -190,12 +189,7 @@ class ImportViewModel @Inject constructor(
                             failure = "Only one DOCX can be imported at a time."
                         )
                     }
-                    val dest = java.io.File(context.filesDir, "gdoc_${System.currentTimeMillis()}.docx")
-                    sourcePath = if (com.kagzio.doc.data.file.FileFormatSupport.copyUriToFile(context, uri, dest)) {
-                        dest.absolutePath
-                    } else {
-                        copyContentUriToFile(uri, context.filesDir, "docx")
-                    }
+                    sourcePath = copyContentUriToFile(uri, context.filesDir, "docx")
                     documentType = DocumentType.DOCX
                 }
                 mime == "application/msword" || hasExtension(displayName, "doc") -> {

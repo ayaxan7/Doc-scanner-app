@@ -108,6 +108,7 @@ private fun tightStyle(
 @Composable
 fun ConvertFilesScreen(
     onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
@@ -170,7 +171,7 @@ fun ConvertFilesScreen(
                 .statusBarsPadding(),
         ) {
             // ── Top Bar ──
-            ConvertDocTopBar(onBack = onBack)
+            ConvertDocTopBar(onBack = onBack, onHelpClick = onHelpClick)
 
             // ── Content Area ──
             Box(modifier = Modifier.weight(1f)) {
@@ -263,7 +264,10 @@ fun ConvertFilesScreen(
 // =====================================================================
 
 @Composable
-private fun ConvertDocTopBar(onBack: () -> Unit) {
+private fun ConvertDocTopBar(
+    onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -282,6 +286,14 @@ private fun ConvertDocTopBar(onBack: () -> Unit) {
             style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
+        IconButton(onClick = onHelpClick, modifier = Modifier.align(Alignment.CenterEnd)) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_profile_help),
+                contentDescription = "Convert guide",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 

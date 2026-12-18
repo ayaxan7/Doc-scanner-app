@@ -85,6 +85,7 @@ fun HomeScreen(
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
+    onDocsClick: () -> Unit = {},
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
     onDocumentClick: (Long) -> Unit = {},
@@ -103,6 +104,7 @@ fun HomeScreen(
         onMergePdf = onMergePdf,
         onCompressDoc = onCompressDoc,
         onConvertFiles = onConvertFiles,
+        onDocsClick = onDocsClick,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
         onDocumentClick = onDocumentClick,
@@ -138,6 +140,7 @@ fun HomeContent(
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
+    onDocsClick: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
     onDocumentClick: (Long) -> Unit = {},
@@ -174,7 +177,7 @@ fun HomeContent(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = modifier, topBar = {
-                HeaderSection(onScanNowClick = onStartScan)
+                HeaderSection(onScanNowClick = onStartScan, onDocsClick = onDocsClick)
             },
             containerColor = Color.White
         ) { innerPadding ->
@@ -382,7 +385,10 @@ fun HomeContent(
 }
 
 @Composable
-fun HeaderSection(onScanNowClick: () -> Unit) {
+fun HeaderSection(
+    onScanNowClick: () -> Unit,
+    onDocsClick: () -> Unit = {},
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -433,11 +439,26 @@ fun HeaderSection(onScanNowClick: () -> Unit) {
                     )
                 }
 
-                Image(
-                    painter = painterResource(
-                        id = R.drawable.ic_notifications
-                    ), contentDescription = "Notifications", modifier = Modifier.size(24.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_profile_help),
+                        contentDescription = "Docs & Help",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clickable(onClick = onDocsClick),
+                    )
+                    Image(
+                        painter = painterResource(
+                            id = R.drawable.ic_notifications
+                        ),
+                        contentDescription = "Notifications",
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             // AI Banner

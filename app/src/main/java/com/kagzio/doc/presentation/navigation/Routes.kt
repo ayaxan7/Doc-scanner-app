@@ -103,6 +103,14 @@ sealed class Routes {
         override val path = "help_support"
         override val template = "help_support"
     }
+    object Docs : Routes() {
+        override val path = "docs"
+        override val template = "docs"
+    }
+    data class ToolDocs(val toolId: String, val fromTool: Boolean = false) : Routes() {
+        override val path = "docs/$toolId?fromTool=$fromTool"
+        override val template = "docs/{toolId}?fromTool={fromTool}"
+    }
     object PrivacyPolicy : Routes() {
         override val path = "privacy_policy"
         override val template = "privacy_policy"
@@ -154,6 +162,7 @@ sealed class Routes {
             "scan_graph" -> ScanGraph
             "camera" -> Camera
             "help_support" -> HelpSupport
+            "docs" -> Docs
             "subscription" -> Subscription
             else -> {
                 path?.let { p ->

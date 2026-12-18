@@ -50,6 +50,7 @@ fun DocumentTopBar(
     showEditIcon: Boolean = false,
     onEditClick: () -> Unit = {},
     onSummarizeClick: (() -> Unit)? = null,
+    onHelpClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -125,6 +126,14 @@ fun DocumentTopBar(
 //            onClick = onDownload,
 //            isLoading = isExporting,
 //        )
+        if (onHelpClick != null) {
+            TopBarAction(
+                painterResource(R.drawable.ic_profile_help),
+                "Guide",
+                onClick = onHelpClick,
+                isLoading = false,
+            )
+        }
     }
 }
 

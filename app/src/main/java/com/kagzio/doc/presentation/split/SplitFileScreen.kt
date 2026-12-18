@@ -138,6 +138,7 @@ private fun formatFileSize(bytes: Long): String {
 @Composable
 fun SplitFileScreen(
     onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
@@ -219,7 +220,7 @@ fun SplitFileScreen(
                 .statusBarsPadding(),
         ) {
             // ── Top Bar ──
-            SplitTopBar(onBack = onBack)
+            SplitTopBar(onBack = onBack, onHelpClick = onHelpClick)
 
             // ── Content Area ──
             Box(modifier = Modifier.weight(1f)) {
@@ -333,7 +334,10 @@ fun SplitFileScreen(
 // =====================================================================
 
 @Composable
-private fun SplitTopBar(onBack: () -> Unit) {
+private fun SplitTopBar(
+    onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -352,6 +356,14 @@ private fun SplitTopBar(onBack: () -> Unit) {
             style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
+        IconButton(onClick = onHelpClick, modifier = Modifier.align(Alignment.CenterEnd)) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_profile_help),
+                contentDescription = "Split guide",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 

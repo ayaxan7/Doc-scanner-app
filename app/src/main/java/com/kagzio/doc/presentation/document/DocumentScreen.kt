@@ -33,6 +33,7 @@ fun DocumentScreen(
     onXlsxCellChanged: (Int, Int, String) -> Unit = { _, _, _ -> },
     previewMode: Boolean = false,
     initialSummary: Boolean = false,
+    onHelpClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -153,6 +154,7 @@ fun DocumentScreen(
             viewModel.requestSummary()
         },
         openSummary = openSummary,
+        onHelpClick = { onHelpClick(if (openSummary) "summary" else "edit") },
     )
     }
 }
@@ -185,6 +187,7 @@ fun DocumentScreen(
     onEnterEditMode: () -> Unit = {},
     onSummarize: () -> Unit = {},
     openSummary: Boolean = false,
+    onHelpClick: (String) -> Unit = {},
 ) {
     DocumentContent(
         uiState = uiState,
@@ -214,6 +217,7 @@ fun DocumentScreen(
         onEnterEditMode = onEnterEditMode,
                 onSummarize = onSummarize,
                 openSummary = openSummary,
+        onHelpClick = { onHelpClick(if (openSummary) "summary" else "edit") },
     )
 }
 
