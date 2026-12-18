@@ -43,6 +43,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
     private val authUserStore: AuthUserStore,
+    private val driveAccountDao: com.kagzio.doc.data.local.DriveAccountDao? = null,
 ) : DocumentRepository {
 
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
@@ -223,8 +224,11 @@ class DocumentRepositoryImpl @Inject constructor(
             entities.filter { it.ownerUserId == user?.id.orEmpty() }.map { it.toDomain(pageSizeProvider) }
         }
 
-    private fun scheduleSync() {
+    private suspend fun scheduleSync() {
         com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(context)
-        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) {
+            val googleId = driveAccountDao?.getAccount(owner)?.googleAccountId
+            if (!googleId.isNullOrBlank()) CloudSyncScheduler.enqueueNow(context, owner, googleId)
+        }
     }
 }

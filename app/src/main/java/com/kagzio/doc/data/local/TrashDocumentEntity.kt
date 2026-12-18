@@ -28,4 +28,6 @@ data class TrashDocumentEntity(
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String? = null,
     @ColumnInfo(name = "folder_id") val folderId: String? = null,
     @ColumnInfo(name = "owner_user_id", defaultValue = "") val ownerUserId: String = "",
+    @ColumnInfo(name = "sync_id", defaultValue = "''") val syncId: String = "",
+    @ColumnInfo(name = "drive_file_id") val driveFileId: String? = null,
 )

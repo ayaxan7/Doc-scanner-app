@@ -53,9 +53,16 @@ class AuthRepository @Inject constructor(
             database.folderDao().adoptLegacyFolders(response.user.id)
             database.trashDao().adoptLegacyTrash(response.user.id)
             database.syncTombstoneDao().adoptLegacy(response.user.id)
+            database.drivePendingOpDao().adoptLegacy(response.user.id)
         }
         userStore.save(response.user)
-        if (settings.cloudSyncEnabled.value) com.kagzio.doc.data.worker.CloudSyncScheduler.enable(context)
+        val linkedAccount = database.driveAccountDao().getAccount(response.user.id)
+        if (linkedAccount != null) {
+            settings.setCloudSyncEnabled(true)
+            com.kagzio.doc.data.worker.CloudSyncScheduler.enable(context, response.user.id, linkedAccount.googleAccountId)
+        } else {
+            settings.setCloudSyncEnabled(false)
+        }
     }
 
     private suspend fun <T> call(request: suspend () -> retrofit2.Response<T>): Result<T> = runCatching {

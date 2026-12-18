@@ -122,6 +122,7 @@ dependencies {
         exclude("org.jetbrains.compose", "runtime")
     }
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.security.crypto)
     implementation(libs.play.services.auth)
     implementation(libs.play.services.auth.api.phone)
     implementation(libs.razorpay.checkout)

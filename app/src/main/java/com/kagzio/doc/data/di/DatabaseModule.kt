@@ -3,6 +3,9 @@ package com.kagzio.doc.data.di
 import android.content.Context
 import androidx.room.Room
 import com.kagzio.doc.data.local.DocumentDao
+import com.kagzio.doc.data.local.DriveAccountDao
+import com.kagzio.doc.data.local.DriveAssetMappingDao
+import com.kagzio.doc.data.local.DrivePendingOpDao
 import com.kagzio.doc.data.local.FolderDao
 import com.kagzio.doc.data.local.MIGRATION_1_2
 import com.kagzio.doc.data.local.MIGRATION_2_3
@@ -17,6 +20,7 @@ import com.kagzio.doc.data.local.MIGRATION_10_11
 import com.kagzio.doc.data.local.MIGRATION_11_12
 import com.kagzio.doc.data.local.MIGRATION_12_13
 import com.kagzio.doc.data.local.MIGRATION_13_14
+import com.kagzio.doc.data.local.MIGRATION_14_15
 import com.kagzio.doc.data.local.RecentSearchDao
 import com.kagzio.doc.data.local.ScanDatabase
 import com.kagzio.doc.data.local.TrashDao
@@ -50,6 +54,7 @@ object DatabaseModule {
                 MIGRATION_11_12,
                 MIGRATION_12_13,
                 MIGRATION_13_14,
+                MIGRATION_14_15,
             )
             .build()
 
@@ -67,6 +72,15 @@ object DatabaseModule {
 
     @Provides
     fun provideSyncTombstoneDao(database: ScanDatabase): SyncTombstoneDao = database.syncTombstoneDao()
+
+    @Provides
+    fun provideDriveAccountDao(database: ScanDatabase): DriveAccountDao = database.driveAccountDao()
+
+    @Provides
+    fun provideDriveAssetMappingDao(database: ScanDatabase): DriveAssetMappingDao = database.driveAssetMappingDao()
+
+    @Provides
+    fun provideDrivePendingOpDao(database: ScanDatabase): DrivePendingOpDao = database.drivePendingOpDao()
 
     private const val DATABASE_NAME = "scan_app.db"
 }

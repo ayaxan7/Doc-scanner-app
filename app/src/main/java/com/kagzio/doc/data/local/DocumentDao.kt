@@ -42,10 +42,16 @@ interface DocumentDao {
     )
     suspend fun deleteDocumentById(documentId: Long): Int
 
+    @Query("SELECT * FROM documents WHERE sync_id = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): DocumentEntity?
+
+    @Query("UPDATE documents SET drive_file_id = :driveFileId WHERE id = :documentId")
+    suspend fun updateDriveFileId(documentId: Long, driveFileId: String): Int
+
     @Query(
         """
         UPDATE documents
-        SET title = :title, summary = :summary, keyPoints = :keyPoints, hashtags = :hashtags
+        SET title = :title, summary = :summary, keyPoints = :keyPoints, hashtags = :hashtags, updated_at = :updatedAt
         WHERE id = :documentId
         """,
     )
@@ -55,13 +61,14 @@ interface DocumentDao {
         summary: String?,
         keyPoints: List<String>?,
         hashtags: List<String>?,
+        updatedAt: Long = System.currentTimeMillis(),
     ): Int
 
     @Query(
         """
         UPDATE documents
         SET title = :title, pageCount = :pageCount, pagePaths = :pagePaths,
-            document_type = :documentType, source_path = :sourcePath
+            document_type = :documentType, source_path = :sourcePath, updated_at = :updatedAt
         WHERE id = :documentId
         """,
     )
@@ -72,37 +79,38 @@ interface DocumentDao {
         pagePaths: List<String>,
         documentType: Int = DocumentType.SCANNED.storedValue,
         sourcePath: String? = null,
+        updatedAt: Long = System.currentTimeMillis(),
     ): Int
 
     @Query(
         """
         UPDATE documents
-        SET pdf_path = :pdfPath
+        SET pdf_path = :pdfPath, updated_at = :updatedAt
         WHERE id = :documentId
         """
     )
-    suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int
+    suspend fun updateDocumentPdf(documentId: Long, pdfPath: String, updatedAt: Long = System.currentTimeMillis()): Int
 
     @Query(
         """
         UPDATE documents
-        SET thumbnail_path = :thumbnailPath
+        SET thumbnail_path = :thumbnailPath, updated_at = :updatedAt
         WHERE id = :documentId
         """
     )
-    suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?): Int
+    suspend fun updateDocumentThumbnail(documentId: Long, thumbnailPath: String?, updatedAt: Long = System.currentTimeMillis()): Int
 
     @Query(
         """
         UPDATE documents
-        SET folder_id = :folderId
+        SET folder_id = :folderId, updated_at = :updatedAt
         WHERE id = :documentId
         """
     )
-    suspend fun updateFolderId(documentId: Long, folderId: String?): Int
+    suspend fun updateFolderId(documentId: Long, folderId: String?, updatedAt: Long = System.currentTimeMillis()): Int
 
-    @Query("UPDATE documents SET is_favourite = :isFavourite WHERE id = :documentId")
-    suspend fun setFavourite(documentId: Long, isFavourite: Boolean): Int
+    @Query("UPDATE documents SET is_favourite = :isFavourite, updated_at = :updatedAt WHERE id = :documentId")
+    suspend fun setFavourite(documentId: Long, isFavourite: Boolean, updatedAt: Long = System.currentTimeMillis()): Int
 
     @Query("SELECT * FROM documents WHERE is_favourite = 1 ORDER BY createdAt DESC")
     fun observeFavourites(): Flow<List<DocumentEntity>>

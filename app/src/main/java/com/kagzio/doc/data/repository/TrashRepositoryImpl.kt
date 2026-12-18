@@ -33,6 +33,8 @@ class TrashRepositoryImpl @Inject constructor(
     private val pageSizeProvider: PageSizeProvider,
     private val dispatchers: AppDispatchers,
     private val authUserStore: AuthUserStore,
+    private val driveAccountDao: com.kagzio.doc.data.local.DriveAccountDao? = null,
+    private val driveSyncRepository: com.kagzio.doc.data.drive.DriveSyncRepository? = null,
 ) : TrashRepository {
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
@@ -54,7 +56,10 @@ class TrashRepositoryImpl @Inject constructor(
             }
             documentDao.insert(entity.toDocumentEntity(restoredFolderId))
             trashDao.deleteById(trashId)
-            if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+            if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) {
+                val googleId = driveAccountDao?.getAccount(owner)?.googleAccountId
+                if (!googleId.isNullOrBlank()) CloudSyncScheduler.enqueueNow(context, owner, googleId)
+            }
             if (!restoredFolderId.isNullOrBlank()) {
                 folderDao.updateLastUpdatedAt(restoredFolderId, System.currentTimeMillis())
             }
@@ -64,8 +69,11 @@ class TrashRepositoryImpl @Inject constructor(
     override suspend fun permanentlyDeleteDocument(trashId: Long) {
         withContext(dispatchers.io) {
             val entity = trashDao.getById(trashId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
+            driveSyncRepository?.enqueuePermanentDelete(entity)
             deletePhysicalFiles(entity)
             trashDao.deleteById(trashId)
+            val googleId = if (owner.isNotEmpty()) driveAccountDao?.getAccount(owner)?.googleAccountId else null
+            if (!googleId.isNullOrBlank()) CloudSyncScheduler.enqueueNow(context, owner, googleId)
         }
     }
 
@@ -73,8 +81,16 @@ class TrashRepositoryImpl @Inject constructor(
         val cutoffMillis = nowMillis - RETENTION_MILLIS
         val expired = trashDao.getExpired(cutoffMillis)
         if (expired.isEmpty()) return@withContext 0
-        expired.forEach { entity -> deletePhysicalFiles(entity) }
-        trashDao.deleteExpired(cutoffMillis)
+        expired.forEach { entity ->
+            driveSyncRepository?.enqueuePermanentDelete(entity)
+            deletePhysicalFiles(entity)
+        }
+        val deletedCount = trashDao.deleteExpired(cutoffMillis)
+        expired.map { it.ownerUserId }.filter { it.isNotBlank() }.distinct().forEach { uid ->
+            val googleId = driveAccountDao?.getAccount(uid)?.googleAccountId
+            if (!googleId.isNullOrBlank()) CloudSyncScheduler.enqueueNow(context, uid, googleId)
+        }
+        deletedCount
     }
 
     private fun deletePhysicalFiles(entity: TrashDocumentEntity) {

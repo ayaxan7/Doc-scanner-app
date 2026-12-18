@@ -26,11 +26,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.painterResource
@@ -53,7 +56,6 @@ import com.kagzio.doc.BuildConfig
 import com.kagzio.doc.R
 import com.kagzio.doc.presentation.common.components.InviteAndShareCard
 import com.kagzio.doc.presentation.theme.PrimaryBlue
-import com.kagzio.doc.data.worker.CloudSyncScheduler
 
 private fun tightStyle(
     fontSize: Int,
@@ -80,23 +82,57 @@ fun SettingsScreen(
     val appLockEnabled by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
     val notificationsEnabled by settingsViewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val favouriteDocumentsEnabled by settingsViewModel.favouriteDocumentsEnabled.collectAsStateWithLifecycle()
-    val cloudSyncEnabled by settingsViewModel.cloudSyncEnabled.collectAsStateWithLifecycle()
+    val linkedDriveAccount by settingsViewModel.linkedDriveAccount.collectAsStateWithLifecycle()
+    val isLinkingDrive by settingsViewModel.isLinkingDrive.collectAsStateWithLifecycle()
+    val driveError by settingsViewModel.driveError.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val googleConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        settingsViewModel.onGoogleConsentResult(result.data)
+    }
+
+    LaunchedEffect(settingsViewModel) {
+        settingsViewModel.events.collect { event ->
+            when (event) {
+                is SettingsDriveEvent.LaunchConsent -> {
+                    googleConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
+                is SettingsDriveEvent.ShowMessage -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     var pendingCloudSyncEnable by remember { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted && pendingCloudSyncEnable) {
-            settingsViewModel.setCloudSyncEnabled(true)
-            CloudSyncScheduler.enable(context)
-        } else if (pendingCloudSyncEnable) {
-            Toast.makeText(
-                context,
-                "Allow notifications to see cloud-sync progress.",
-                Toast.LENGTH_LONG,
-            ).show()
+        if (pendingCloudSyncEnable) {
+            if (!granted) {
+                Toast.makeText(
+                    context,
+                    "Allow notifications to see Google Drive sync progress.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            settingsViewModel.startDriveConnection()
         }
         pendingCloudSyncEnable = false
+    }
+
+    val isDriveConnected = linkedDriveAccount != null
+    val effectiveSubtitle = when {
+        isLinkingDrive -> "Connecting Google Drive & creating Kagzio backup…"
+        driveError != null -> driveError!!
+        linkedDriveAccount?.syncError != null -> linkedDriveAccount!!.syncError!!
+        linkedDriveAccount != null && linkedDriveAccount!!.rootFolderId == null ->
+            "Connected to ${linkedDriveAccount!!.email} • Initializing Kagzio Drive folder…"
+        linkedDriveAccount != null ->
+            "Connected to ${linkedDriveAccount!!.email}"
+        else -> "Back up and sync your files with your Google account"
     }
 
     SettingsContent(
@@ -104,7 +140,10 @@ fun SettingsScreen(
         appLockEnabled = appLockEnabled,
         notificationsEnabled = notificationsEnabled,
         favouriteDocumentsEnabled = favouriteDocumentsEnabled,
-        cloudSyncEnabled = cloudSyncEnabled,
+        cloudSyncEnabled = isDriveConnected,
+        driveSubtitle = effectiveSubtitle,
+        isDriveBusy = isLinkingDrive || (linkedDriveAccount != null && linkedDriveAccount!!.rootFolderId == null),
+        hasDriveError = driveError != null || linkedDriveAccount?.syncError != null,
         onBack = onBack,
         onAppLockToggle = { enabled ->
             if (enabled) {
@@ -126,20 +165,25 @@ fun SettingsScreen(
         onNotificationsToggle = settingsViewModel::setNotificationsEnabled,
         onFavouriteDocumentsToggle = settingsViewModel::setFavouriteDocumentsEnabled,
         onCloudSyncToggle = { enabled ->
-            if (enabled && !settingsViewModel.isAuthenticated) {
+            if (!enabled) {
+                if (isDriveConnected) {
+                    settingsViewModel.disableDriveSync()
+                }
+            } else if (isDriveConnected) {
+                if (linkedDriveAccount?.syncError != null) {
+                    settingsViewModel.startDriveConnection()
+                }
+            } else if (!settingsViewModel.isAuthenticated) {
                 onSignIn()
-            } else if (!enabled) {
-                settingsViewModel.setCloudSyncEnabled(false)
-                CloudSyncScheduler.disable(context)
-            } else if (
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                pendingCloudSyncEnable = true
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                settingsViewModel.setCloudSyncEnabled(true)
-                CloudSyncScheduler.enable(context)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingCloudSyncEnable = true
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    settingsViewModel.startDriveConnection()
+                }
             }
         },
         onShareApp = onShareApp,
@@ -154,6 +198,9 @@ fun SettingsContent(
     notificationsEnabled: Boolean,
     favouriteDocumentsEnabled: Boolean,
     cloudSyncEnabled: Boolean = false,
+    driveSubtitle: String = "Back up and sync your files with your Google account",
+    isDriveBusy: Boolean = false,
+    hasDriveError: Boolean = false,
     onBack: () -> Unit = {},
     onAppLockToggle: (Boolean) -> Unit = {},
     onNotificationsToggle: (Boolean) -> Unit = {},
@@ -201,10 +248,17 @@ fun SettingsContent(
                 SettingsToggleRow(
                     iconRes = R.drawable.ic_google_drive_sync,
                     title = "G-Drive Sync",
-                    subtitle = "Back up and sync your files with your Google account",
+                    subtitle = driveSubtitle,
+                    subtitleColor = if (hasDriveError) Color(0xFFB91C1C) else TextMutedColor,
                     checked = cloudSyncEnabled,
                     onCheckedChange = onCloudSyncToggle,
                 )
+                if (isDriveBusy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        color = PrimaryBlue,
+                    )
+                }
                 HorizontalDivider(color = DividerColor, thickness = 1.dp)
             }
 
@@ -304,6 +358,7 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    subtitleColor: Color = TextMutedColor,
 ) {
     Column(
         modifier = modifier
@@ -349,7 +404,7 @@ private fun SettingsToggleRow(
 
         Text(
             text = subtitle,
-            style = tightStyle(13, FontWeight.Normal, TextMutedColor),
+            style = tightStyle(13, FontWeight.Normal, subtitleColor),
         )
     }
 }

@@ -142,3 +142,68 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         db.execSQL("ALTER TABLE sync_tombstones ADD COLUMN ownerUserId TEXT NOT NULL DEFAULT ''")
     }
 }
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE documents SET updated_at = createdAt WHERE updated_at = 0")
+        db.execSQL("ALTER TABLE documents ADD COLUMN drive_file_id TEXT")
+        db.execSQL("ALTER TABLE documents ADD COLUMN drive_metadata_version INTEGER NOT NULL DEFAULT 1")
+
+        db.execSQL("ALTER TABLE folders ADD COLUMN drive_file_id TEXT")
+        db.execSQL("ALTER TABLE folders ADD COLUMN drive_metadata_version INTEGER NOT NULL DEFAULT 1")
+
+        db.execSQL("ALTER TABLE trash_documents ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE trash_documents ADD COLUMN drive_file_id TEXT")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS drive_accounts (
+                kagzio_user_id TEXT NOT NULL PRIMARY KEY,
+                google_account_id TEXT NOT NULL,
+                email TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                photo_url TEXT,
+                root_folder_id TEXT,
+                linked_at INTEGER NOT NULL,
+                last_sync_at INTEGER NOT NULL,
+                sync_error TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS drive_asset_mappings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                google_account_id TEXT NOT NULL,
+                entity_kind TEXT NOT NULL,
+                local_key TEXT NOT NULL,
+                drive_file_id TEXT NOT NULL,
+                sha256 TEXT,
+                metadata_version INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_drive_asset_mappings_owner_user_id_google_account_id_entity_kind_local_key ON drive_asset_mappings (owner_user_id, google_account_id, entity_kind, local_key)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS drive_pending_ops (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                google_account_id TEXT NOT NULL,
+                op_type TEXT NOT NULL,
+                entity_kind TEXT NOT NULL,
+                local_key TEXT NOT NULL,
+                drive_file_id TEXT,
+                payload_json TEXT,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+}

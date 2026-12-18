@@ -44,6 +44,8 @@ fun DocumentEntity.toTrashEntity(deletedAt: Long): TrashDocumentEntity = TrashDo
     thumbnailPath = thumbnailPath,
     folderId = folderId,
     ownerUserId = ownerUserId,
+    syncId = syncId,
+    driveFileId = driveFileId,
 )
 
 fun TrashDocumentEntity.toDocumentEntity(restoredFolderId: String?): DocumentEntity = DocumentEntity(
@@ -60,4 +62,7 @@ fun TrashDocumentEntity.toDocumentEntity(restoredFolderId: String?): DocumentEnt
     thumbnailPath = thumbnailPath,
     folderId = restoredFolderId,
     ownerUserId = ownerUserId,
+    syncId = syncId.ifBlank { java.util.UUID.randomUUID().toString() },
+    updatedAt = System.currentTimeMillis(),
+    driveFileId = driveFileId,
 )

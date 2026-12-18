@@ -34,6 +34,7 @@ class FolderRepositoryImpl @Inject constructor(
     private val pageSizeProvider: com.kagzio.doc.domain.repository.PageSizeProvider,
     private val dispatchers: AppDispatchers,
     private val authUserStore: AuthUserStore,
+    private val driveAccountDao: com.kagzio.doc.data.local.DriveAccountDao? = null,
 ) : FolderRepository {
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
 
@@ -177,7 +178,10 @@ class FolderRepositoryImpl @Inject constructor(
             Unit
         }
 
-    private fun scheduleSync() {
-        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) CloudSyncScheduler.enqueueNow(context)
+    private suspend fun scheduleSync() {
+        if (owner.isNotEmpty() && settingsPreferences.cloudSyncEnabled.value) {
+            val googleId = driveAccountDao?.getAccount(owner)?.googleAccountId
+            if (!googleId.isNullOrBlank()) CloudSyncScheduler.enqueueNow(context, owner, googleId)
+        }
     }
 }

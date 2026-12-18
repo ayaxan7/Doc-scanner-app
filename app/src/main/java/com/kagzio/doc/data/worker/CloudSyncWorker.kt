@@ -11,7 +11,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.kagzio.doc.R
-import com.kagzio.doc.data.sync.CloudSyncRepository
+import com.kagzio.doc.data.drive.DriveAuthRevokedException
+import com.kagzio.doc.data.drive.DriveStorageLimitException
+import com.kagzio.doc.data.drive.DriveSyncRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -22,9 +24,9 @@ import kotlinx.coroutines.withContext
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface CloudSyncWorkerEntryPoint {
-    fun cloudSyncRepository(): CloudSyncRepository
+    fun driveSyncRepository(): DriveSyncRepository
     fun authUserStore(): com.kagzio.doc.data.auth.AuthUserStore
-    fun settingsPreferences(): com.kagzio.doc.data.local.SettingsPreferences
+    fun driveAccountDao(): com.kagzio.doc.data.local.DriveAccountDao
 }
 
 class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -32,21 +34,39 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, CloudSyncWorkerEntryPoint::class.java)
-        if (entryPoint.authUserStore().user.value == null || !entryPoint.settingsPreferences().cloudSyncEnabled.value) return@withContext Result.success()
+        val activeUser = entryPoint.authUserStore().user.value ?: return@withContext Result.success()
+        val expectedUserId = inputData.getString(CloudSyncScheduler.KEY_USER_ID)
+        val expectedGoogleId = inputData.getString(CloudSyncScheduler.KEY_GOOGLE_ID)
+        if (!expectedUserId.isNullOrBlank() && expectedUserId != activeUser.id) {
+            return@withContext Result.success()
+        }
+        val linkedAccount = entryPoint.driveAccountDao().getAccount(activeUser.id)
+            ?: return@withContext Result.success()
+        if (!expectedGoogleId.isNullOrBlank() && expectedGoogleId != linkedAccount.googleAccountId) {
+            return@withContext Result.success()
+        }
+
         createChannel()
         try {
-            setForeground(foreground("Syncing your documents", 0))
-            val repository = entryPoint.cloudSyncRepository()
-            repository.sync { progress ->
+            setForeground(foreground("Syncing to Google Drive", 0))
+            entryPoint.driveSyncRepository().sync { progress ->
                 setProgress(androidx.work.workDataOf("progress" to progress))
-                setForeground(foreground("Syncing your documents", progress))
+                setForeground(foreground("Syncing to Google Drive", progress))
             }
             manager.cancel(SYNC_NOTIFICATION_ID)
-            manager.notify(COMPLETION_NOTIFICATION_ID, notification("Your documents are synced", null, true))
+            manager.notify(COMPLETION_NOTIFICATION_ID, notification("Your documents are synced with Google Drive", null, true))
             Result.success()
+        } catch (error: DriveAuthRevokedException) {
+            manager.cancel(SYNC_NOTIFICATION_ID)
+            Log.e(TAG, "Google Drive authorization revoked", error)
+            Result.failure()
+        } catch (error: DriveStorageLimitException) {
+            manager.cancel(SYNC_NOTIFICATION_ID)
+            Log.e(TAG, "Google Drive storage quota exceeded", error)
+            Result.failure()
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            Log.e(TAG, "Cloud sync worker failed; retrying", error)
+            Log.e(TAG, "Google Drive sync worker failed; retrying", error)
             Result.retry()
         }
     }
@@ -60,7 +80,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
     private fun notification(message: String, progress: Int?, completed: Boolean): Notification {
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.app_logo)
-            .setContentTitle("Kagzio Cloud Sync")
+            .setContentTitle("Kagzio Drive Sync")
             .setContentText(message)
             .setOngoing(!completed)
             .setOnlyAlertOnce(true)
@@ -70,7 +90,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Cloud Sync", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL_ID, "Google Drive Sync", NotificationManager.IMPORTANCE_LOW),
         )
     }
 

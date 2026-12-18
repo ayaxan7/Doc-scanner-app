@@ -26,6 +26,9 @@ interface FolderDao {
     @Query("UPDATE folders SET sync_id=:newId, sync_revision=0, sync_fingerprint=NULL WHERE sync_id=:oldId")
     suspend fun reassignSyncId(oldId: String, newId: String)
 
+    @Query("UPDATE folders SET drive_file_id = :driveFileId WHERE id = :folderId")
+    suspend fun updateDriveFileId(folderId: String, driveFileId: String): Int
+
     @Query("SELECT * FROM folders WHERE id = :folderId")
     suspend fun getFolder(folderId: String): FolderEntity?
 

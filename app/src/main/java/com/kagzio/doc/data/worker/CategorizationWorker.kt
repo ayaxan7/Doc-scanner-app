@@ -63,7 +63,10 @@ class CategorizationWorker(context: Context, params: WorkerParameters) : Corouti
                     db.folderDao().updateLastUpdatedAt(id, System.currentTimeMillis())
                 }
                 if (doc.ownerUserId.isNotEmpty() && deps.users().user.value?.id == doc.ownerUserId && deps.settings().cloudSyncEnabled.value) {
-                    CloudSyncScheduler.enqueueNow(applicationContext)
+                    val googleId = db.driveAccountDao().getAccount(doc.ownerUserId)?.googleAccountId
+                    if (!googleId.isNullOrBlank()) {
+                        CloudSyncScheduler.enqueueNow(applicationContext, doc.ownerUserId, googleId)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

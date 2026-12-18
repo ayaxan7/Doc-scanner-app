@@ -33,4 +33,7 @@ data class DocumentEntity(
     @ColumnInfo(name = "sync_fingerprint") val syncFingerprint: String? = null,
     @ColumnInfo(name = "original_file_name", defaultValue = "") val originalFileName: String = "",
     @ColumnInfo(name = "owner_user_id", defaultValue = "") val ownerUserId: String = "",
+    @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAt: Long = createdAt,
+    @ColumnInfo(name = "drive_file_id") val driveFileId: String? = null,
+    @ColumnInfo(name = "drive_metadata_version", defaultValue = "1") val driveMetadataVersion: Int = 1,
 )

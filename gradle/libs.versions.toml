@@ -93,6 +93,7 @@ play-services-auth = { module = "com.google.android.gms:play-services-auth", ver
 play-services-auth-api-phone = { module = "com.google.android.gms:play-services-auth-api-phone", version.ref = "playServicesAuthApiPhone" }
 razorpay-checkout = { module = "com.razorpay:checkout", version.ref = "razorpayCheckout" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version = "1.1.0" }
+androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version = "1.1.0-alpha06" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

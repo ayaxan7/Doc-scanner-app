@@ -24,6 +24,7 @@ class ProfileViewModel @Inject constructor(
     authUserStore: AuthUserStore? = null,
     private val authRepository: AuthRepository? = null,
     private val billingRepository: BillingRepository? = null,
+    driveAuthManager: com.kagzio.doc.data.drive.GoogleDriveAuthManager? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(appVersion = BuildConfig.VERSION_NAME))
@@ -41,6 +42,13 @@ class ProfileViewModel @Inject constructor(
                     if (user != null) billingRepository?.getSubscription()?.onSuccess { subscription ->
                         _uiState.update { it.copy(isPremium = subscription.premium) }
                     }
+                }
+            }
+        }
+        driveAuthManager?.let { drive ->
+            viewModelScope.launch {
+                drive.observeLinkedAccount().collect { linked ->
+                    _uiState.update { it.copy(googlePhotoUrl = linked?.photoUrl) }
                 }
             }
         }

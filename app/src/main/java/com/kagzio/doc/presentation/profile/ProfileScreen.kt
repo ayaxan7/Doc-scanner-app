@@ -188,8 +188,8 @@ fun ProfileContent(
                     UserProfileSection(
                         userName = uiState.userName,
                         userPhone = uiState.userPhone,
+                        photoUrl = uiState.googlePhotoUrl,
                         isPremium = uiState.isPremium,
-                        onEditClick = onEditProfile,
                     )
                     } else {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -321,41 +321,27 @@ private fun ProfileTopBar(
 private fun UserProfileSection(
     userName: String,
     userPhone: String,
+    photoUrl: String?,
     isPremium: Boolean,
-    onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Avatar with edit badge
         Box(
-            modifier = Modifier.size(92.dp),
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFD9D9D9)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(92.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFD9D9D9)),
-            )
-
-            // Edit icon button
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .align(Alignment.BottomEnd)
-                    .clip(CircleShape)
-                    .background(PrimaryBlue)
-                    .border(2.dp, Color.White, CircleShape)
-                    .clickable(onClick = onEditClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_profile_edit),
-                    contentDescription = "Edit Profile",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
+            if (!photoUrl.isNullOrBlank()) {
+                coil3.compose.AsyncImage(
+                    model = photoUrl,
+                    contentDescription = "Google profile photo",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

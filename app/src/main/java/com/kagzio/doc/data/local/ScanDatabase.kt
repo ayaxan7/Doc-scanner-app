@@ -11,8 +11,11 @@ import androidx.room.TypeConverters
         RecentSearchEntity::class,
         TrashDocumentEntity::class,
         SyncTombstoneEntity::class,
+        DriveAccountEntity::class,
+        DriveAssetMappingEntity::class,
+        DrivePendingOpEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -27,4 +30,10 @@ abstract class ScanDatabase : RoomDatabase() {
     abstract fun trashDao(): TrashDao
 
     abstract fun syncTombstoneDao(): SyncTombstoneDao
+
+    abstract fun driveAccountDao(): DriveAccountDao
+
+    abstract fun driveAssetMappingDao(): DriveAssetMappingDao
+
+    abstract fun drivePendingOpDao(): DrivePendingOpDao
 }
