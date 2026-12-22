@@ -83,7 +83,7 @@ fun DocumentContent(
                 onSave = onSave,
                 onDownload = onDownload,
                 isExporting = isExporting,
-                showEditIcon = previewMode && !uiState.isDocx && !uiState.isDoc,
+                showEditIcon = previewMode && !uiState.isDocx && !uiState.isDoc && !uiState.isXlsx && !uiState.isXls,
                 onEditClick = onEnterEditMode,
                 onSummarizeClick = if (previewMode) onSummarize else null,
                 onHelpClick = onHelpClick,

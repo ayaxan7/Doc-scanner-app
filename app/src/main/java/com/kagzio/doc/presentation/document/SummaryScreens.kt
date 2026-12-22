@@ -87,7 +87,10 @@ fun SummaryPage(
                     .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (uiState.wordPreviewPath != null) {
+                if (uiState.isXlsx || uiState.isXls) {
+                    uiState.sourcePath?.let { SpreadsheetViewer(it) }
+                        ?: Text(text = "Spreadsheet preview unavailable", color = TextGray, fontSize = 13.sp)
+                } else if (uiState.wordPreviewPath != null) {
                     ReadOnlyWordHtml(uiState.wordPreviewPath)
                 } else if (pagePaths.isNotEmpty()) {
                     LazyColumn(

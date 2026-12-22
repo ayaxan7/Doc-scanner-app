@@ -79,6 +79,10 @@ sealed class Routes {
         override val path = "split_file"
         override val template = "split_file"
     }
+    object Ocr : Routes() {
+        override val path = "ocr"
+        override val template = "ocr"
+    }
     object AboutApp : Routes() {
         override val path = "about_app"
         override val template = "about_app"

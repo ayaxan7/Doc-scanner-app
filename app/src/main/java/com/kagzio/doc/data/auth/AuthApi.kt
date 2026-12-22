@@ -10,8 +10,12 @@ import retrofit2.http.PUT
 import retrofit2.http.DELETE
 import retrofit2.http.Path
 import retrofit2.http.Streaming
-import okhttp3.RequestBody
 import okhttp3.ResponseBody
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import com.google.gson.JsonObject
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 
 data class OtpRequest(
     @SerializedName("phone") val phone: String,
@@ -130,6 +134,23 @@ data class JobCompletionRequest(
 )
 
 interface AuthApi {
+    @Multipart
+    @POST("api/jobs/ocr")
+    suspend fun submitOcr(
+        @Part file: MultipartBody.Part,
+        @Part("options") options: RequestBody,
+    ): Response<JsonObject>
+
+    @GET("api/jobs/{id}")
+    suspend fun getJob(@Path("id") id: String): Response<JsonObject>
+
+    @Streaming
+    @GET("api/jobs/{id}/files/{fileId}")
+    suspend fun downloadJobFile(@Path("id") id: String, @Path("fileId") fileId: String): Response<ResponseBody>
+
+    @GET("api/config/ocr-languages")
+    suspend fun ocrLanguages(): Response<JsonObject>
+
     @POST("api/auth/otp/request")
     suspend fun requestOtp(@Body request: OtpRequest): Response<OtpRequestResponse>
 

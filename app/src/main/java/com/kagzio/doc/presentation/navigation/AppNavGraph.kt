@@ -62,6 +62,7 @@ import com.kagzio.doc.presentation.about.ThirdPartyLicensesScreen
 import com.kagzio.doc.presentation.settings.SettingsScreen
 import com.kagzio.doc.presentation.trash.TrashScreen
 import com.kagzio.doc.presentation.merge.MergePdfScreen
+import com.kagzio.doc.presentation.ocr.OcrScreen
 import com.kagzio.doc.presentation.profile.ProfileScreen
 import com.kagzio.doc.presentation.auth.AuthScreen
 import com.kagzio.doc.presentation.splash.SplashScreen
@@ -81,13 +82,17 @@ import com.kagzio.doc.presentation.theme.TextDark
 import com.kagzio.doc.presentation.theme.TextGray
 
 private fun navigateFromMoreTools(navController: NavController, tool: String, file: String) {
-    navController.currentBackStackEntry?.savedStateHandle?.set("tool_input", file)
-    when (tool) {
-        "compress" -> navController.navigate(Routes.CompressDoc.path)
-        "merge" -> navController.navigate(Routes.MergePdf.path)
-        "convert" -> navController.navigate(Routes.ConvertFiles.path)
-        "split" -> navController.navigate(Routes.SplitFile.path)
+    val route = when (tool) {
+        "compress" -> Routes.CompressDoc.path
+        "merge" -> Routes.MergePdf.path
+        "convert" -> Routes.ConvertFiles.path
+        "split" -> Routes.SplitFile.path
+        else -> return
     }
+    navController.navigate(route)
+    // Store the final output on the destination entry so stale source files
+    // cannot be reused when navigating back through the tool flow.
+    navController.getBackStackEntry(route).savedStateHandle.set("tool_input", file)
 }
 
 @Composable
@@ -259,6 +264,7 @@ fun AppNavGraph(
                 onMergePdf = { runProtectedTool("merge") { navController.navigate(Routes.MergePdf.path) } },
                 onCompressDoc = { runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) } },
                 onConvertFiles = { runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) } },
+                onOcr = { runProtectedTool("ocr") { navController.navigate(Routes.Ocr.path) } },
                 onDocsClick = { navController.navigate(Routes.Docs.path) },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
@@ -430,12 +436,12 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.MergePdf.path) {
+        composable(Routes.MergePdf.path) { entry ->
             MergePdfScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("merge", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("merge", it) },
-                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                initialFile = entry.savedStateHandle.get<String>("tool_input"),
                 onMoreTool = { tool, file ->
                     if (tool == "summary") {
                         navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
@@ -445,12 +451,12 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.CompressDoc.path) {
+        composable(Routes.CompressDoc.path) { entry ->
             CompressDocScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("compress", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("compress", it) },
-                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                initialFile = entry.savedStateHandle.get<String>("tool_input"),
                 onMoreTool = { tool, file ->
                     if (tool == "summary") {
                         navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
@@ -460,12 +466,12 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.ConvertFiles.path) {
+        composable(Routes.ConvertFiles.path) { entry ->
             ConvertFilesScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("convert", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("convert", it) },
-                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                initialFile = entry.savedStateHandle.get<String>("tool_input"),
                 onMoreTool = { tool, file ->
                     if (tool == "summary") {
                         navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
@@ -475,12 +481,12 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.SplitFile.path) {
+        composable(Routes.SplitFile.path) { entry ->
             SplitFileScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("split", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("split", it) },
-                initialFile = navController.previousBackStackEntry?.savedStateHandle?.get<String>("tool_input"),
+                initialFile = entry.savedStateHandle.get<String>("tool_input"),
                 onMoreTool = { tool, file ->
                     if (tool == "summary") {
                         navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
@@ -488,6 +494,10 @@ fun AppNavGraph(
                     } else navigateFromMoreTools(navController, tool, file)
                 },
             )
+        }
+
+        composable(Routes.Ocr.path) {
+            OcrScreen(onBack = { navController.popBackStack() })
         }
 
         composable(

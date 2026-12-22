@@ -85,6 +85,7 @@ fun HomeScreen(
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
+    onOcr: () -> Unit = {},
     onDocsClick: () -> Unit = {},
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
@@ -104,6 +105,7 @@ fun HomeScreen(
         onMergePdf = onMergePdf,
         onCompressDoc = onCompressDoc,
         onConvertFiles = onConvertFiles,
+        onOcr = onOcr,
         onDocsClick = onDocsClick,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
@@ -140,6 +142,7 @@ fun HomeContent(
     onMergePdf: () -> Unit = {},
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
+    onOcr: () -> Unit = {},
     onDocsClick: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
@@ -201,6 +204,7 @@ fun HomeContent(
                             "Merge" -> onMergePdf()
                             "Compress" -> onCompressDoc()
                             "Convert" -> onConvertFiles()
+                            "OCR" -> onOcr()
                         }
                     })
                 }
@@ -497,7 +501,9 @@ fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
                     Box(
                         modifier = Modifier.weight(1f)
                     ) {
-                        ToolCard(item = item, onClick = { onToolClick(item) })
+                        ToolCard(item = item, onClick = {
+                            onToolClick(item)
+                        })
                     }
                 }
             }

@@ -24,4 +24,3 @@ push_all.py
 .codex-attachments
 # Commercial renderer license is supplied locally for release builds.
 app/src/main/assets/Aspose.Words.lic
-docs/

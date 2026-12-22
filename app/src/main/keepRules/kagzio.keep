@@ -39,6 +39,50 @@
 -dontwarn org.openxmlformats.schemas.**
 -dontwarn org.apache.xmlbeans.**
 
+# Apache POI discovers the Office implementations and OOXML schema types
+# reflectively. Keep the Office packages used by the app; optional desktop
+# renderers are excluded below because Android does not provide AWT/PDFBox.
+-keep class org.apache.poi.xwpf.** { *; }
+-keep class org.apache.poi.hwpf.** { *; }
+-keep class org.apache.poi.openxml4j.** { *; }
+-keep class org.apache.poi.ooxml.** { *; }
+-keep class org.apache.poi.poifs.** { *; }
+-keep class org.apache.poi.hssf.** { *; }
+-keep class org.apache.poi.ss.** { *; }
+-keep class org.apache.xmlbeans.** { *; }
+-keep class org.openxmlformats.schemas.** { *; }
+-keep class org.apache.logging.log4j.** { *; }
+
+# WordHtmlRenderer uses POI's reflective factory and schema loading. Keep the
+# complete POI/XMLBeans surface used by both DOC and DOCX parsing so R8 does
+# not remove implementations that are discovered at runtime.
+-keep class org.apache.poi.** { *; }
+-keep class org.openxmlformats.schemas.** { *; }
+-keep class org.apache.xmlbeans.** { *; }
+-keepclassmembers class org.apache.poi.** { *; }
+-keepclassmembers class org.apache.xmlbeans.** { *; }
+-keepattributes Signature,RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeInvisibleParameterAnnotations,AnnotationDefault,InnerClasses,EnclosingMethod
+
+# Optional Apache POI desktop/document-signing integrations are not used by
+# the in-app Word viewer and reference classes absent from Android.
+-dontwarn java.awt.**
+-dontwarn org.apache.batik.**
+-dontwarn de.rototor.pdfbox.**
+-dontwarn org.apache.pdfbox.**
+-dontwarn org.apache.xml.security.**
+-dontwarn org.apache.jcp.xml.dsig.**
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.imageio.**
+-dontwarn javax.swing.**
+-dontwarn javax.xml.crypto.**
+-dontwarn javax.xml.stream.events.**
+-dontwarn javax.xml.stream.XMLEventFactory
+-dontwarn javax.xml.stream.XMLInputFactory
+-dontwarn javax.xml.stream.XMLOutputFactory
+-dontwarn org.w3c.dom.events.**
+-dontwarn org.w3c.dom.svg.**
+-dontwarn org.w3c.dom.traversal.**
+
 
 
 # Razorpay checkout uses reflection and Javascript interfaces in release builds.

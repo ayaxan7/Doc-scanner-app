@@ -25,6 +25,7 @@ val razorpayKeyId = propertyOf("RAZORPAY_KEY_ID")
 
 android {
     namespace = "com.kagzio.doc"
+
     compileSdk {
         version = release(37)
     }
@@ -33,48 +34,123 @@ android {
         applicationId = "com.kagzio.doc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.1.6"
+        versionCode = 10
+        versionName = "1.1.8"
+
         manifestPlaceholders["razorpayApiKey"] = razorpayKeyId
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Azure OpenAI, read from local.properties at build time.
-        buildConfigField("String", "AZURE_OPENAI_API_KEY", "\"${propertyOf("AZURE_OPENAI_API_KEY")}\"")
-        buildConfigField("String", "AZURE_OPENAI_ENDPOINT", "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\"")
-        buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
-        buildConfigField("String", "AUTH_BASE_URL", "\"$authBaseUrl\"")
-        buildConfigField("boolean", "LOG_AUTH_RESPONSES", logAuthResponses.toString())
-        // Only the public Razorpay key ID is allowed in the Android app.
-        // RAZORPAY_KEY_SECRET must remain in the backend environment.
-        buildConfigField("String", "RAZORPAY_KEY_ID", "\"$razorpayKeyId\"")
+        buildConfigField(
+            "String",
+            "AZURE_OPENAI_API_KEY",
+            "\"${propertyOf("AZURE_OPENAI_API_KEY")}\""
+        )
+
+        buildConfigField(
+            "String",
+            "AZURE_OPENAI_ENDPOINT",
+            "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\""
+        )
+
+        buildConfigField(
+            "String",
+            "AZURE_OPENAI_DEPLOYMENT",
+            "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\""
+        )
+
+        buildConfigField(
+            "String",
+            "AUTH_BASE_URL",
+            "\"$authBaseUrl\""
+        )
+
+        buildConfigField(
+            "boolean",
+            "LOG_AUTH_RESPONSES",
+            logAuthResponses.toString()
+        )
+
+        buildConfigField(
+            "String",
+            "RAZORPAY_KEY_ID",
+            "\"$razorpayKeyId\""
+        )
+    }
+    
+    signingConfigs {
+        create("release") {
+
+            val storeFilePath =
+                localProperties.getProperty("RELEASE_STORE_FILE")
+
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = rootProject.file(storeFilePath)
+            }
+
+            storePassword =
+                localProperties.getProperty("RELEASE_STORE_PASSWORD")
+
+            keyAlias =
+                localProperties.getProperty("RELEASE_KEY_ALIAS")
+
+            keyPassword =
+                localProperties.getProperty("RELEASE_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
-        debug{
-//            buildConfigField("String","AUTH_BASE_URL","\"http://192.168.1.6:3000/\"")
-//            buildConfigField("String","AUTH_BASE_URL","http://192.168.1.6:3000/")
-            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
+
+        debug {
+            buildConfigField(
+                "String",
+                "AUTH_BASE_URL",
+                "\"https://api.kagzio.in/\""
+            )
+            buildConfigField("String", "RAZORPAY_KEY_ID", "\"${propertyOf("RAZORPAY_KEY_ID")}\"")
+            buildConfigField("boolean", "LOG_AUTH_RESPONSES", logAuthResponses.toString())
+            buildConfigField("String", "AZURE_OPENAI_API_KEY", "\"${propertyOf("AZURE_OPENAI_API_KEY")}\"")
+            buildConfigField("String", "AZURE_OPENAI_ENDPOINT", "\"${propertyOf("AZURE_OPENAI_ENDPOINT")}\"")
+            buildConfigField("String", "AZURE_OPENAI_DEPLOYMENT", "\"${propertyOf("AZURE_OPENAI_DEPLOYMENT")}\"")
         }
+
         release {
+            // Sign release APK/AAB using the JKS configured above
+            signingConfig = signingConfigs.getByName("release")
+
             isDebuggable = false
-//            buildConfigField("String","AUTH_BASE_URL","\"http://192.168.1.6:3000/\"")
-            buildConfigField("String", "AUTH_BASE_URL", "\"https://api.kagzio.in/\"")
-            buildConfigField("boolean", "LOG_AUTH_RESPONSES", "false")
+
+            buildConfigField(
+                "String",
+                "AUTH_BASE_URL",
+                "\"https://api.kagzio.in/\""
+            )
+
+            buildConfigField(
+                "boolean",
+                "LOG_AUTH_RESPONSES",
+                "false"
+            )
+
+            // Keep release shrinking enabled. Apache POI reflection rules are
+            // supplied in app/src/main/keepRules/kagzio.keep.
             optimization {
-                // AGP 9.3+: enables code shrinking, obfuscation and resource shrinking.
                 enable = true
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
