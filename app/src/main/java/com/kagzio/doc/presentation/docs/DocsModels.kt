@@ -323,6 +323,34 @@ object DocsContentCatalog {
                 "AI Summary is always available in More tools, even for formats like ZIP or Excel.",
             ),
         ),
+        DocsToolGuide(
+            id = "ocr",
+            homeLabel = "OCR",
+            ctaLabel = "Open OCR tool",
+            iconRes = R.drawable.ic_add_text,
+            tagline = "Recognise text in scanned PDFs and photos. Copy extracted text, download TXT, or get a searchable PDF.",
+            accepts = listOf(
+                "PDF documents",
+                "Images (JPG, JPEG, PNG, WEBP, BMP, GIF)",
+            ),
+            limits = listOf(
+                "One file at a time (up to 50 MB)",
+            ),
+            steps = listOf(
+                "Tap OCR and upload a scanned PDF or image.",
+                "Select the primary language in the document and an optional second language.",
+                "Choose an output format: Text + PDF, Text only, or Searchable PDF.",
+                "Tap Extract text, inspect or copy the scrollable extracted text, and download or chain via More tools.",
+            ),
+            options = listOf(
+                DocsOptionRow("Language in the document", "Primary language used for text recognition (defaults to English)."),
+                DocsOptionRow("Second language (optional)", "Select a second language if the page mixes two languages."),
+                DocsOptionRow("Output", "Text + PDF extracts text and creates a searchable PDF; Text only or Searchable PDF outputs one format."),
+            ),
+            tips = listOf(
+                "When Searchable PDF is generated, it is also saved into your local KAGZIO documents.",
+            ),
+        ),
     )
 
     fun guideFor(toolId: String): DocsToolGuide =

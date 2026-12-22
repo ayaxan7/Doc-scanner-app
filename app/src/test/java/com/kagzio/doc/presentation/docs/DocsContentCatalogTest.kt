@@ -16,7 +16,8 @@ class DocsContentCatalogTest {
         assertTrue("google_drive" in sectionIds)
 
         val toolIds = DocsContentCatalog.toolGuides.map { it.id }
-        assertEquals(listOf("scan", "upload", "split", "merge", "compress", "convert", "edit", "summary"), toolIds)
+        assertEquals(listOf("scan", "upload", "split", "merge", "compress", "convert", "edit", "summary", "ocr"), toolIds)
+        assertEquals("Open OCR tool", DocsContentCatalog.guideFor("ocr").ctaLabel)
         assertEquals("Open Merge tool", DocsContentCatalog.guideFor("merge").ctaLabel)
         assertEquals("Open Split tool", DocsContentCatalog.guideFor("split").ctaLabel)
         assertEquals("Open Compress tool", DocsContentCatalog.guideFor("compress").ctaLabel)

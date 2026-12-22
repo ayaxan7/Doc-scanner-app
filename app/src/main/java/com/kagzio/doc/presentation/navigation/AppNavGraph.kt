@@ -402,6 +402,7 @@ fun AppNavGraph(
                         "merge" -> runProtectedTool("merge") { navController.navigate(Routes.MergePdf.path) }
                         "compress" -> runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) }
                         "convert" -> runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) }
+                        "ocr" -> runProtectedTool("ocr") { navController.navigate(Routes.Ocr.path) }
                     }
                 },
             )
@@ -497,7 +498,16 @@ fun AppNavGraph(
         }
 
         composable(Routes.Ocr.path) {
-            OcrScreen(onBack = { navController.popBackStack() })
+            OcrScreen(
+                onBack = { navController.popBackStack() },
+                onHelpClick = { navController.navigate(Routes.ToolDocs("ocr", fromTool = true).path) },
+                onMoreTool = { tool, file ->
+                    if (tool == "summary") {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
+                    } else navigateFromMoreTools(navController, tool, file)
+                },
+            )
         }
 
         composable(
