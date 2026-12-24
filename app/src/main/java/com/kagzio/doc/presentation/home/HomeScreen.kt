@@ -2,8 +2,10 @@ package com.kagzio.doc.presentation.home
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -23,12 +25,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -44,12 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,22 +59,18 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.kagzio.doc.R
-import com.kagzio.doc.presentation.common.components.ReceiptThumbnail
-import java.io.File
 import com.kagzio.doc.presentation.common.BottomNavigationBar
 import com.kagzio.doc.presentation.common.FloatingActionButtonItem
 import com.kagzio.doc.presentation.common.components.AiSmartTagsBanner
 import com.kagzio.doc.presentation.common.components.DocumentCard
 import com.kagzio.doc.presentation.common.components.SectionHeader
 import com.kagzio.doc.presentation.home.components.OpenFileBanner
-import com.kagzio.doc.presentation.home.model.DocumentUiModel
 import com.kagzio.doc.presentation.home.model.ToolItem
 import com.kagzio.doc.presentation.theme.PrimaryBlue
 import com.kagzio.doc.presentation.theme.SecondaryColor
 import com.kagzio.doc.presentation.theme.TextDark
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -119,7 +115,10 @@ fun HomeScreen(
         onDocumentShare = { docId ->
             homeViewModel.shareDocument(docId) { exported ->
                 coroutineScope.launch {
-                    val mime = if (exported.fileName.endsWith(".csv", ignoreCase = true)) "text/csv" else "application/pdf"
+                    val mime = if (exported.fileName.endsWith(
+                            ".csv", ignoreCase = true
+                        )
+                    ) "text/csv" else "application/pdf"
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = mime
                         putExtra(Intent.EXTRA_STREAM, exported.uri.toUri())
@@ -181,8 +180,7 @@ fun HomeContent(
         Scaffold(
             modifier = modifier, topBar = {
                 HeaderSection(onScanNowClick = onStartScan, onDocsClick = onDocsClick)
-            },
-            containerColor = Color.White
+            }, containerColor = Color.White
         ) { innerPadding ->
             SnackbarHost(hostState = snackbarHostState)
             LazyColumn(
@@ -232,7 +230,7 @@ fun HomeContent(
                     items(recentDocs.take(4)) { doc ->
                         val docId = doc.id.toLongOrNull() ?: 0L
                         val menuKey = "recent" to docId
-                        Spacer(modifier= Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         DocumentCard(
                             document = doc,
                             onClick = { onDocumentClick(docId) },
@@ -254,8 +252,7 @@ fun HomeContent(
                             onDelete = {
                                 expandedMenuKey = null
                                 onDocumentDelete(docId)
-                            }
-                        )
+                            })
 
                     }
                     // Recent Documents (show only the last 4)
@@ -333,7 +330,7 @@ fun HomeContent(
                         )
                     }
                 }
-                item{
+                item {
                     Spacer(modifier = Modifier.height(56.dp))
                 }
             }
@@ -344,28 +341,22 @@ fun HomeContent(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(
-                    end = 16.dp,
-                    bottom = 100.dp
+                    end = 16.dp, bottom = 100.dp
                 ),
             enter = slideInHorizontally(
-                initialOffsetX = { it }
-            ) + fadeIn(),
+                initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(
-                targetOffsetX = { it }
-            ) + fadeOut()
-        ) {
+                targetOffsetX = { it }) + fadeOut()) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_upload,
-                    onClick = onUpload
+                    iconRes = R.drawable.ic_upload, onClick = onUpload
                 )
 
                 FloatingActionButtonItem(
-                    iconRes = R.drawable.ic_scan,
-                    onClick = onStartScan
+                    iconRes = R.drawable.ic_scan, onClick = onStartScan
                 )
             }
         }
@@ -378,7 +369,7 @@ fun HomeContent(
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
 
-        ) {
+            ) {
             BottomNavigationBar(
                 selectedIndex = selectedNavIndex,
                 onItemSelected = onNavItemSelected,
@@ -425,20 +416,20 @@ fun HeaderSection(
             ) {
 
                 Box(
-                    modifier = Modifier.size(130.dp, 48.dp)
+                    modifier = Modifier
+                        .size(130.dp, 48.dp)
                         .background(
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color.Unspecified
+                            shape = RoundedCornerShape(24.dp), color = Color.Unspecified
                         )
                 ) {
                     Image(
                         painter = painterResource(R.drawable.ic_app_logo),
                         contentDescription = "Logo",
                         alignment = Alignment.CenterStart,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
                             .background(
-                                shape = RoundedCornerShape(24.dp),
-                                color = Color.Unspecified
+                                shape = RoundedCornerShape(24.dp), color = Color.Unspecified
                             )
                     )
                 }
@@ -458,9 +449,7 @@ fun HeaderSection(
                     Image(
                         painter = painterResource(
                             id = R.drawable.ic_notifications
-                        ),
-                        contentDescription = "Notifications",
-                        modifier = Modifier.size(24.dp)
+                        ), contentDescription = "Notifications", modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -478,6 +467,20 @@ fun HeaderSection(
 
 @Composable
 fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val primaryTools = remember(tools) {
+        tools.filterNot { it.title == "Convert" || it.title == "OCR" }.take(5)
+    }
+    val extraTools = remember(tools) {
+        val convertItem = tools.firstOrNull { it.title == "Convert" } ?: ToolItem(
+            "Convert",
+            R.drawable.ic_convert_files
+        )
+        val ocrItem =
+            tools.firstOrNull { it.title == "OCR" } ?: ToolItem("OCR", R.drawable.ic_add_text)
+        listOf(convertItem, ocrItem)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -488,25 +491,106 @@ fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
             text = "Tools", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = TextDark
         )
 
-        val rows = tools.chunked(3)
+        val row1 = primaryTools.take(3)
+        val row2 = primaryTools.drop(3)
 
-        for (row in rows) {
+        if (row1.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                for (item in row) {
-                    Box(
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ToolCard(item = item, onClick = {
-                            onToolClick(item)
-                        })
+                for (item in row1) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        ToolCard(item = item, onClick = { onToolClick(item) })
                     }
                 }
             }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            for (item in row2) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ToolCard(item = item, onClick = { onToolClick(item) })
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                MoreLessToolCard(
+                    expanded = expanded,
+                    onClick = { expanded = !expanded },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                for (item in extraTools) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        ToolCard(item = item, onClick = { onToolClick(item) })
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreLessToolCard(
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = SecondaryColor
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    vertical = 14.dp, horizontal = 4.dp
+                ), horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Less" else "More tools",
+                tint = PrimaryBlue,
+                modifier = Modifier.size(24.dp),
+            )
+
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = if (expanded) "Less" else "More tools",
+                fontSize = 13.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = PrimaryBlue,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

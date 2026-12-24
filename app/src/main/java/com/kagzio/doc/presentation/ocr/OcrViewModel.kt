@@ -52,6 +52,9 @@ data class OcrUiState(
     val secondary: OcrLanguage? = null,
     val outputMode: OcrOutputMode = OcrOutputMode.BOTH,
     val progress: Int = 0,
+    val stageLabel: String = "Uploading document…",
+    val localOutputs: Map<String, String> = emptyMap(),
+    val summary: String? = null,
     val text: String = "",
     val outputs: List<OcrOutput> = emptyList(),
     val localOutputPath: String? = null,
@@ -69,6 +72,7 @@ class OcrViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AuthApi,
     private val documentRepository: DocumentRepository,
+    private val analyzer: com.kagzio.doc.domain.repository.DocumentAnalyzer,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OcrUiState())
     val state: StateFlow<OcrUiState> = _state.asStateFlow()
@@ -152,7 +156,13 @@ class OcrViewModel @Inject constructor(
             _state.update { it.copy(error = "Select a primary language.") }
             return@launch
         }
-        _state.update { it.copy(step = OcrStep.PROCESSING, isLoading = true, error = null, progress = 0) }
+        _state.update { it.copy(step = OcrStep.PROCESSING, isLoading = true, error = null, progress = 0, stageLabel = "Uploading document…", summary = null) }
+        var stage = "uploading the document"
+        var diagnosticJobId: String? = null
+        fun log(message: String) {
+            if (com.kagzio.doc.BuildConfig.DEBUG) android.util.Log.d("KagzioOCR", message)
+        }
+        log("Starting OCR: output=${s.outputMode}, bytes=${File(path).length()}")
         try {
             val lang = listOf(primary.code, s.secondary?.code).filterNotNull().joinToString("+")
             val outputStr = when (s.outputMode) {
@@ -167,43 +177,100 @@ class OcrViewModel @Inject constructor(
                 File(path).asRequestBody("application/octet-stream".toMediaType()),
             )
             val submitted = api.submitOcr(part, options.toRequestBody("application/json".toMediaType()))
+            log("Submit HTTP ${submitted.code()}")
             if (!submitted.isSuccessful) error("OCR request failed (${submitted.code()}).")
             val id = submitted.body()?.get("id")?.asString ?: error("OCR job was not created.")
+            diagnosticJobId = id
+            log("Job created: $id")
 
             var result: JsonObject? = null
-            repeat(300) {
+            stage = "checking OCR progress"
+            _state.update { it.copy(stageLabel = "Reading your document…") }
+            for (attempt in 0 until 300) {
                 delay(1000)
-                val job = api.getJob(id).body() ?: return@repeat
+                val response = api.getJob(id)
+                log("Poll ${attempt + 1}: job=$id HTTP ${response.code()}")
+                if (!response.isSuccessful) error("Could not check OCR progress (${response.code()}).")
+                val job = response.body() ?: error("OCR returned an empty job response.")
+                val progress = job.get("progress")
+                val percentage = when {
+                    progress == null || progress.isJsonNull -> null
+                    progress.isJsonObject -> progress.asJsonObject.get("pct")
+                    else -> progress
+                }
+                val progressValue = percentage?.takeIf {
+                    it.isJsonPrimitive && it.asJsonPrimitive.isNumber
+                }?.asInt?.coerceIn(0, 100)
                 _state.update {
-                    it.copy(progress = job.get("progress")?.takeIf { p -> !p.isJsonNull }?.asInt ?: it.progress)
+                    it.copy(progress = progressValue ?: it.progress)
                 }
                 val status = job.get("status")?.asString
+                log("Job=$id status=$status progress=$progressValue")
                 if (status == "done") {
                     result = job.getAsJsonObject("result")
-                    return@repeat
+                    break
                 }
                 if (status == "failed") {
-                    error(job.getAsJsonObject("error")?.get("message")?.asString ?: "OCR failed.")
+                    val failure = job.get("error")
+                    val details = failure?.takeIf { it.isJsonObject }?.asJsonObject
+                    val message = details?.get("message")
+                        ?.takeIf { it.isJsonPrimitive }?.asString
+                        ?: failure?.takeIf { it.isJsonPrimitive }?.asString
+                        ?: "The server could not process this document."
+                    val code = details?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
+                    error(buildString {
+                        append(message)
+                        if (!code.isNullOrBlank()) append(" ($code)")
+                        append("\nReference: $id")
+                    })
                 }
             }
+            stage = "reading OCR results"
+            _state.update { it.copy(stageLabel = "Preparing your files…") }
             val r = result ?: error("OCR timed out.")
-            val text = r.getAsJsonObject("data")?.get("preview")?.asString.orEmpty()
+            var text = r.getAsJsonObject("data")?.get("preview")?.asString.orEmpty()
             val files = r.getAsJsonArray("files")
                 ?.map { it.asJsonObject }
                 ?.map { OcrOutput(it["id"].asString, it["name"].asString, it["name"].asString.substringAfterLast('.', "")) }
                 .orEmpty()
 
             val base = s.fileName.substringBeforeLast('.', s.fileName)
+            val localOutputs = mutableMapOf<String, String>()
+            val txtOutput = files.firstOrNull { it.extension.equals("txt", true) }
+            if (txtOutput != null) {
+                val response = api.downloadJobFile(id, txtOutput.id)
+                check(response.isSuccessful) { "Text download failed (${response.code()})." }
+                text = withContext(Dispatchers.IO) {
+                    requireNotNull(response.body()).use { it.string() }
+                }
+                withContext(Dispatchers.IO) {
+                    val txt = File.createTempFile("ocr_", ".txt", context.cacheDir)
+                    txt.writeText(text)
+                    localOutputs["txt"] = txt.absolutePath
+                }
+            }
             val outDir = File(context.filesDir, "ocr_outputs").apply { mkdirs() }
             var storedOutputPath: String? = null
 
             val pdf = files.firstOrNull { it.extension.equals("pdf", true) }
+            log("Results: job=$id outputs=${files.size}, hasPdf=${pdf != null}, textCharacters=${text.length}")
             if (pdf != null) {
+                stage = "saving the searchable PDF"
                 val response = api.downloadJobFile(id, pdf.id)
+                log("PDF download: job=$id HTTP ${response.code()}")
                 if (response.isSuccessful) {
                     val stored = outDir.resolve("Kagzio - $base-searchable.pdf")
-                    response.body()?.byteStream()?.use { input -> stored.outputStream().use { output -> input.copyTo(output) } }
+                    withContext(Dispatchers.IO) {
+                        val body = response.body() ?: error("The PDF download was empty.")
+                        body.use {
+                            it.byteStream().use { input ->
+                                stored.outputStream().use { output -> input.copyTo(output) }
+                            }
+                        }
+                    }
                     storedOutputPath = stored.absolutePath
+                    localOutputs["pdf"] = stored.absolutePath
+                    log("PDF saved: job=$id bytes=${stored.length()}")
                     documentRepository.saveDocument(
                         title = stored.nameWithoutExtension,
                         createdAt = System.currentTimeMillis(),
@@ -214,10 +281,11 @@ class OcrViewModel @Inject constructor(
             }
             if (storedOutputPath == null && text.isNotBlank()) {
                 val txtFile = outDir.resolve("Kagzio - $base.txt")
-                txtFile.writeText(text)
+                withContext(Dispatchers.IO) { txtFile.writeText(text) }
                 storedOutputPath = txtFile.absolutePath
             }
 
+            log("OCR complete: job=$id")
             _state.update {
                 it.copy(
                     step = OcrStep.RESULT,
@@ -226,13 +294,33 @@ class OcrViewModel @Inject constructor(
                     text = text,
                     outputs = files,
                     localOutputPath = storedOutputPath,
+                    localOutputs = localOutputs.toMap(),
                     jobId = id,
                 )
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            log("OCR cancelled: job=$diagnosticJobId stage=$stage")
+            throw e
         } catch (e: Exception) {
-            val msg = e.message ?: "OCR failed."
+            if (com.kagzio.doc.BuildConfig.DEBUG) {
+                // Log stack frames without exception messages, which can include
+                // server response bodies or private local filenames.
+                android.util.Log.e("KagzioOCR", "Failure: job=$diagnosticJobId stage=$stage type=${e.javaClass.name}\n${e.stackTrace.joinToString("\n")}")
+            }
+            val msg = "Could not finish $stage: ${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
             _state.update { it.copy(step = OcrStep.OPTIONS, isLoading = false, error = msg) }
             _events.emit(OcrEvent.ShowMessage(msg))
+        }
+    }
+
+    fun summarize() = viewModelScope.launch {
+        _state.update { it.copy(summary = "Generating summary…") }
+        try {
+            val result = analyzer.analyse(com.kagzio.doc.domain.model.AnalysisInput.Text(_state.value.text))
+            _state.update { it.copy(summary = result.summary) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(summary = "Could not generate summary. Please try again.") }
         }
     }
 

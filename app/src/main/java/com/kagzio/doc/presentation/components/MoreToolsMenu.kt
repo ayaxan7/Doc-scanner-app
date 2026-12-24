@@ -58,13 +58,16 @@ fun MoreToolsMenu(
     onToolSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
     outputFilePath: String? = null,
+    supportedOutputCounts: Map<String, Int>? = null,
+    totalOutputs: Int = 1,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val available = remember(currentTool, outputFilePath) {
+    val available = remember(currentTool, outputFilePath, supportedOutputCounts) {
         val filtered = tools.filter { (id, _) ->
-            id != currentTool && (outputFilePath == null || com.kagzio.doc.data.file.FileFormatSupport.supportsTool(id, outputFilePath))
+            id != currentTool && (supportedOutputCounts?.let { (it[id] ?: 0) > 0 }
+                ?: (outputFilePath == null || com.kagzio.doc.data.file.FileFormatSupport.supportsTool(id, outputFilePath)))
         }
-        filtered.ifEmpty { listOf("summary" to "AI Summary") }
+        if (supportedOutputCounts != null) filtered else filtered.ifEmpty { listOf("summary" to "AI Summary") }
     }
     val density = LocalDensity.current
     var buttonWidth by remember { mutableStateOf(0) }
@@ -102,7 +105,11 @@ fun MoreToolsMenu(
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                         available.forEach { (id, label) ->
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(label, color = PrimaryBlue) },
+                                text = { Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, color = PrimaryBlue)
+                                    val count = supportedOutputCounts?.get(id)
+                                    if (count != null && count < totalOutputs) Text("  $count/$totalOutputs", color = Color.Gray, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                } },
                                 onClick = { expanded = false; onToolSelected(id) },
                             )
                         }

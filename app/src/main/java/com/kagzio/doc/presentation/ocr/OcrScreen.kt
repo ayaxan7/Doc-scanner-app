@@ -103,6 +103,54 @@ fun OcrScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    var pendingTool by remember { mutableStateOf<String?>(null) }
+    var chosenFormat by remember { mutableStateOf("pdf") }
+    var showSummary by remember { mutableStateOf(false) }
+    val compatible = listOf("merge", "split", "convert", "compress", "summary").associateWith { tool ->
+        state.localOutputs.filter { (format, path) ->
+            if (tool == "compress") format == "pdf"
+            else com.kagzio.doc.data.file.FileFormatSupport.supportsTool(tool, path)
+        }
+    }
+    pendingTool?.let { tool ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingTool = null },
+            title = { Text("Choose file for ${tool.replaceFirstChar { it.uppercase() }}") },
+            text = { Column {
+                listOf("pdf" to "PDF document", "txt" to "Text file (.txt)").forEach { (format, label) ->
+                    if (compatible[tool]?.containsKey(format) == true) Row(
+                        Modifier.fillMaxWidth().clickable { chosenFormat = format },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = chosenFormat == format, onClick = { chosenFormat = format })
+                        Text(label)
+                    }
+                }
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                compatible[tool]?.get(chosenFormat)?.let { onMoreTool(tool, it) }
+                pendingTool = null
+            }) { Text("OK", color = PrimaryBlue) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pendingTool = null }) { Text("Cancel") } },
+        )
+    }
+    if (showSummary) {
+        androidx.activity.compose.BackHandler { showSummary = false }
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            OcrTopBar(onBack = { showSummary = false }, onHelpClick = onHelpClick)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                state.localOutputs["pdf"]?.let { path ->
+                    Box(Modifier.fillMaxWidth().height(320.dp)) {
+                        com.kagzio.doc.presentation.document.ReadOnlyPdfPages(path)
+                    }
+                }
+                Text("Document Summary", style = tightStyle(20, FontWeight.Bold))
+                Text(state.summary.orEmpty(), modifier = Modifier.padding(vertical = 16.dp))
+                androidx.compose.material3.TextButton(onClick = viewModel::summarize) { Text("Regenerate") }
+            }
+        }
+        return
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -145,7 +193,7 @@ fun OcrScreen(
                     )
                 }
                 OcrStep.PROCESSING -> {
-                    OcrProcessingSection(progress = state.progress)
+                    OcrProcessingSection(stageLabel = state.stageLabel)
                 }
                 OcrStep.RESULT -> {
                     OcrResultSection(
@@ -216,7 +264,7 @@ fun OcrScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (pdfOut != null) "Searchable PDF" else "Download TXT",
+                            text = if (pdfOut != null) "Download PDF" else "Download TXT",
                             style = tightStyle(14, FontWeight.SemiBold, Color.White),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -225,10 +273,15 @@ fun OcrScreen(
                     MoreToolsMenu(
                         currentTool = "ocr",
                         onToolSelected = { tool ->
-                            state.localOutputPath?.let { path -> onMoreTool(tool, path) }
+                            val outputs = compatible[tool].orEmpty()
+                            if (tool == "summary") { showSummary = true; viewModel.summarize() }
+                            else if (outputs.size == 1) onMoreTool(tool, outputs.values.first())
+                            else if (outputs.size > 1) { chosenFormat = "pdf"; pendingTool = tool }
                         },
                         modifier = Modifier.weight(1f),
                         outputFilePath = state.localOutputPath,
+                        supportedOutputCounts = compatible.mapValues { it.value.size },
+                        totalOutputs = state.localOutputs.size,
                     )
                 }
             }
@@ -337,7 +390,7 @@ private fun OcrUploadAndOptionsContent(
                                 listOf(
                                     OcrOutputMode.BOTH to "Text + PDF",
                                     OcrOutputMode.TEXT to "Text only",
-                                    OcrOutputMode.PDF to "Searchable PDF",
+                                    OcrOutputMode.PDF to "PDF only",
                                 ).forEach { (mode, label) ->
                                     val selected = state.outputMode == mode
                                     Box(
@@ -571,7 +624,7 @@ private fun OcrLanguageDropdown(
 }
 
 @Composable
-private fun OcrProcessingSection(progress: Int) {
+private fun OcrProcessingSection(stageLabel: String) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -579,7 +632,7 @@ private fun OcrProcessingSection(progress: Int) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = PrimaryBlue, modifier = Modifier.size(48.dp))
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Reading your document… $progress%", style = tightStyle(16))
+            Text(stageLabel, style = tightStyle(16))
         }
     }
 }

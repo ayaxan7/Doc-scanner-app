@@ -38,6 +38,17 @@ class HomeContentTest {
         }
 
         composeRule.onNodeWithText("Tools").assertIsDisplayed()
+        composeRule.onNodeWithText("More tools").assertIsDisplayed()
+        composeRule.onNodeWithText("Convert").assertDoesNotExist()
+        composeRule.onNodeWithText("OCR").assertDoesNotExist()
+
+        composeRule.onNodeWithText("More tools").performClick()
+        composeRule.onNodeWithText("Less").assertIsDisplayed()
+        composeRule.onNodeWithText("Convert").assertExists()
+        composeRule.onNodeWithText("OCR").assertExists()
+
+        composeRule.onNodeWithText("Less").performClick()
+        composeRule.onNodeWithText("More tools").assertIsDisplayed()
     }
 
     @Test
