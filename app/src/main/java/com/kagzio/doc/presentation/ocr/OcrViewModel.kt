@@ -14,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import com.google.gson.JsonObject
 import com.kagzio.doc.data.auth.AuthApi
 import com.kagzio.doc.data.file.FileFormatSupport
-import com.kagzio.doc.domain.repository.DocumentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +70,6 @@ sealed interface OcrEvent {
 class OcrViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AuthApi,
-    private val documentRepository: DocumentRepository,
     private val analyzer: com.kagzio.doc.domain.repository.DocumentAnalyzer,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OcrUiState())
@@ -235,6 +233,8 @@ class OcrViewModel @Inject constructor(
                 .orEmpty()
 
             val base = s.fileName.substringBeforeLast('.', s.fileName)
+            val safeBase = base.replace(Regex("[/\\\\]"), "_")
+            val outDir = File(context.cacheDir, "ocr_outputs").apply { mkdirs() }
             val localOutputs = mutableMapOf<String, String>()
             val txtOutput = files.firstOrNull { it.extension.equals("txt", true) }
             if (txtOutput != null) {
@@ -244,12 +244,11 @@ class OcrViewModel @Inject constructor(
                     requireNotNull(response.body()).use { it.string() }
                 }
                 withContext(Dispatchers.IO) {
-                    val txt = File.createTempFile("ocr_", ".txt", context.cacheDir)
+                    val txt = outDir.resolve("kagzio-$safeBase-ocr.txt")
                     txt.writeText(text)
                     localOutputs["txt"] = txt.absolutePath
                 }
             }
-            val outDir = File(context.filesDir, "ocr_outputs").apply { mkdirs() }
             var storedOutputPath: String? = null
 
             val pdf = files.firstOrNull { it.extension.equals("pdf", true) }
@@ -259,7 +258,7 @@ class OcrViewModel @Inject constructor(
                 val response = api.downloadJobFile(id, pdf.id)
                 log("PDF download: job=$id HTTP ${response.code()}")
                 if (response.isSuccessful) {
-                    val stored = outDir.resolve("Kagzio - $base-searchable.pdf")
+                    val stored = outDir.resolve("kagzio-$safeBase-ocr.pdf")
                     withContext(Dispatchers.IO) {
                         val body = response.body() ?: error("The PDF download was empty.")
                         body.use {
@@ -270,18 +269,14 @@ class OcrViewModel @Inject constructor(
                     }
                     storedOutputPath = stored.absolutePath
                     localOutputs["pdf"] = stored.absolutePath
-                    log("PDF saved: job=$id bytes=${stored.length()}")
-                    documentRepository.saveDocument(
-                        title = stored.nameWithoutExtension,
-                        createdAt = System.currentTimeMillis(),
-                        pagePaths = emptyList(),
-                        sourcePath = stored.absolutePath,
-                    )
+                    log("PDF cached: job=$id bytes=${stored.length()}")
                 }
             }
             if (storedOutputPath == null && text.isNotBlank()) {
-                val txtFile = outDir.resolve("Kagzio - $base.txt")
-                withContext(Dispatchers.IO) { txtFile.writeText(text) }
+                val txtFile = localOutputs["txt"]?.let(::File)
+                    ?: outDir.resolve("kagzio-$safeBase-ocr.txt").also { txt ->
+                        withContext(Dispatchers.IO) { txt.writeText(text) }
+                    }
                 storedOutputPath = txtFile.absolutePath
             }
 
