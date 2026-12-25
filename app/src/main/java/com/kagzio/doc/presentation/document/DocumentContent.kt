@@ -69,6 +69,7 @@ fun DocumentContent(
     }
 
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var isSummaryTabActive by remember(previewMode, openSummary) { mutableStateOf(openSummary) }
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -120,6 +121,7 @@ fun DocumentContent(
                     isExporting = isExporting,
                     previewMode = previewMode,
                     openSummary = openSummary,
+                    onTabChanged = { isSummaryTabActive = (it == 1) },
                 )
 
 
@@ -152,19 +154,22 @@ fun DocumentContent(
                     onGetAppliedFilter = onGetAppliedFilter,
                     previewMode = previewMode,
                     openSummary = openSummary,
+                    onTabChanged = { isSummaryTabActive = (it == 1) },
                 )
             }
         }
 
-        if ((previewMode || openSummary) && onAskAiClick != null) {
+        val showAskAiFab = (previewMode || isSummaryTabActive) && onAskAiClick != null
+        if (showAskAiFab) {
+            val fabBottomPadding = if (isSummaryTabActive) 96.dp else 20.dp
             FloatingActionButton(
-                onClick = onAskAiClick,
+                onClick = onAskAiClick!!,
                 containerColor = PrimaryBlue,
                 contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 20.dp),
+                    .padding(end = 16.dp, bottom = fabBottomPadding),
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_ai_chat),

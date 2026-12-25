@@ -108,6 +108,7 @@ fun ReviewPager(
     onGetAppliedFilter: (Int) -> PageFilter = { PageFilter.ORIGINAL },
     previewMode: Boolean = false,
     openSummary: Boolean = false,
+    onTabChanged: (Int) -> Unit = {},
 ) {
     val pagePaths = uiState.pagePaths
     val totalPages = pagePaths.size
@@ -316,7 +317,9 @@ fun ReviewPager(
                         }
                         if (isRotating) isRotating = false
                         if (isFiltering) isFiltering = false
-                        selectedTab = it; if (it == 1) requestSummary()
+                        selectedTab = it
+                        onTabChanged(it)
+                        if (it == 1) requestSummary()
                     },
                 )
                 Spacer(modifier = Modifier.height(8.dp))

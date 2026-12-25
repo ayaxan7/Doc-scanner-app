@@ -238,7 +238,7 @@ fun SpreadsheetViewer(path: String) {
             }
             }
             Row(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp)
                     .background(Color.White, RoundedCornerShape(10.dp))
                     .border(1.dp, Color(0xFFCBD2DE), RoundedCornerShape(10.dp))
                     .padding(4.dp),

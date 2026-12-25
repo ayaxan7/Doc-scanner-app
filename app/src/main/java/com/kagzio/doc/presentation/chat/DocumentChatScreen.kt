@@ -1,5 +1,9 @@
 package com.kagzio.doc.presentation.chat
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -34,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -350,9 +356,10 @@ private fun EmptyChatState(
 @Composable
 private fun ChatBubble(message: DocumentChatMessage) {
     val isUser = message.role == ChatRole.USER
-    Row(
+    val context = LocalContext.current
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
         Surface(
             shape = RoundedCornerShape(
@@ -362,14 +369,47 @@ private fun ChatBubble(message: DocumentChatMessage) {
                 bottomEnd = if (isUser) 4.dp else 16.dp,
             ),
             color = if (isUser) PrimaryBlue else Color(0xFFF3F4F6),
-            modifier = Modifier.widthIn(max = 300.dp),
+            modifier = Modifier.widthIn(max = 310.dp),
         ) {
+            if (isUser) {
+                Text(
+                    text = message.text,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            } else {
+                MarkdownText(
+                    markdown = message.text,
+                    color = TextDark,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .padding(top = 4.dp, start = 4.dp, end = 4.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Ask AI message", message.text))
+                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = "Copy message",
+                tint = Color(0xFF6B7280),
+                modifier = Modifier.size(13.dp),
+            )
             Text(
-                text = message.text,
-                color = if (isUser) Color.White else TextDark,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                text = "Copy",
+                color = Color(0xFF6B7280),
+                fontSize = 11.5.sp,
             )
         }
     }

@@ -51,6 +51,7 @@ fun XlsxTabs(
     isExporting: Boolean,
     previewMode: Boolean = false,
     openSummary: Boolean = false,
+    onTabChanged: (Int) -> Unit = {},
 ) {
     val requestSummary = LocalRequestSummary.current
     var selectedTab by remember(previewMode, openSummary) { mutableStateOf(if (openSummary) 1 else 0) }
@@ -58,7 +59,7 @@ fun XlsxTabs(
     Column(modifier = Modifier.fillMaxSize()) {
         if (!previewMode) {
             Spacer(modifier = Modifier.height(12.dp))
-            SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it; if (it == 1) requestSummary() })
+            SegmentedTabs(selectedIndex = selectedTab, onSelect = { selectedTab = it; onTabChanged(it); if (it == 1) requestSummary() })
             Spacer(modifier = Modifier.height(8.dp))
         }
 
