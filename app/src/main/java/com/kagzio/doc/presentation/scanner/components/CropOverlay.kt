@@ -21,13 +21,16 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Free-form or aspect-ratio quadrilateral crop overlay drawn on top of the [imageRect]
  * (the FitCenter destination of the captured photo inside the parent).
  *
  * Node positions are kept in normalized image coordinates (0..1) so they
- * survive layout changes. Corner nodes are styled as solid blue handles.
+ * survive layout changes. Corner nodes move individual vertices; edge midpoint
+ * nodes translate both endpoints of that edge together.
  */
 @Composable
 fun CropOverlay(
@@ -37,6 +40,7 @@ fun CropOverlay(
     onNodesChanged: (List<Offset>) -> Unit
 ) {
     val nodes = remember { mutableStateListOf<Offset>().apply { addAll(initialNormalizedNodes) } }
+    // 0..3 = corner nodes, 4..7 = edge midpoint handles for edges (0,1), (1,2), (2,3), (3,0)
     var draggingIndex by remember { mutableStateOf(-1) }
 
     LaunchedEffect(initialNormalizedNodes) {
@@ -51,6 +55,7 @@ fun CropOverlay(
     val nodeColor = Color(0xFF1E40AF) // Solid blue handle
     val touchRadius = 48.dp
     val nodeRadius = 12.dp
+    val midNodeRadius = 7.dp
 
     Canvas(
         modifier = modifier
@@ -60,17 +65,28 @@ fun CropOverlay(
                 val touch = touchRadius.toPx()
                 detectDragGestures(
                     onDragStart = { offset ->
-                        draggingIndex = nodes.indices.minByOrNull { i ->
-                            val n = toCanvas(nodes[i], imageRect)
-                            hypot(n.x - offset.x, n.y - offset.y)
-                        } ?: -1
-                        if (draggingIndex >= 0 &&
-                            hypot(
-                                toCanvas(nodes[draggingIndex], imageRect).x - offset.x,
-                                toCanvas(nodes[draggingIndex], imageRect).y - offset.y
-                            ) > touch * 1.6f
-                        ) {
+                        if (nodes.size < 4) {
                             draggingIndex = -1
+                            return@detectDragGestures
+                        }
+                        val handles = buildList {
+                            for (i in 0 until 4) add(toCanvas(nodes[i], imageRect))
+                            for (e in 0 until 4) {
+                                val a = toCanvas(nodes[e], imageRect)
+                                val b = toCanvas(nodes[(e + 1) % 4], imageRect)
+                                add(Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f))
+                            }
+                        }
+                        val best = handles.indices.minByOrNull { i ->
+                            hypot(handles[i].x - offset.x, handles[i].y - offset.y)
+                        } ?: -1
+                        draggingIndex = if (
+                            best >= 0 &&
+                            hypot(handles[best].x - offset.x, handles[best].y - offset.y) <= touch * 1.6f
+                        ) {
+                            best
+                        } else {
+                            -1
                         }
                     },
                     onDragEnd = { draggingIndex = -1 },
@@ -78,14 +94,35 @@ fun CropOverlay(
                     onDrag = { change, dragAmount ->
                         change.consume()
                         val i = draggingIndex
-                        if (i !in nodes.indices) return@detectDragGestures
-                        val current = toCanvas(nodes[i], imageRect)
-                        val next = Offset(
-                            (current.x + dragAmount.x).coerceIn(imageRect.left, imageRect.right),
-                            (current.y + dragAmount.y).coerceIn(imageRect.top, imageRect.bottom)
-                        )
-                        nodes[i] = fromCanvas(next, imageRect)
-                        onNodesChanged(nodes.toList())
+                        if (nodes.size < 4) return@detectDragGestures
+                        when (i) {
+                            in 0 until 4 -> {
+                                val current = toCanvas(nodes[i], imageRect)
+                                val next = Offset(
+                                    (current.x + dragAmount.x).coerceIn(imageRect.left, imageRect.right),
+                                    (current.y + dragAmount.y).coerceIn(imageRect.top, imageRect.bottom)
+                                )
+                                nodes[i] = fromCanvas(next, imageRect)
+                                onNodesChanged(nodes.toList())
+                            }
+                            in 4 until 8 -> {
+                                val aIdx = i - 4
+                                val bIdx = (aIdx + 1) % 4
+                                val pA = toCanvas(nodes[aIdx], imageRect)
+                                val pB = toCanvas(nodes[bIdx], imageRect)
+                                // Clamp the shared delta so the edge translates without skewing at borders.
+                                val minDx = imageRect.left - min(pA.x, pB.x)
+                                val maxDx = imageRect.right - max(pA.x, pB.x)
+                                val minDy = imageRect.top - min(pA.y, pB.y)
+                                val maxDy = imageRect.bottom - max(pA.y, pB.y)
+                                val dx = dragAmount.x.coerceIn(minDx, maxDx)
+                                val dy = dragAmount.y.coerceIn(minDy, maxDy)
+                                val delta = Offset(dx, dy)
+                                nodes[aIdx] = fromCanvas(pA + delta, imageRect)
+                                nodes[bIdx] = fromCanvas(pB + delta, imageRect)
+                                onNodesChanged(nodes.toList())
+                            }
+                        }
                     }
                 )
             }
@@ -110,6 +147,32 @@ fun CropOverlay(
             color = lineColor.copy(alpha = 0.85f),
             style = Stroke(width = 2.dp.toPx())
         )
+
+        // Edge midpoint handles (smaller, drawn beneath corner handles).
+        val midR = midNodeRadius.toPx()
+        for (e in 0 until 4) {
+            val a = canvasQuad[e]
+            val b = canvasQuad[(e + 1) % 4]
+            val mid = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.9f),
+                radius = midR + 1.5.dp.toPx(),
+                center = mid
+            )
+            drawCircle(
+                color = nodeColor,
+                radius = midR,
+                center = mid
+            )
+            if (4 + e == draggingIndex) {
+                drawCircle(
+                    color = Color.White,
+                    radius = midR + 3.dp.toPx(),
+                    center = mid,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+        }
 
         // Corner nodes with inner highlight and solid blue circle.
         val r = nodeRadius.toPx()

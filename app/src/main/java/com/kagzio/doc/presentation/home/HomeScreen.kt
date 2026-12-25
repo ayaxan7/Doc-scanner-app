@@ -410,28 +410,49 @@ fun HeaderSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                    .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
-                Box(
-                    modifier = Modifier
-                        .size(130.dp, 48.dp)
-                        .background(
-                            shape = RoundedCornerShape(24.dp), color = Color.Unspecified
-                        )
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_app_logo),
-                        contentDescription = "Logo",
-                        alignment = Alignment.CenterStart,
+                Column {
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .size(130.dp, 48.dp)
                             .background(
                                 shape = RoundedCornerShape(24.dp), color = Color.Unspecified
                             )
-                    )
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_app_logo),
+                            contentDescription = "Logo",
+                            alignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    shape = RoundedCornerShape(24.dp), color = Color.Unspecified
+                                )
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 0.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_heart),
+                            contentDescription = "Made in India",
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = "Proudly Made in India",
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
 
                 Row(
