@@ -554,9 +554,7 @@ fun AppNavGraph(
                 }
                 CameraScreen(
                     viewModel = scanViewModel,
-                    onCaptured = { encodedPath ->
-                        navController.navigate(Routes.Crop(encodedPath).path)
-                    },
+                    onCaptured = scanViewModel::onPageCaptured,
                     onDone = { scanViewModel.saveSession() },
                     onClose = {
                         scanViewModel.clearSession()

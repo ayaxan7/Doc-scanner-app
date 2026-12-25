@@ -51,7 +51,9 @@ fun DocumentTopBar(
     onEditClick: () -> Unit = {},
     onSummarizeClick: (() -> Unit)? = null,
     onHelpClick: (() -> Unit)? = null,
+    showSaveIcon: Boolean = false,
 ) {
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -126,6 +128,14 @@ fun DocumentTopBar(
 //            onClick = onDownload,
 //            isLoading = isExporting,
 //        )
+        if (showSaveIcon) {
+            TopBarAction(
+                painterResource(R.drawable.ic_save),
+                "Save",
+                onClick = { android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show() },
+                isLoading = false,
+            )
+        }
         if (onHelpClick != null) {
             TopBarAction(
                 painterResource(R.drawable.ic_profile_help),

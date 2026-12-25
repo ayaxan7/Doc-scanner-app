@@ -41,10 +41,13 @@ class ScanViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(): ScanViewModel = ScanViewModel(
+    private fun createViewModel(
+        pendingScanPages: PendingScanPagesHolder? = null,
+    ): ScanViewModel = ScanViewModel(
         scanSession = ScanSessionUseCase(session),
         analyseCaptureUseCase = AnalyseCaptureUseCase(processor, testDispatchers()),
         processCaptureUseCase = ProcessCaptureUseCase(processor, testDispatchers()),
+        pendingScanPages = pendingScanPages,
     )
 
     private fun testDispatchers() = com.kagzio.doc.testing.TestDispatchers(dispatcher)
@@ -135,6 +138,31 @@ class ScanViewModelTest {
         assertTrue(viewModel.uiState.value.isFlashOn)
         viewModel.toggleFlash()
         assertFalse(viewModel.uiState.value.isFlashOn)
+    }
+
+    @Test
+    fun `saveSession keeps appendToDocumentId for DocumentScreen when appending`() = runTest(dispatcher) {
+        val pendingScanPages = PendingScanPagesHolder()
+        pendingScanPages.appendToDocumentId.value = 42L
+        val viewModel = createViewModel(pendingScanPages)
+        viewModel.onPageCaptured("/tmp/page-1.jpg")
+        viewModel.onPageCaptured("/tmp/page-2.jpg")
+
+        viewModel.events.test {
+            viewModel.saveSession()
+            advanceUntilIdle()
+
+            assertEquals(
+                ScannerEvent.Saved(
+                    existingDocumentId = 42L,
+                    pagePaths = listOf("/tmp/page-1.jpg", "/tmp/page-2.jpg"),
+                ),
+                awaitItem(),
+            )
+            assertEquals(42L, pendingScanPages.appendToDocumentId.value)
+            assertEquals(listOf("/tmp/page-1.jpg", "/tmp/page-2.jpg"), pendingScanPages.paths.value)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

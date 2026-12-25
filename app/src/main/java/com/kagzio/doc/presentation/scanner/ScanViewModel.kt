@@ -48,6 +48,15 @@ class ScanViewModel @Inject constructor(
         _uiState.update { it.copy(pages = pages) }
     }
 
+    fun onPageCaptured(path: String) {
+        scanSession.addPage(path)
+        _uiState.update { it.copy(pages = it.pages + path) }
+    }
+
+    fun removeCapturedPage(path: String) {
+        _uiState.update { it.copy(pages = it.pages.filterNot { page -> page == path }) }
+    }
+
     /** Clears the current scan state and session files so new scans start clean. */
     fun clearSession() {
         _uiState.value = ScannerUiState()
@@ -67,7 +76,7 @@ class ScanViewModel @Inject constructor(
         val pages = _uiState.value.pages
         if (pages.isEmpty()) return
         val targetDocumentId = pendingScanPages?.appendToDocumentId?.value
-        pendingScanPages?.appendToDocumentId?.value = null // consume
+        // Keep appendToDocumentId until DocumentScreen consumes the pending pages.
         viewModelScope.launch {
             pendingScanPages?.paths?.value = pages.toList()
             _uiState.value = ScannerUiState()

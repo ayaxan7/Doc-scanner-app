@@ -291,7 +291,7 @@ object DocsContentCatalog {
             options = listOf(
                 DocsOptionRow("Add sign", "Draw a signature, place typed text, or reuse saved signatures."),
                 DocsOptionRow("Filter", "Apply visual filters to the current page or all pages at once."),
-                DocsOptionRow("OCR & Summary", "Extract text on-device with ML Kit and generate AI summaries."),
+                DocsOptionRow("Extract Text & Summary", "Extract text on-device with ML Kit and generate AI summaries."),
             ),
             tips = listOf(
                 "TXT and CSV documents open in read-only mode without a bottom toolbar—tap Edit in the top bar to modify text.",
@@ -325,8 +325,8 @@ object DocsContentCatalog {
         ),
         DocsToolGuide(
             id = "ocr",
-            homeLabel = "OCR",
-            ctaLabel = "Open OCR tool",
+            homeLabel = "Extract Text",
+            ctaLabel = "Open Extract Text tool",
             iconRes = R.drawable.ic_add_text,
             tagline = "Recognise text in scanned PDFs and photos. Copy extracted text, download TXT, or get a searchable PDF.",
             accepts = listOf(
@@ -337,7 +337,7 @@ object DocsContentCatalog {
                 "One file at a time (up to 50 MB)",
             ),
             steps = listOf(
-                "Tap OCR and upload a scanned PDF or image.",
+                "Tap Extract Text and upload a scanned PDF or image.",
                 "Select the primary language in the document and an optional second language.",
                 "Choose an output format: Text + PDF, Text only, or Searchable PDF.",
                 "Tap Extract text, inspect or copy the scrollable extracted text, and download or chain via More tools.",

@@ -176,20 +176,20 @@ class OcrViewModel @Inject constructor(
             )
             val submitted = api.submitOcr(part, options.toRequestBody("application/json".toMediaType()))
             log("Submit HTTP ${submitted.code()}")
-            if (!submitted.isSuccessful) error("OCR request failed (${submitted.code()}).")
-            val id = submitted.body()?.get("id")?.asString ?: error("OCR job was not created.")
+            if (!submitted.isSuccessful) error("Text extraction request failed (${submitted.code()}).")
+            val id = submitted.body()?.get("id")?.asString ?: error("Text extraction could not start.")
             diagnosticJobId = id
             log("Job created: $id")
 
             var result: JsonObject? = null
-            stage = "checking OCR progress"
+            stage = "checking text extraction progress"
             _state.update { it.copy(stageLabel = "Reading your document…") }
             for (attempt in 0 until 300) {
                 delay(1000)
                 val response = api.getJob(id)
                 log("Poll ${attempt + 1}: job=$id HTTP ${response.code()}")
-                if (!response.isSuccessful) error("Could not check OCR progress (${response.code()}).")
-                val job = response.body() ?: error("OCR returned an empty job response.")
+                if (!response.isSuccessful) error("Could not check text extraction progress (${response.code()}).")
+                val job = response.body() ?: error("The text extraction service returned an empty response.")
                 val progress = job.get("progress")
                 val percentage = when {
                     progress == null || progress.isJsonNull -> null
@@ -223,9 +223,9 @@ class OcrViewModel @Inject constructor(
                     })
                 }
             }
-            stage = "reading OCR results"
+            stage = "reading extracted text"
             _state.update { it.copy(stageLabel = "Preparing your files…") }
-            val r = result ?: error("OCR timed out.")
+            val r = result ?: error("Text extraction timed out.")
             var text = r.getAsJsonObject("data")?.get("preview")?.asString.orEmpty()
             val files = r.getAsJsonArray("files")
                 ?.map { it.asJsonObject }

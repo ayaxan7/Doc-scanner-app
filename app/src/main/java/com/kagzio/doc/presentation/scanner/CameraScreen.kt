@@ -42,6 +42,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.CircularProgressIndicator
@@ -153,8 +161,43 @@ private fun CameraContent(
     val context = LocalContext.current
     val cameraController = remember { CameraController(context) }
     var isCapturing by remember { mutableStateOf(false) }
+    var showPages by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val flashOn = uiState.isFlashOn
+    if (showPages && uiState.pages.isNotEmpty()) {
+        val pages = uiState.pages
+        val pager = rememberPagerState(initialPage = pages.lastIndex, pageCount = { pages.size })
+        val scope = rememberCoroutineScope()
+        Dialog(onDismissRequest = { showPages = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Text("${pager.currentPage.coerceAtMost(pages.lastIndex) + 1} / ${pages.size}")
+                    IconButton(onClick = {
+                        pages.getOrNull(pager.currentPage.coerceAtMost(pages.lastIndex))?.let(viewModel::removeCapturedPage)
+                        if (pages.size == 1) showPages = false
+                    }, modifier = Modifier.size(40.dp)) {
+                        Icon(painterResource(com.kagzio.doc.R.drawable.ic_delete_page), "Delete page", tint = Color.Black, modifier = Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = { showPages = false }, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Close, "Close preview", tint = Color.Black) }
+                }
+                Box(Modifier.fillMaxWidth()) {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(380.dp), key = { pages[it] }) { index ->
+                    AsyncImage(model = File(pages[index]), contentDescription = "Scanned page ${index + 1}", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+                IconButton(
+                    onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } },
+                    enabled = pager.currentPage > 0 && !pager.isScrollInProgress,
+                    modifier = Modifier.align(Alignment.CenterStart).background(Color.White.copy(alpha = 0.9f), CircleShape),
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page") }
+                IconButton(
+                    onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(pages.lastIndex)) } },
+                    enabled = pager.currentPage < pages.lastIndex && !pager.isScrollInProgress,
+                    modifier = Modifier.align(Alignment.CenterEnd).background(Color.White.copy(alpha = 0.9f), CircleShape),
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page") }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(flashOn) {
         cameraController.setFlashMode(flashOn)
@@ -204,7 +247,7 @@ private fun CameraContent(
             if (uiState.pages.isNotEmpty()) {
                 PageThumbnail(
                     pages = uiState.pages,
-                    onClick = { /* preview only */ }
+                    onClick = { showPages = true }
                 )
             } else {
                 Spacer(modifier = Modifier.size(72.dp))
@@ -216,11 +259,11 @@ private fun CameraContent(
                     if (isCapturing) return@CaptureButton
                     isCapturing = true
                     playCaptureSound(context)
-                    val path = viewModel.newCaptureFile()
+                    val path = viewModel.newPageFile()
                     cameraController.capture(File(path)) { success ->
                         isCapturing = false
                         if (success) {
-                            onCaptured(URLEncoder.encode(path, "UTF-8"))
+                            onCaptured(path)
                         }
                     }
                 }
@@ -362,7 +405,7 @@ private fun PageThumbnail(
                 .border(2.dp, Color.White, RoundedCornerShape(12.dp))
                 .clickable(onClick = onClick)
         )
-        if (pages.size > 1) {
+        if (pages.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

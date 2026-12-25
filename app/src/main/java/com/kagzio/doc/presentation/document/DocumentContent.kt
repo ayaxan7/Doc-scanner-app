@@ -81,6 +81,7 @@ fun DocumentContent(
                     }
                 },
                 onSave = onSave,
+                showSaveIcon = !previewMode && !openSummary && !uiState.isDocx && !uiState.isDoc && !uiState.isXlsx && !uiState.isXls,
                 onDownload = onDownload,
                 isExporting = isExporting,
                 showEditIcon = previewMode && !uiState.isDocx && !uiState.isDoc && !uiState.isXlsx && !uiState.isXls,

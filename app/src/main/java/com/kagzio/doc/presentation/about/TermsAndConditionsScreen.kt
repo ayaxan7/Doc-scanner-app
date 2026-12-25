@@ -128,7 +128,7 @@ fun TermsAndConditionsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     TermsSubTitle("Kagzio provides:")
                     TermsBullet("Document scanning")
-                    TermsBullet("OCR (text extraction)")
+                    TermsBullet("Text extraction")
                     TermsBullet("AI-based document organization")
                     TermsBullet("Cloud storage (if enabled)")
                     Spacer(modifier = Modifier.height(4.dp))

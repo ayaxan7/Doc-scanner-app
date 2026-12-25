@@ -126,7 +126,7 @@ fun PrivacyPolicyScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     PolicySubTitle("Documents You Scan")
                     PolicyBullet("Images and documents you scan using the app")
-                    PolicyBullet("Extracted text (OCR)")
+                    PolicyBullet("Extracted text")
                     Spacer(modifier = Modifier.height(6.dp))
                     PolicySubTitle("Usage Data")
                     PolicyBullet("App usage (features used, interactions)")

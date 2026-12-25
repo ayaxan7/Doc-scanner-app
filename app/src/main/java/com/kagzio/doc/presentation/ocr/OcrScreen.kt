@@ -308,14 +308,14 @@ private fun OcrTopBar(
             )
         }
         Text(
-            text = "OCR",
+            text = "Extract Text",
             style = tightStyle(18, FontWeight.SemiBold, Color.White),
             modifier = Modifier.align(Alignment.Center),
         )
         IconButton(onClick = onHelpClick, modifier = Modifier.align(Alignment.CenterEnd)) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_profile_help),
-                contentDescription = "OCR guide",
+                contentDescription = "Extract Text guide",
                 tint = Color.White,
                 modifier = Modifier.size(22.dp),
             )

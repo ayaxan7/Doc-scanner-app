@@ -202,7 +202,7 @@ fun HomeContent(
                             "Merge" -> onMergePdf()
                             "Compress" -> onCompressDoc()
                             "Convert" -> onConvertFiles()
-                            "OCR" -> onOcr()
+                            "Extract Text" -> onOcr()
                         }
                     })
                 }
@@ -469,7 +469,7 @@ fun HeaderSection(
 fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val primaryTools = remember(tools) {
-        tools.filterNot { it.title == "Convert" || it.title == "OCR" }.take(5)
+        tools.filterNot { it.title == "Convert" || it.title == "Extract Text" }.take(5)
     }
     val extraTools = remember(tools) {
         val convertItem = tools.firstOrNull { it.title == "Convert" } ?: ToolItem(
@@ -477,7 +477,7 @@ fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
             R.drawable.ic_convert_files
         )
         val ocrItem =
-            tools.firstOrNull { it.title == "OCR" } ?: ToolItem("OCR", R.drawable.ic_add_text)
+            tools.firstOrNull { it.title == "Extract Text" } ?: ToolItem("Extract Text", R.drawable.ic_add_text)
         listOf(convertItem, ocrItem)
     }
 

@@ -104,7 +104,7 @@ fun ThirdPartyLicensesScreen(
             // Intro Text
             item {
                 Text(
-                    text = "Kagzio uses third-party libraries, tools, and services to deliver core features such as scanning, OCR, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
+                    text = "Kagzio uses third-party libraries, tools, and services to deliver core features such as scanning, text extraction, AI processing, storage, and analytics. We acknowledge and thank the creators of these technologies.",
                     style = tightStyle(14, FontWeight.Normal, TextDarkColor, lineHeight = 14),
                 )
             }
@@ -213,10 +213,10 @@ private fun LicensesGradientCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 1. OCR & Image Processing
+            // 1. Text Extraction & Image Processing
             LicenseCategorySection(
-                title = "1.  OCR & Image Processing",
-                libraryName = "Tesseract OCR",
+                title = "1.  Text Extraction & Image Processing",
+                libraryName = "Tesseract",
                 license = "Apache License 2.0",
                 usedFor = "Text extraction from scanned documents",
             )

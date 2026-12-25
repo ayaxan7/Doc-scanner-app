@@ -47,6 +47,10 @@ data class AzureOpenAiConfig(
                 "(for example \"Acme October Invoice\", \"Lease Agreement - Flat 4B\", " +
                 "\"Blood Test Results\"). Never answer with a generic name such as " +
                 "\"Scanned Document\", \"Document Analysis\" or \"Untitled\". " +
+                "If the image is not a document, title it after the visible object or scene, " +
+                "such as Painted Wall or Green Wall With Cable. Do not invent text or a document type. " +
+                "Never put an apology, refusal, or inability-to-analyze message in the title. " +
+                "For unclear images use a neutral visual title such as Blurred Photo. " +
                 "summary is 5-6 sentences describing what the document contains. " +
                 "keyPoints has 5-6 short standalone bullets of the most important facts. " +
                 "hashtags has 3-4 single-word tags without the # prefix. " +
