@@ -540,6 +540,18 @@ fun AppNavGraph(
                 onXlsxCellChanged = documentViewModel::updateXlsxCell,
                 previewMode = previewMode,
                 onHelpClick = { toolId -> navController.navigate(Routes.ToolDocs(toolId, fromTool = true).path) },
+                onAskAiClick = {
+                    runProtectedTool("ocr") {
+                        navController.navigate(Routes.AiChat.path)
+                    }
+                },
+            )
+        }
+
+        composable(Routes.AiChat.path) {
+            com.kagzio.doc.presentation.chat.DocumentChatScreen(
+                onBack = { navController.popBackStack() },
+                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
             )
         }
 

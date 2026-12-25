@@ -1,22 +1,22 @@
 package com.kagzio.doc.presentation.document
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kagzio.doc.core.error.AppError
-import com.kagzio.doc.core.notification.NotificationHelper
-import com.kagzio.doc.core.result.AppResult
-import com.kagzio.doc.core.ui.UiText
 import com.kagzio.doc.core.csv.CsvParser
 import com.kagzio.doc.core.docx.DocxPageRenderer
 import com.kagzio.doc.core.docx.DocxParser
 import com.kagzio.doc.core.docx.DocxThumbnailGenerator
+import com.kagzio.doc.core.error.AppError
 import com.kagzio.doc.core.legacy.DocParser
 import com.kagzio.doc.core.legacy.XlsDocument
 import com.kagzio.doc.core.legacy.XlsParser
+import com.kagzio.doc.core.notification.NotificationHelper
+import com.kagzio.doc.core.result.AppResult
+import com.kagzio.doc.core.ui.UiText
 import com.kagzio.doc.core.xlsx.DocumentThumbnailGenerator
 import com.kagzio.doc.core.xlsx.XlsxDocument
 import com.kagzio.doc.core.xlsx.XlsxParser
@@ -24,37 +24,35 @@ import com.kagzio.doc.core.xlsx.XlsxSerializer
 import com.kagzio.doc.data.file.DocumentCsvExporter
 import com.kagzio.doc.data.file.DocumentDocxExporter
 import com.kagzio.doc.data.file.DocumentXlsxExporter
+import com.kagzio.doc.domain.model.AnalysisInput
 import com.kagzio.doc.domain.model.DocumentAnalysis
 import com.kagzio.doc.domain.model.DocumentDetail
 import com.kagzio.doc.domain.model.DocumentType
 import com.kagzio.doc.domain.model.ExportTarget
 import com.kagzio.doc.domain.model.PageFilter
+import com.kagzio.doc.domain.model.Quad
 import com.kagzio.doc.domain.repository.DocumentAnalyzer
 import com.kagzio.doc.domain.repository.DocumentRepository
 import com.kagzio.doc.domain.repository.ScanSessionRepository
 import com.kagzio.doc.domain.usecase.AddTextSignatureUseCase
 import com.kagzio.doc.domain.usecase.AnalyseDocumentUseCase
+import com.kagzio.doc.domain.usecase.ApplyFilterUseCase
 import com.kagzio.doc.domain.usecase.AssignDocumentToFolderUseCase
 import com.kagzio.doc.domain.usecase.CategorizeDocumentUseCase
 import com.kagzio.doc.domain.usecase.ExportDocumentPdfUseCase
 import com.kagzio.doc.domain.usecase.FlipPageUseCase
-import com.kagzio.doc.domain.usecase.TransformPageUseCase
-import com.kagzio.doc.domain.usecase.ApplyFilterUseCase
 import com.kagzio.doc.domain.usecase.GetDocumentDetailUseCase
-import com.kagzio.doc.domain.usecase.SaveDocumentAnalysisUseCase
-import com.kagzio.doc.domain.usecase.SaveDocumentPdfUseCase
 import com.kagzio.doc.domain.usecase.ProcessCaptureUseCase
 import com.kagzio.doc.domain.usecase.RotatePageUseCase
-import com.kagzio.doc.domain.model.AnalysisInput
-import com.kagzio.doc.domain.model.Quad
+import com.kagzio.doc.domain.usecase.SaveDocumentAnalysisUseCase
+import com.kagzio.doc.domain.usecase.SaveDocumentPdfUseCase
+import com.kagzio.doc.domain.usecase.TransformPageUseCase
+import com.kagzio.doc.presentation.chat.DocumentChatSessionHolder
 import com.kagzio.doc.presentation.navigation.ARG_DOCUMENT_ID
 import com.kagzio.doc.presentation.scanner.PendingScanPagesHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import android.content.Context
-import android.graphics.Bitmap
-import java.io.File
-import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +61,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
 
 @HiltViewModel
 class DocumentViewModel @Inject constructor(
@@ -99,6 +99,7 @@ class DocumentViewModel @Inject constructor(
     private val docParser: DocParser? = null,
     private val xlsParser: XlsParser? = null,
     private val thumbnailGenerator: DocumentThumbnailGenerator? = null,
+    private val documentChatSessionHolder: DocumentChatSessionHolder? = null,
 ) : ViewModel() {
 
     companion object {
@@ -230,7 +231,7 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
             try {
-                java.io.File(sourcePath).outputStream().use { out ->
+                File(sourcePath).outputStream().use { out ->
                     out.write(text.toByteArray(Charsets.UTF_8))
                 }
                 val isTxt = sourcePath.endsWith(".txt", ignoreCase = true)
@@ -239,7 +240,13 @@ class DocumentViewModel @Inject constructor(
                 } else {
                     exporter.exportCsv(loaded.title, text, ExportTarget.Downloads)
                 }
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, if (isTxt) "text/plain" else "text/csv"))
+                _events.send(
+                    DocumentEvent.Downloaded(
+                        exported.fileName,
+                        exported.uri,
+                        if (isTxt) "text/plain" else "text/csv"
+                    )
+                )
                 _uiState.update { it.copy(isExporting = false, csvDirty = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(errorText(AppError.from(e))))
@@ -278,7 +285,7 @@ class DocumentViewModel @Inject constructor(
             _uiState.update { it.copy(isExporting = true) }
             try {
                 val editedBytes = serializer.serialize(originalBytes, doc)
-                java.io.File(sourcePath).outputStream().use { out ->
+                File(sourcePath).outputStream().use { out ->
                     out.write(editedBytes)
                 }
                 xlsxOriginalBytes = editedBytes
@@ -291,8 +298,15 @@ class DocumentViewModel @Inject constructor(
                     loaded.documentType.storedValue,
                     loaded.sourcePath,
                 )
-                val exported = exporter.exportXlsx(loaded.title, editedBytes, ExportTarget.Downloads)
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                val exported =
+                    exporter.exportXlsx(loaded.title, editedBytes, ExportTarget.Downloads)
+                _events.send(
+                    DocumentEvent.Downloaded(
+                        exported.fileName,
+                        exported.uri,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
+                )
                 _uiState.update { it.copy(isExporting = false, xlsxDirty = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(UiText.Literal("XLSX download failed: ${e.message}")))
@@ -326,11 +340,18 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
             try {
-                java.io.File(sourcePath).outputStream().use { out ->
+                File(sourcePath).outputStream().use { out ->
                     out.write(originalBytes)
                 }
-                val exported = exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                val exported =
+                    exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
+                _events.send(
+                    DocumentEvent.Downloaded(
+                        exported.fileName,
+                        exported.uri,
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    )
+                )
                 _uiState.update { it.copy(isExporting = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(UiText.Literal("DOCX download failed: ${e.message}")))
@@ -360,13 +381,20 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
             try {
-                java.io.File(sourcePath).outputStream().use { out ->
+                File(sourcePath).outputStream().use { out ->
                     out.write(originalBytes)
                 }
                 val exporter = documentDocxExporter
                     ?: return@launch
-                val exported = exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/msword"))
+                val exported =
+                    exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
+                _events.send(
+                    DocumentEvent.Downloaded(
+                        exported.fileName,
+                        exported.uri,
+                        "application/msword"
+                    )
+                )
                 _uiState.update { it.copy(isExporting = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(UiText.Literal("DOC download failed: ${e.message}")))
@@ -396,13 +424,20 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
             try {
-                java.io.File(sourcePath).outputStream().use { out ->
+                File(sourcePath).outputStream().use { out ->
                     out.write(originalBytes)
                 }
                 val exporter = documentDocxExporter
                     ?: return@launch
-                val exported = exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
-                _events.send(DocumentEvent.Downloaded(exported.fileName, exported.uri, "application/vnd.ms-excel"))
+                val exported =
+                    exporter.exportDocx(loaded.title, originalBytes, ExportTarget.Downloads)
+                _events.send(
+                    DocumentEvent.Downloaded(
+                        exported.fileName,
+                        exported.uri,
+                        "application/vnd.ms-excel"
+                    )
+                )
                 _uiState.update { it.copy(isExporting = false) }
             } catch (e: Exception) {
                 _events.send(DocumentEvent.Failed(UiText.Literal("XLS download failed: ${e.message}")))
@@ -442,13 +477,19 @@ class DocumentViewModel @Inject constructor(
         // Always clear the pending scan pages holder so stale state (empty paths, SCANNED type)
         // doesn't leak into a newly opened document and create ghost "Scanned document" entries.
         pendingScanPages?.clear()
+        documentChatSessionHolder?.clear()
         // CSV/XLSX/DOCX/DOC/XLS edits are not persisted on exit: leaving without Download discards them.
         if (document?.documentType == DocumentType.CSV || document?.documentType == DocumentType.XLSX || document?.documentType == DocumentType.DOCX || document?.documentType == DocumentType.DOC || document?.documentType == DocumentType.XLS) return
         // Persist the latest state when the user leaves the page
         val loaded = document ?: return
         viewModelScope.launch {
             val titleToSave = currentTitle(loaded.title)
-            documentRepository?.updateDocument(currentDocumentId, titleToSave, loaded.pagePaths.size, loaded.pagePaths)
+            documentRepository?.updateDocument(
+                currentDocumentId,
+                titleToSave,
+                loaded.pagePaths.size,
+                loaded.pagePaths
+            )
             val analysisToSave = document?.analysis ?: loaded.analysis
             analysisToSave?.let { analysis ->
                 documentRepository?.updateAnalysis(currentDocumentId, analysis)
@@ -459,7 +500,11 @@ class DocumentViewModel @Inject constructor(
     val hasNotificationPermission: Boolean
         get() = notificationHelper?.hasNotificationPermission() == true
 
-    fun showDownloadNotification(fileName: String, uri: String, mimeType: String = "application/pdf") {
+    fun showDownloadNotification(
+        fileName: String,
+        uri: String,
+        mimeType: String = "application/pdf"
+    ) {
         notificationHelper?.showDownloadNotification(fileName, uri, mimeType)
     }
 
@@ -473,16 +518,24 @@ class DocumentViewModel @Inject constructor(
                     isSaved -> currentDocumentId
                     else -> {
                         scanSessionRepository?.commitSession()
-                        documentRepository?.saveDocument(loaded.title, loaded.createdAt, loaded.pagePaths) ?: return@launch
+                        documentRepository?.saveDocument(
+                            loaded.title,
+                            loaded.createdAt,
+                            loaded.pagePaths
+                        ) ?: return@launch
                     }
                 }
                 if (!isSaved) isSaved = true
                 when (val result = saveDocumentPdf?.invoke(loaded.copy(id = targetId))) {
                     is AppResult.Success -> {
-                        documentRepository?.updateDocumentPdf(targetId, result.value.uri.removePrefix("file://"))
+                        documentRepository?.updateDocumentPdf(
+                            targetId,
+                            result.value.uri.removePrefix("file://")
+                        )
                         _events.send(DocumentEvent.Saved(result.value.fileName))
                         _uiState.update { it.copy(pagePaths = loaded.pagePaths) }
                     }
+
                     is AppResult.Failure -> _events.send(DocumentEvent.Failed(errorText(result.error)))
                     null -> {}
                 }
@@ -525,9 +578,15 @@ class DocumentViewModel @Inject constructor(
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
+
                 else -> {}
             }
         }
@@ -574,6 +633,7 @@ class DocumentViewModel @Inject constructor(
                                 outputPath = output.absolutePath,
                             )
                         }
+
                         !sign.text.isNullOrBlank() -> {
                             addTextSignatureUseCase?.invoke(
                                 sourcePath = currentPath,
@@ -585,6 +645,7 @@ class DocumentViewModel @Inject constructor(
                                 outputPath = output.absolutePath,
                             )
                         }
+
                         else -> null
                     }
                     if (result is AppResult.Success) {
@@ -595,7 +656,12 @@ class DocumentViewModel @Inject constructor(
             }
             document = (document ?: loaded).copy(pagePaths = currentPaths)
             _uiState.update { it.copy(pagePaths = currentPaths) }
-            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), currentPaths.size, currentPaths)
+            documentRepository?.updateDocument(
+                currentDocumentId,
+                currentTitle(loaded.title),
+                currentPaths.size,
+                currentPaths
+            )
             onDone()
         }
     }
@@ -608,13 +674,21 @@ class DocumentViewModel @Inject constructor(
                     when (val result = getDocumentDetail(documentId)) {
                         is AppResult.Failure -> {
                             val message = errorText(result.error)
-                            _uiState.update { it.copy(isPreparing = false, isAnalysing = false, analysisError = message) }
+                            _uiState.update {
+                                it.copy(
+                                    isPreparing = false,
+                                    isAnalysing = false,
+                                    analysisError = message
+                                )
+                            }
                             _events.send(DocumentEvent.Failed(message))
                             return@launch
                         }
+
                         is AppResult.Success -> result.value
                     }
                 }
+
                 else -> {
                     // Unsaved document built from the pages carried by the scan session (or an import).
                     val pages = pendingScanPages?.paths?.value ?: emptyList()
@@ -624,21 +698,21 @@ class DocumentViewModel @Inject constructor(
                     DocumentDetail(
                         id = 0L,
                         title = when (type) {
-                    DocumentType.XLSX -> "XLSX document"
-                    DocumentType.CSV -> "CSV document"
-                    DocumentType.DOCX -> "DOCX document"
-                    DocumentType.DOC -> "DOC document"
-                    DocumentType.XLS -> "XLS document"
-                    else -> "Scanned document"
-                },
-                createdAt = System.currentTimeMillis(),
-                pagePaths = pages,
-                analysis = null,
-                documentType = type,
-                sourcePath = source,
-            )
-        }
-        }
+                            DocumentType.XLSX -> "XLSX document"
+                            DocumentType.CSV -> "CSV document"
+                            DocumentType.DOCX -> "DOCX document"
+                            DocumentType.DOC -> "DOC document"
+                            DocumentType.XLS -> "XLS document"
+                            else -> "Scanned document"
+                        },
+                        createdAt = System.currentTimeMillis(),
+                        pagePaths = pages,
+                        analysis = null,
+                        documentType = type,
+                        sourcePath = source,
+                    )
+                }
+            }
             document = loaded
             // Older documents may have been stored with document_type=SCANNED but a .xlsx/.csv
             // source path; infer the true type from the file extension so legacy imports are
@@ -646,14 +720,19 @@ class DocumentViewModel @Inject constructor(
             val effectiveType = when {
                 loaded.sourcePath?.endsWith(".xlsx", ignoreCase = true) == true ->
                     DocumentType.XLSX
+
                 loaded.sourcePath?.endsWith(".docx", ignoreCase = true) == true ->
                     DocumentType.DOCX
+
                 loaded.sourcePath?.endsWith(".doc", ignoreCase = true) == true ->
                     DocumentType.DOC
+
                 loaded.sourcePath?.endsWith(".xls", ignoreCase = true) == true ->
                     DocumentType.XLS
+
                 loaded.sourcePath?.endsWith(".csv", ignoreCase = true) == true ->
                     DocumentType.CSV
+
                 else -> loaded.documentType
             }
             val effectiveIsCsv = effectiveType == DocumentType.CSV
@@ -719,10 +798,15 @@ class DocumentViewModel @Inject constructor(
                 var previewError: String? = null
                 if (effectiveIsDocx || effectiveIsDoc) {
                     try {
-                        wordPreviewPath = requireNotNull(wordHtmlRenderer).render(File(requireNotNull(loaded.sourcePath)))
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { previewError = "Unable to preview this Word file: ${e.message}" }
-                    catch (e: LinkageError) { previewError = "The Word renderer could not load this document." }
+                        wordPreviewPath =
+                            requireNotNull(wordHtmlRenderer).render(File(requireNotNull(loaded.sourcePath)))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        previewError = "Unable to preview this Word file: ${e.message}"
+                    } catch (e: LinkageError) {
+                        previewError = "The Word renderer could not load this document."
+                    }
                 }
                 val docxPagePaths = loaded.pagePaths
                 // Optional analysis input must not prevent the original file from being viewed.
@@ -730,20 +814,33 @@ class DocumentViewModel @Inject constructor(
                     try {
                         if (effectiveIsDocx) loadDocxDocument(loaded.sourcePath)
                         else if (effectiveIsDoc) loadDocDocument(loaded.sourcePath) else null
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { null }
-                    catch (_: LinkageError) { null }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    } catch (_: LinkageError) {
+                        null
+                    }
                 }
                 val workbook = withContext(Dispatchers.IO) {
-                    try { if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { null }
+                    try {
+                        if (effectiveIsXlsx) loadXlsxDocument(loaded.sourcePath) else null
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 val legacyWorkbook = withContext(Dispatchers.IO) {
-                    try { if (effectiveIsXls) loadXlsDocument(loaded.sourcePath) else null }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { null }
-                    catch (_: LinkageError) { null }
+                    try {
+                        if (effectiveIsXls) loadXlsDocument(loaded.sourcePath) else null
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    } catch (_: LinkageError) {
+                        null
+                    }
                 }
                 _uiState.update {
                     it.copy(
@@ -786,18 +883,26 @@ class DocumentViewModel @Inject constructor(
                             }
                         }
                         if (thumbnailGenerator != null && (thumbHeaders.isNotEmpty() || thumbRows.isNotEmpty())) {
-                            val bitmap = thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
+                            val bitmap =
+                                thumbnailGenerator.generateThumbnail(thumbHeaders, thumbRows)
                             val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
-                            documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                            documentRepository?.updateDocumentThumbnail(
+                                currentDocumentId,
+                                newThumbnailPath
+                            )
                             _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
                         }
                     } else if (effectiveIsDoc) {
-                        val docBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                        val docBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }
+                            ?.let { File(it).readBytes() }
                         if (docBytes != null && docxThumbnailGenerator != null) {
                             runCatching {
                                 val bitmap = docxThumbnailGenerator.generateThumbnail(docBytes)
                                 val newThumbnailPath = saveThumbnailBitmap(bitmap, loaded.title)
-                                documentRepository?.updateDocumentThumbnail(currentDocumentId, newThumbnailPath)
+                                documentRepository?.updateDocumentThumbnail(
+                                    currentDocumentId,
+                                    newThumbnailPath
+                                )
                                 _uiState.update { it.copy(thumbnailPath = newThumbnailPath) }
                             }
                         }
@@ -805,16 +910,20 @@ class DocumentViewModel @Inject constructor(
                 }
                 // Keep original bytes as base for ZIP-preserving write-back.
                 if (effectiveIsXlsx) {
-                    xlsxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                    xlsxOriginalBytes =
+                        loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
                 if (effectiveIsDocx) {
-                    docxOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                    docxOriginalBytes =
+                        loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
                 if (effectiveIsDoc) {
-                    docOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                    docOriginalBytes =
+                        loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
                 if (effectiveIsXls) {
-                    xlsOriginalBytes = loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
+                    xlsOriginalBytes =
+                        loaded.sourcePath?.takeIf { it.isNotBlank() }?.let { File(it).readBytes() }
                 }
 
             } else {
@@ -857,18 +966,90 @@ class DocumentViewModel @Inject constructor(
                 val state = uiState.value
                 val text = state.docxDocument ?: state.csvText ?: state.docDocument
                 val input = if (!text.isNullOrBlank()) AnalysisInput.Text(text.take(12000))
-                    else AnalysisInput.Images(state.pagePaths.take(2))
+                else AnalysisInput.Images(state.pagePaths.take(2))
                 val title = documentAnalyzer?.generateTitle(input)?.trim().orEmpty()
                 if (title.isNotBlank()) {
-                    val name = "KAGZIO " + title.removePrefix("KAGZIO ").replace(Regex("[/\\\\:*?\"<>|]"), "").take(120)
-                    documentRepository?.updateDocument(currentDocumentId, name, loaded.pagePaths.size, loaded.pagePaths, uiState.value.documentType.storedValue, loaded.sourcePath)
+                    val name = "KAGZIO " + title.removePrefix("KAGZIO ")
+                        .replace(Regex("[/\\\\:*?\"<>|]"), "").take(120)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        name,
+                        loaded.pagePaths.size,
+                        loaded.pagePaths,
+                        uiState.value.documentType.storedValue,
+                        loaded.sourcePath
+                    )
                     document = loaded.copy(title = name)
                     _uiState.update { it.copy(title = name) }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { /* Keep the imported filename when naming is unavailable. */ }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { /* Keep the imported filename when naming is unavailable. */
+            }
         }
         _uiState.update { it.copy(isPreparing = false) }
+    }
+
+    /**
+     * Populates [documentChatSessionHolder] with the active document's title and content
+     * so [com.kagzio.doc.presentation.chat.DocumentChatScreen] can answer questions about it.
+     */
+    fun prepareAiChat(): Boolean {
+        val holder = documentChatSessionHolder ?: return false
+        val loaded = document ?: return false
+        val state = uiState.value
+        val input: AnalysisInput = when {
+            state.isCsv -> {
+                val text = state.csvText ?: loadCsvText(loaded.sourcePath).orEmpty()
+                if (text.isBlank()) return false
+                AnalysisInput.Text(text)
+            }
+            state.isDocx -> {
+                val text = state.docxDocument.orEmpty()
+                if (text.isBlank()) return false
+                AnalysisInput.Text(text)
+            }
+            state.isDoc -> {
+                val text = state.docDocument.orEmpty()
+                if (text.isBlank()) return false
+                AnalysisInput.Text(text)
+            }
+            state.isXlsx -> {
+                val doc = xlsxDocument() ?: return false
+                val text = buildString {
+                    append(doc.headers.joinToString("\t"))
+                    doc.rows.take(100).forEach { row ->
+                        append("\n")
+                        append(row.joinToString("\t"))
+                    }
+                }
+                if (text.isBlank()) return false
+                AnalysisInput.Text(text)
+            }
+            state.isXls -> {
+                val doc = xlsDocument() ?: return false
+                val text = buildString {
+                    append(doc.headers.joinToString("\t"))
+                    doc.rows.take(100).forEach { row ->
+                        append("\n")
+                        append(row.joinToString("\t"))
+                    }
+                }
+                if (text.isBlank()) return false
+                AnalysisInput.Text(text)
+            }
+            else -> {
+                if (loaded.pagePaths.isEmpty()) return false
+                AnalysisInput.Images(loaded.pagePaths)
+            }
+        }
+        val key = "$currentDocumentId:${loaded.sourcePath ?: loaded.pagePaths.firstOrNull().orEmpty()}"
+        holder.attachDocument(
+            sessionKey = key,
+            documentTitle = currentTitle(loaded.title),
+            input = input,
+        )
+        return true
     }
 
     fun requestSummary() {
@@ -953,7 +1134,11 @@ class DocumentViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse CSV")),
+                        analysisError = errorText(
+                            AppError.Ai(
+                                e.message ?: "Could not analyse CSV"
+                            )
+                        ),
                     )
                 }
             }
@@ -997,7 +1182,11 @@ class DocumentViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse XLSX")),
+                        analysisError = errorText(
+                            AppError.Ai(
+                                e.message ?: "Could not analyse XLSX"
+                            )
+                        ),
                     )
                 }
             }
@@ -1035,7 +1224,11 @@ class DocumentViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse DOCX")),
+                        analysisError = errorText(
+                            AppError.Ai(
+                                e.message ?: "Could not analyse DOCX"
+                            )
+                        ),
                     )
                 }
             }
@@ -1073,7 +1266,11 @@ class DocumentViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse DOC")),
+                        analysisError = errorText(
+                            AppError.Ai(
+                                e.message ?: "Could not analyse DOC"
+                            )
+                        ),
                     )
                 }
             }
@@ -1117,7 +1314,11 @@ class DocumentViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalysing = false,
-                        analysisError = errorText(AppError.Ai(e.message ?: "Could not analyse XLS")),
+                        analysisError = errorText(
+                            AppError.Ai(
+                                e.message ?: "Could not analyse XLS"
+                            )
+                        ),
                     )
                 }
             }
@@ -1163,7 +1364,7 @@ class DocumentViewModel @Inject constructor(
         val serializer = xlsxSerializer ?: return
         val originalBytes = xlsxOriginalBytes ?: return
         val editedBytes = serializer.serialize(originalBytes, doc)
-        java.io.File(sourcePath).outputStream().use { out ->
+        File(sourcePath).outputStream().use { out ->
             out.write(editedBytes)
         }
         xlsxOriginalBytes = editedBytes
@@ -1180,7 +1381,8 @@ class DocumentViewModel @Inject constructor(
 
     /** Saves a thumbnail bitmap to the app cache dir and returns its path. */
     private suspend fun saveThumbnailBitmap(bitmap: Bitmap, title: String): String? {
-        val fileName = "${title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_")}_thumb.png"
+        val fileName =
+            "${title.ifBlank { "document" }.replace(Regex("[^A-Za-z0-9 _-]"), "_")}_thumb.png"
         val file = File(context.cacheDir, "thumbnails/$fileName").apply {
             parentFile?.mkdirs()
         }
@@ -1224,10 +1426,17 @@ class DocumentViewModel @Inject constructor(
 
     /** Assignment survives navigation and process death through WorkManager. */
     private fun categorizeIfNeeded(loaded: DocumentDetail) {
-        if (loaded.folderId == null) com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(context)
+        if (loaded.folderId == null) com.kagzio.doc.data.worker.CategorizationScheduler.enqueue(
+            context
+        )
     }
 
-    fun cropPage(pageIndex: Int, quad: List<androidx.compose.ui.geometry.Offset>, aspectRatioName: String? = null, onDone: () -> Unit = {}) {
+    fun cropPage(
+        pageIndex: Int,
+        quad: List<Offset>,
+        aspectRatioName: String? = null,
+        onDone: () -> Unit = {}
+    ) {
         val loaded = document ?: return
         if (isCsvDocument) return
         val paths = loaded.pagePaths
@@ -1235,7 +1444,9 @@ class DocumentViewModel @Inject constructor(
         val basePath = originalPagePaths[pageIndex] ?: paths[pageIndex]
         val quadCopy = quad.toList()
         viewModelScope.launch {
-            val output = File(basePath).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return@launch
+            val output =
+                File(basePath).parentFile?.resolve("cropped-${System.currentTimeMillis()}.jpg")
+                    ?: return@launch
             val q = Quad.fromList(quadCopy.map { Quad.Point(it.x, it.y) })
             when (val result = processCapture?.invoke(basePath, q, output.absolutePath)) {
                 is AppResult.Success -> {
@@ -1253,9 +1464,15 @@ class DocumentViewModel @Inject constructor(
                             originalPagePaths = originalPagePaths.toMap(),
                         )
                     }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
+
                 else -> {}
             }
         }
@@ -1274,14 +1491,19 @@ class DocumentViewModel @Inject constructor(
             val orig = originalPagePaths[pageIndex]!!
             val quad = lastCropQuads[pageIndex]!!
             val origDir = File(orig).parentFile
-            val newOrig = origDir?.resolve("rotated-original-${System.currentTimeMillis()}.jpg") ?: return
-            val newCropped = origDir?.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return
+            val newOrig =
+                origDir?.resolve("rotated-original-${System.currentTimeMillis()}.jpg") ?: return
+            val newCropped = origDir.resolve("cropped-${System.currentTimeMillis()}.jpg") ?: return
             viewModelScope.launch {
                 when (val rotResult = rotatePage?.invoke(orig, 90, newOrig.absolutePath)) {
                     is AppResult.Success -> {
                         val rotatedQuad = quad.map { Offset(1f - it.y, it.x) }
                         val q = Quad.fromList(rotatedQuad.map { Quad.Point(it.x, it.y) })
-                        when (val warpResult = processCapture?.invoke(newOrig.absolutePath, q, newCropped.absolutePath)) {
+                        when (val warpResult = processCapture?.invoke(
+                            newOrig.absolutePath,
+                            q,
+                            newCropped.absolutePath
+                        )) {
                             is AppResult.Success -> {
                                 val updatedPaths = paths.toMutableList()
                                 updatedPaths[pageIndex] = warpResult.value
@@ -1296,12 +1518,19 @@ class DocumentViewModel @Inject constructor(
                                         originalPagePaths = originalPagePaths.toMap(),
                                     )
                                 }
-                                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updatedPaths.size, updatedPaths)
+                                documentRepository?.updateDocument(
+                                    currentDocumentId,
+                                    currentTitle(loaded.title),
+                                    updatedPaths.size,
+                                    updatedPaths
+                                )
                                 onDone()
                             }
+
                             else -> {}
                         }
                     }
+
                     else -> {}
                 }
             }
@@ -1310,7 +1539,8 @@ class DocumentViewModel @Inject constructor(
 
         val path = paths[pageIndex]
         viewModelScope.launch {
-            val output = File(path).parentFile?.resolve("rotated-${System.currentTimeMillis()}.jpg") ?: return@launch
+            val output = File(path).parentFile?.resolve("rotated-${System.currentTimeMillis()}.jpg")
+                ?: return@launch
             when (val result = rotatePage?.invoke(path, 90, output.absolutePath)) {
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
@@ -1319,9 +1549,15 @@ class DocumentViewModel @Inject constructor(
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
+
                 else -> {}
             }
         }
@@ -1336,7 +1572,8 @@ class DocumentViewModel @Inject constructor(
 
         val path = paths[pageIndex]
         viewModelScope.launch {
-            val output = File(path).parentFile?.resolve("flipped-${System.currentTimeMillis()}.jpg") ?: return@launch
+            val output = File(path).parentFile?.resolve("flipped-${System.currentTimeMillis()}.jpg")
+                ?: return@launch
             when (val result = flipPageUseCase?.invoke(path, output.absolutePath)) {
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
@@ -1345,9 +1582,15 @@ class DocumentViewModel @Inject constructor(
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
+
                 else -> {}
             }
         }
@@ -1363,8 +1606,11 @@ class DocumentViewModel @Inject constructor(
 
         val path = paths[pageIndex]
         viewModelScope.launch {
-            val output = File(path).parentFile?.resolve("transformed-${System.currentTimeMillis()}.jpg") ?: return@launch
-            when (val result = transformPageUseCase?.invoke(path, degrees, zoomScale, output.absolutePath)) {
+            val output =
+                File(path).parentFile?.resolve("transformed-${System.currentTimeMillis()}.jpg")
+                    ?: return@launch
+            when (val result =
+                transformPageUseCase?.invoke(path, degrees, zoomScale, output.absolutePath)) {
                 is AppResult.Success -> {
                     val updated = paths.toMutableList()
                     updated[pageIndex] = result.value
@@ -1372,9 +1618,15 @@ class DocumentViewModel @Inject constructor(
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
+
                 else -> {}
             }
         }
@@ -1388,7 +1640,8 @@ class DocumentViewModel @Inject constructor(
     private val appliedPageFilters = mutableMapOf<Int, PageFilter>()
 
     /** Returns the filter applied to [pageIndex], or ORIGINAL if none applied yet. */
-    fun getAppliedFilter(pageIndex: Int): PageFilter = appliedPageFilters[pageIndex] ?: PageFilter.ORIGINAL
+    fun getAppliedFilter(pageIndex: Int): PageFilter =
+        appliedPageFilters[pageIndex] ?: PageFilter.ORIGINAL
 
     /** Returns the original (pre-filter) path for a page, or the current page path. */
     fun getPreFilterPath(pageIndex: Int): String? = preFilterPagePaths[pageIndex]
@@ -1396,7 +1649,9 @@ class DocumentViewModel @Inject constructor(
     /** Applies [filter] to the page at [pageIndex]. [onDone] is called on the main thread once finished. */
     fun applyFilter(pageIndex: Int, filter: PageFilter, onDone: () -> Unit = {}) {
         val loaded = document ?: return
-        if (isCsvDocument) { onDone(); return }
+        if (isCsvDocument) {
+            onDone(); return
+        }
         val paths = loaded.pagePaths
         if (pageIndex < 0 || pageIndex >= paths.size) return
 
@@ -1411,7 +1666,12 @@ class DocumentViewModel @Inject constructor(
             appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
             _uiState.update { it.copy(pagePaths = updated) }
             viewModelScope.launch {
-                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                documentRepository?.updateDocument(
+                    currentDocumentId,
+                    currentTitle(loaded.title),
+                    updated.size,
+                    updated
+                )
                 onDone()
             }
             return
@@ -1421,7 +1681,8 @@ class DocumentViewModel @Inject constructor(
             val output = File(sourcePath).parentFile
                 ?.resolve("filter-${filter.name.lowercase()}-${System.currentTimeMillis()}.jpg")
                 ?: return@launch
-            when (val result = applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
+            when (val result =
+                applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
                 is AppResult.Success -> {
                     // Remember the pristine source for future filter switches.
                     preFilterPagePaths[pageIndex] = sourcePath
@@ -1430,10 +1691,18 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        updated.size,
+                        updated
+                    )
                     onDone()
                 }
-                else -> { onDone() }
+
+                else -> {
+                    onDone()
+                }
             }
         }
     }
@@ -1441,9 +1710,13 @@ class DocumentViewModel @Inject constructor(
     /** Applies [filter] to **all** pages in the document. [onDone] is called when the batch finishes. */
     fun applyFilterToAllPages(filter: PageFilter, onDone: () -> Unit = {}) {
         val loaded = document ?: run { onDone(); return }
-        if (isCsvDocument) { onDone(); return }
+        if (isCsvDocument) {
+            onDone(); return
+        }
         val paths = loaded.pagePaths
-        if (paths.isEmpty()) { onDone(); return }
+        if (paths.isEmpty()) {
+            onDone(); return
+        }
 
         viewModelScope.launch {
             val updatedPaths = paths.toMutableList()
@@ -1459,18 +1732,26 @@ class DocumentViewModel @Inject constructor(
                 val output = File(sourcePath).parentFile
                     ?.resolve("filter-${filter.name.lowercase()}-${System.currentTimeMillis()}-$i.jpg")
                     ?: continue
-                when (val result = applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
+                when (val result =
+                    applyFilterUseCase?.invoke(sourcePath, filter, output.absolutePath)) {
                     is AppResult.Success -> {
                         preFilterPagePaths[i] = sourcePath
                         appliedPageFilters[i] = filter
                         updatedPaths[i] = result.value
                     }
-                    else -> { /* skip failed pages */ }
+
+                    else -> { /* skip failed pages */
+                    }
                 }
             }
             document = (document ?: loaded).copy(pagePaths = updatedPaths)
             _uiState.update { it.copy(pagePaths = updatedPaths) }
-            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updatedPaths.size, updatedPaths)
+            documentRepository?.updateDocument(
+                currentDocumentId,
+                currentTitle(loaded.title),
+                updatedPaths.size,
+                updatedPaths
+            )
             onDone()
         }
     }
@@ -1484,7 +1765,12 @@ class DocumentViewModel @Inject constructor(
         document = (document ?: loaded).copy(pagePaths = updated)
         _uiState.update { it.copy(pagePaths = updated) }
         viewModelScope.launch {
-            documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+            documentRepository?.updateDocument(
+                currentDocumentId,
+                currentTitle(loaded.title),
+                updated.size,
+                updated
+            )
         }
     }
 
@@ -1545,7 +1831,12 @@ class DocumentViewModel @Inject constructor(
                 }
                 _events.send(DocumentEvent.Deleted(currentDocumentId))
             } else {
-                documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title), updated.size, updated)
+                documentRepository?.updateDocument(
+                    currentDocumentId,
+                    currentTitle(loaded.title),
+                    updated.size,
+                    updated
+                )
             }
         }
     }

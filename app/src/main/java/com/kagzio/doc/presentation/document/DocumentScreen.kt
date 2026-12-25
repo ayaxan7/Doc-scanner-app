@@ -34,6 +34,7 @@ fun DocumentScreen(
     previewMode: Boolean = false,
     initialSummary: Boolean = false,
     onHelpClick: (String) -> Unit = {},
+    onAskAiClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -155,6 +156,15 @@ fun DocumentScreen(
         },
         openSummary = openSummary,
         onHelpClick = { onHelpClick(if (openSummary) "summary" else "edit") },
+        onAskAiClick = {
+            if (viewModel.prepareAiChat()) {
+                onAskAiClick()
+            } else {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Document content is not ready for AI chat yet.")
+                }
+            }
+        },
     )
     }
 }

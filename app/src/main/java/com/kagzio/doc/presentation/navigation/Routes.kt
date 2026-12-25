@@ -83,6 +83,10 @@ sealed class Routes {
         override val path = "ocr"
         override val template = "ocr"
     }
+    object AiChat : Routes() {
+        override val path = "ai_chat"
+        override val template = "ai_chat"
+    }
     object AboutApp : Routes() {
         override val path = "about_app"
         override val template = "about_app"

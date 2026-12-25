@@ -34,8 +34,8 @@ android {
         applicationId = "com.kagzio.doc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.1.8"
+        versionCode = 11
+        versionName = "1.1.9"
 
         manifestPlaceholders["razorpayApiKey"] = razorpayKeyId
 
