@@ -265,6 +265,7 @@ fun AppNavGraph(
                 onCompressDoc = { runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) } },
                 onConvertFiles = { runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) } },
                 onOcr = { runProtectedTool("ocr") { navController.navigate(Routes.Ocr.path) } },
+                onAiTools = { navController.navigate(Routes.AiTools.path) },
                 onDocsClick = { navController.navigate(Routes.Docs.path) },
                 selectedNavIndex = selectedNavIndex,
                 onNavItemSelected = onNavItemSelected,
@@ -550,6 +551,32 @@ fun AppNavGraph(
 
         composable(Routes.AiChat.path) {
             com.kagzio.doc.presentation.chat.DocumentChatScreen(
+                onBack = { navController.popBackStack() },
+                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+            )
+        }
+
+        composable(Routes.AiTools.path) {
+            com.kagzio.doc.presentation.aitools.AiToolsScreen(
+                onBack = { navController.popBackStack() },
+                onExtractFormClick = {
+                    runProtectedTool("ocr") { navController.navigate(Routes.ExtractForm.path) }
+                },
+                onExtractTableClick = {
+                    runProtectedTool("ocr") { navController.navigate(Routes.ExtractTable.path) }
+                },
+            )
+        }
+
+        composable(Routes.ExtractForm.path) {
+            com.kagzio.doc.presentation.aitools.ExtractFormScreen(
+                onBack = { navController.popBackStack() },
+                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+            )
+        }
+
+        composable(Routes.ExtractTable.path) {
+            com.kagzio.doc.presentation.aitools.ExtractTableScreen(
                 onBack = { navController.popBackStack() },
                 onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
             )

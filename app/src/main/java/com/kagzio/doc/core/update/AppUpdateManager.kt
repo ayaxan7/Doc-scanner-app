@@ -3,7 +3,6 @@ package com.kagzio.doc.core.update
 import android.app.Activity
 import android.content.Context
 import com.google.android.play.core.appupdate.AppUpdateInfo
-import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.InstallState
 import com.google.android.play.core.install.InstallStateUpdatedListener
@@ -11,12 +10,11 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.Result
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Hilt singleton wrapping Google Play's official [AppUpdateManager] for the mandatory (immediate)
@@ -57,8 +55,16 @@ class AppUpdateManager @Inject constructor(
         return kotlinx.coroutines.suspendCancellableCoroutine<AppUpdateInfo?> { cont ->
             val task = appUpdateManager.appUpdateInfo
             task.addOnSuccessListener { info ->
+                if (!cont.isActive) return@addOnSuccessListener
+                if (com.kagzio.doc.BuildConfig.DEBUG) android.util.Log.d(
+                    "KagzioUpdate",
+                    "availability=${info.updateAvailability()} version=${info.availableVersionCode()} immediate=${
+                        info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+                    }"
+                )
                 val isUpdateAvailable =
-                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
+                            info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
                 val immediateAllowed = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
                 if (isUpdateAvailable && immediateAllowed) {
                     _uiState.value = AppUpdateUiState.UpdateAvailable
@@ -68,6 +74,12 @@ class AppUpdateManager @Inject constructor(
                 cont.resumeWith(Result.success(info))
             }
             task.addOnFailureListener { e ->
+                if (!cont.isActive) return@addOnFailureListener
+                if (com.kagzio.doc.BuildConfig.DEBUG) android.util.Log.e(
+                    "KagzioUpdate",
+                    "Update check failed",
+                    e
+                )
                 _uiState.value = AppUpdateUiState.Error(e.message ?: "update_check_failed")
                 cont.resumeWith(Result.success(null))
             }
@@ -87,12 +99,44 @@ class AppUpdateManager @Inject constructor(
         }
         isFlowStarted = true
         registerListener()
-        appUpdateManager.startUpdateFlowForResult(
-            appUpdateInfo,
-            AppUpdateType.IMMEDIATE,
-            activity,
-            UPDATE_IMMEDIATE_REQUEST_CODE,
-        )
+        try {
+            isFlowStarted = appUpdateManager.startUpdateFlowForResult(
+                appUpdateInfo,
+                AppUpdateType.IMMEDIATE,
+                activity,
+                UPDATE_IMMEDIATE_REQUEST_CODE,
+            )
+            if (!isFlowStarted) _uiState.value = AppUpdateUiState.Error("update_launch_failed")
+        } catch (e: Exception) {
+            isFlowStarted = false
+            _uiState.value = AppUpdateUiState.Error("update_launch_failed")
+            if (com.kagzio.doc.BuildConfig.DEBUG) android.util.Log.e(
+                "KagzioUpdate",
+                "Update launch failed",
+                e
+            )
+        }
+    }
+
+    fun onFlowResult() {
+        isFlowStarted = false
+    }
+
+    fun resumeUpdate(activity: Activity) {
+        appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+            if (!activity.isFinishing && !activity.isDestroyed &&
+                info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+            ) {
+                isFlowStarted = false
+                startImmediateUpdate(info, activity)
+            }
+        }.addOnFailureListener { e ->
+            if (com.kagzio.doc.BuildConfig.DEBUG) android.util.Log.e(
+                "KagzioUpdate",
+                "Resume check failed",
+                e
+            )
+        }
     }
 
     /**
@@ -123,11 +167,14 @@ class AppUpdateManager @Inject constructor(
                         _uiState.value = AppUpdateUiState.Idle
                         isFlowStarted = false
                     }
+
                     InstallStatus.CANCELED, InstallStatus.FAILED -> {
                         _uiState.value = AppUpdateUiState.Error("update_failed")
                         isFlowStarted = false
                     }
-                    else -> { /* no UI change */ }
+
+                    else -> { /* no UI change */
+                    }
                 }
             }
         }
@@ -135,6 +182,7 @@ class AppUpdateManager @Inject constructor(
     }
 
     fun unregisterListener() {
+        isFlowStarted = false
         listener?.let {
             appUpdateManager.unregisterListener(it)
         }

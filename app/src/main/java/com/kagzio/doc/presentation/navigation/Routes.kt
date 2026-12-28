@@ -87,6 +87,18 @@ sealed class Routes {
         override val path = "ai_chat"
         override val template = "ai_chat"
     }
+    object AiTools : Routes() {
+        override val path = "ai_tools"
+        override val template = "ai_tools"
+    }
+    object ExtractForm : Routes() {
+        override val path = "extract_form"
+        override val template = "extract_form"
+    }
+    object ExtractTable : Routes() {
+        override val path = "extract_table"
+        override val template = "extract_table"
+    }
     object AboutApp : Routes() {
         override val path = "about_app"
         override val template = "about_app"

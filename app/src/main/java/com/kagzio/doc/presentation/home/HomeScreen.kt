@@ -82,6 +82,7 @@ fun HomeScreen(
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
     onOcr: () -> Unit = {},
+    onAiTools: () -> Unit = {},
     onDocsClick: () -> Unit = {},
     selectedNavIndex: Int = 0,
     onNavItemSelected: (Int) -> Unit = {},
@@ -102,6 +103,7 @@ fun HomeScreen(
         onCompressDoc = onCompressDoc,
         onConvertFiles = onConvertFiles,
         onOcr = onOcr,
+        onAiTools = onAiTools,
         onDocsClick = onDocsClick,
         selectedNavIndex = selectedNavIndex,
         onNavItemSelected = onNavItemSelected,
@@ -142,6 +144,7 @@ fun HomeContent(
     onCompressDoc: () -> Unit = {},
     onConvertFiles: () -> Unit = {},
     onOcr: () -> Unit = {},
+    onAiTools: () -> Unit = {},
     onDocsClick: () -> Unit = {},
     selectedNavIndex: Int,
     onNavItemSelected: (Int) -> Unit,
@@ -203,6 +206,7 @@ fun HomeContent(
                             "Compress" -> onCompressDoc()
                             "Convert" -> onConvertFiles()
                             "Extract Text" -> onOcr()
+                            "AI" -> onAiTools()
                         }
                     })
                 }
@@ -490,7 +494,7 @@ fun HeaderSection(
 fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val primaryTools = remember(tools) {
-        tools.filterNot { it.title == "Convert" || it.title == "Extract Text" }.take(5)
+        tools.filterNot { it.title == "Convert" || it.title == "Extract Text" || it.title == "AI" }.take(5)
     }
     val extraTools = remember(tools) {
         val convertItem = tools.firstOrNull { it.title == "Convert" } ?: ToolItem(
@@ -499,7 +503,8 @@ fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
         )
         val ocrItem =
             tools.firstOrNull { it.title == "Extract Text" } ?: ToolItem("Extract Text", R.drawable.ic_add_text)
-        listOf(convertItem, ocrItem)
+        val aiItem = tools.firstOrNull { it.title == "AI" } ?: ToolItem("AI", R.drawable.ic_ai_chat)
+        listOf(convertItem, ocrItem, aiItem)
     }
 
     Column(
@@ -565,7 +570,6 @@ fun ToolsSection(tools: List<ToolItem>, onToolClick: (ToolItem) -> Unit) {
                         ToolCard(item = item, onClick = { onToolClick(item) })
                     }
                 }
-                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

@@ -129,6 +129,11 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        appUpdateManager.resumeUpdate(this)
+    }
+
     override fun onStop() {
         super.onStop()
         if (settingsPreferences.appLockEnabled.value) {
@@ -153,6 +158,7 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == AppUpdateManager.UPDATE_IMMEDIATE_REQUEST_CODE) {
+            appUpdateManager.onFlowResult()
             when (resultCode) {
                 android.app.Activity.RESULT_OK -> {
                     // Mandatory update accepted; Google Play installs + restarts the app.

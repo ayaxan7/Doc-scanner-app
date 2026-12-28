@@ -2,6 +2,7 @@ package com.kagzio.doc.data.di
 
 import com.kagzio.doc.data.ai.AzureOpenAiDocumentAnalyzer
 import com.kagzio.doc.data.ai.AzureOpenAiDocumentChatRepository
+import com.kagzio.doc.data.ai.AzureOpenAiExtractionRepository
 import com.kagzio.doc.data.ai.AzureOpenAiFolderCategorizer
 import com.kagzio.doc.data.file.DocumentPdfExporter
 import com.kagzio.doc.data.file.FilePageSizeProvider
@@ -14,6 +15,7 @@ import com.kagzio.doc.data.repository.FolderRepositoryImpl
 import com.kagzio.doc.data.repository.RecentSearchRepositoryImpl
 import com.kagzio.doc.data.repository.TrashRepositoryImpl
 import com.kagzio.doc.data.time.FirebaseCloudTimeProvider
+import com.kagzio.doc.domain.repository.AiExtractionRepository
 import com.kagzio.doc.domain.repository.DocumentAnalyzer
 import com.kagzio.doc.domain.repository.DocumentChatRepository
 import com.kagzio.doc.domain.repository.DocumentExporter
@@ -57,6 +59,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindDocumentChatRepository(impl: AzureOpenAiDocumentChatRepository): DocumentChatRepository
+
+    @Binds
+    abstract fun bindAiExtractionRepository(impl: AzureOpenAiExtractionRepository): AiExtractionRepository
 
     @Binds
     abstract fun bindFolderCategorizer(impl: AzureOpenAiFolderCategorizer): FolderCategorizer
