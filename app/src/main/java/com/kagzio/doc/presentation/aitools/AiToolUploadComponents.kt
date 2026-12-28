@@ -103,7 +103,7 @@ fun AiToolTopBar(
             .fillMaxWidth()
             .background(PrimaryBlue)
             .statusBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
             Icon(
