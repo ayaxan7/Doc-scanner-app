@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kagzio.doc.R
 import com.kagzio.doc.domain.model.ExportTarget
 import com.kagzio.doc.domain.repository.ExtractedTable
 import com.kagzio.doc.presentation.components.ToolActionHeight
@@ -205,6 +206,7 @@ fun ExtractTableScreen(
                                 label = "Export as",
                                 options = formatOptions,
                                 filled = true,
+                                leadingIconRes = R.drawable.ic_download,
                                 onOptionSelected = { format ->
                                     triggerExport(format, ExportTarget.Downloads)
                                 },
@@ -215,6 +217,7 @@ fun ExtractTableScreen(
                                 label = "Share as",
                                 options = formatOptions,
                                 filled = false,
+                                leadingIconRes = R.drawable.ic_share,
                                 onOptionSelected = { format ->
                                     triggerExport(format, ExportTarget.Share)
                                 },

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kagzio.doc.R
 import com.kagzio.doc.domain.model.ExportTarget
 import com.kagzio.doc.presentation.components.ToolActionHeight
 import com.kagzio.doc.presentation.components.ToolActionShape
@@ -142,6 +144,13 @@ fun ExtractFormScreen(
                                     .weight(1f)
                                     .height(ToolActionHeight),
                             ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_download),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Download PDF", style = tightStyle(14, FontWeight.SemiBold, Color.White))
                             }
                             OutlinedButton(
@@ -151,6 +160,13 @@ fun ExtractFormScreen(
                                     .weight(1f)
                                     .height(ToolActionHeight),
                             ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_share),
+                                    contentDescription = null,
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Share PDF", style = tightStyle(14, FontWeight.SemiBold, PrimaryBlue))
                             }
                         }

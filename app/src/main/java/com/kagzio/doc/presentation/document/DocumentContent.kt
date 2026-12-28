@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -22,12 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.kagzio.doc.R
 import com.kagzio.doc.domain.model.PageFilter
+import com.kagzio.doc.presentation.chat.AskAiExtendedFab
+import com.kagzio.doc.presentation.chat.rememberAskAiFabVisibility
 import com.kagzio.doc.presentation.document.components.AnalysingScreen
-import com.kagzio.doc.presentation.theme.PrimaryBlue
 
 @Composable
 fun DocumentContent(
@@ -70,9 +66,12 @@ fun DocumentContent(
 
     var onPendingBackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isSummaryTabActive by remember(previewMode, openSummary) { mutableStateOf(openSummary) }
+    val (askAiFabVisible, interactionModifier) = rememberAskAiFabVisibility()
 
     Box(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .then(interactionModifier)
     ) {
         Column(
             modifier = Modifier
@@ -162,21 +161,14 @@ fun DocumentContent(
         val showAskAiFab = (previewMode || isSummaryTabActive) && onAskAiClick != null
         if (showAskAiFab) {
             val fabBottomPadding = if (isSummaryTabActive) 96.dp else 20.dp
-            FloatingActionButton(
+            AskAiExtendedFab(
+                visible = askAiFabVisible,
                 onClick = onAskAiClick!!,
-                containerColor = PrimaryBlue,
-                contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = fabBottomPadding),
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_ai_chat),
-                    contentDescription = "Ask AI",
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            )
         }
 
         SnackbarHost(

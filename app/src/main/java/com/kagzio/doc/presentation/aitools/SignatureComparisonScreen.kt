@@ -31,7 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -58,6 +57,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kagzio.doc.R
 import com.kagzio.doc.domain.model.ExportTarget
+import com.kagzio.doc.presentation.chat.AskAiExtendedFab
+import com.kagzio.doc.presentation.chat.rememberAskAiFabVisibility
 import com.kagzio.doc.presentation.components.ToolActionHeight
 import com.kagzio.doc.presentation.components.ToolActionShape
 import com.kagzio.doc.presentation.theme.PrimaryBlue
@@ -82,6 +83,7 @@ fun SignatureComparisonScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showLanguageMenu by remember { mutableStateOf(false) }
+    val (askAiFabVisible, interactionModifier) = rememberAskAiFabVisibility()
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -147,6 +149,13 @@ fun SignatureComparisonScreen(
                                     .weight(1f)
                                     .height(ToolActionHeight),
                             ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_download),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Download TXT", style = tightStyle(14, FontWeight.SemiBold, Color.White))
                             }
                             OutlinedButton(
@@ -156,6 +165,13 @@ fun SignatureComparisonScreen(
                                     .weight(1f)
                                     .height(ToolActionHeight),
                             ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_share),
+                                    contentDescription = null,
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Share TXT", style = tightStyle(14, FontWeight.SemiBold, PrimaryBlue))
                             }
                         }
@@ -175,7 +191,8 @@ fun SignatureComparisonScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .then(interactionModifier),
         ) {
             when {
                 state.isProcessing -> {
@@ -362,7 +379,8 @@ fun SignatureComparisonScreen(
                         }
                     }
 
-                    FloatingActionButton(
+                    AskAiExtendedFab(
+                        visible = askAiFabVisible,
                         onClick = {
                             if (viewModel.prepareAiChat()) {
                                 onAskAiClick()
@@ -374,18 +392,10 @@ fun SignatureComparisonScreen(
                                 ).show()
                             }
                         },
-                        containerColor = PrimaryBlue,
-                        contentColor = Color.White,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = 16.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_ai_chat),
-                            contentDescription = "Ask AI",
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
+                    )
                 }
             }
         }

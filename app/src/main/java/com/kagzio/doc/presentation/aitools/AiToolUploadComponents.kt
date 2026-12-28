@@ -325,6 +325,7 @@ fun <T> AiToolActionPopupButton(
     filled: Boolean,
     onOptionSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
+    leadingIconRes: Int? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -402,6 +403,15 @@ fun <T> AiToolActionPopupButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (leadingIconRes != null) {
+                Icon(
+                    painter = painterResource(id = leadingIconRes),
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Text(
                 text = label,
                 style = tightStyle(14, FontWeight.SemiBold, contentColor),
