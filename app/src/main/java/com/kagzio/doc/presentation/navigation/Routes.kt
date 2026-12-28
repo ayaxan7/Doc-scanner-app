@@ -99,6 +99,10 @@ sealed class Routes {
         override val path = "extract_table"
         override val template = "extract_table"
     }
+    object SignatureComparison : Routes() {
+        override val path = "signature_comparison"
+        override val template = "signature_comparison"
+    }
     object AboutApp : Routes() {
         override val path = "about_app"
         override val template = "about_app"

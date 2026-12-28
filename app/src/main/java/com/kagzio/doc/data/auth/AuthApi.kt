@@ -141,8 +141,18 @@ interface AuthApi {
         @Part("options") options: RequestBody,
     ): Response<JsonObject>
 
+    @Multipart
+    @POST("api/jobs/ai-signature")
+    suspend fun submitAiSignature(
+        @Part files: List<MultipartBody.Part>,
+        @Part("options") options: RequestBody,
+    ): Response<JsonObject>
+
     @GET("api/jobs/{id}")
-    suspend fun getJob(@Path("id") id: String): Response<JsonObject>
+    suspend fun getJob(
+        @Path("id") id: String,
+        @retrofit2.http.Query("wait") wait: Int? = null,
+    ): Response<JsonObject>
 
     @Streaming
     @GET("api/jobs/{id}/files/{fileId}")

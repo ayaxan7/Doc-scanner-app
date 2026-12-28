@@ -76,6 +76,7 @@ import com.kagzio.doc.presentation.theme.TextDark
 @Composable
 fun DocumentChatScreen(
     onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     viewModel: DocumentChatViewModel = hiltViewModel(),
 ) {
@@ -146,6 +147,14 @@ fun DocumentChatScreen(
                             maxLines = 1,
                             lineHeight = 12.sp,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onHelpClick) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_profile_help),
+                            contentDescription = "Ask AI guide",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }

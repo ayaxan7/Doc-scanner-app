@@ -71,6 +71,7 @@ private val AI_SUPPORTED_MIME_TYPES = arrayOf(
 @Composable
 fun ExtractFormScreen(
     onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     viewModel: ExtractFormViewModel = hiltViewModel(),
 ) {
@@ -119,6 +120,7 @@ fun ExtractFormScreen(
                 onBack = onBack,
                 actionText = if (state.hasCompleted && state.hasForm) "New file" else null,
                 onActionClick = viewModel::removeFile,
+                onHelpClick = onHelpClick,
             )
         },
         bottomBar = {

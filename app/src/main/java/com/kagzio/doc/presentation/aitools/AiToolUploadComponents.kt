@@ -96,6 +96,7 @@ fun AiToolTopBar(
     onBack: () -> Unit,
     actionText: String? = null,
     onActionClick: (() -> Unit)? = null,
+    onHelpClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -119,16 +120,30 @@ fun AiToolTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center),
         )
-        if (!actionText.isNullOrBlank() && onActionClick != null) {
-            Text(
-                text = actionText,
-                style = tightStyle(13, FontWeight.SemiBold, Color.White),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onActionClick)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!actionText.isNullOrBlank() && onActionClick != null) {
+                Text(
+                    text = actionText,
+                    style = tightStyle(13, FontWeight.SemiBold, Color.White),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onActionClick)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            if (onHelpClick != null) {
+                IconButton(onClick = onHelpClick) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_profile_help),
+                        contentDescription = "$title guide",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }

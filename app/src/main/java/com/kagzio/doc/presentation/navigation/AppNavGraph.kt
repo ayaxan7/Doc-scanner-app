@@ -404,6 +404,10 @@ fun AppNavGraph(
                         "compress" -> runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) }
                         "convert" -> runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) }
                         "ocr" -> runProtectedTool("ocr") { navController.navigate(Routes.Ocr.path) }
+                        "extract_form" -> runProtectedTool("ocr") { navController.navigate(Routes.ExtractForm.path) }
+                        "extract_table" -> runProtectedTool("ocr") { navController.navigate(Routes.ExtractTable.path) }
+                        "ai_signature" -> runProtectedTool("ocr") { navController.navigate(Routes.SignatureComparison.path) }
+                        "ai_chat" -> navController.popBackStack(Routes.Home.path, inclusive = false)
                     }
                 },
             )
@@ -552,6 +556,7 @@ fun AppNavGraph(
         composable(Routes.AiChat.path) {
             com.kagzio.doc.presentation.chat.DocumentChatScreen(
                 onBack = { navController.popBackStack() },
+                onHelpClick = { navController.navigate(Routes.ToolDocs("ai_chat", fromTool = true).path) },
                 onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
             )
         }
@@ -565,12 +570,16 @@ fun AppNavGraph(
                 onExtractTableClick = {
                     runProtectedTool("ocr") { navController.navigate(Routes.ExtractTable.path) }
                 },
+                onSignatureComparisonClick = {
+                    runProtectedTool("ocr") { navController.navigate(Routes.SignatureComparison.path) }
+                },
             )
         }
 
         composable(Routes.ExtractForm.path) {
             com.kagzio.doc.presentation.aitools.ExtractFormScreen(
                 onBack = { navController.popBackStack() },
+                onHelpClick = { navController.navigate(Routes.ToolDocs("extract_form", fromTool = true).path) },
                 onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
             )
         }
@@ -578,6 +587,18 @@ fun AppNavGraph(
         composable(Routes.ExtractTable.path) {
             com.kagzio.doc.presentation.aitools.ExtractTableScreen(
                 onBack = { navController.popBackStack() },
+                onHelpClick = { navController.navigate(Routes.ToolDocs("extract_table", fromTool = true).path) },
+                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+            )
+        }
+
+        composable(Routes.SignatureComparison.path) {
+            com.kagzio.doc.presentation.aitools.SignatureComparisonScreen(
+                onBack = { navController.popBackStack() },
+                onHelpClick = { navController.navigate(Routes.ToolDocs("ai_signature", fromTool = true).path) },
+                onAskAiClick = {
+                    runProtectedTool("ocr") { navController.navigate(Routes.AiChat.path) }
+                },
                 onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
             )
         }

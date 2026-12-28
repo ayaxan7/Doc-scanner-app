@@ -77,6 +77,7 @@ private val TABLE_SUPPORTED_MIME_TYPES = arrayOf(
 @Composable
 fun ExtractTableScreen(
     onBack: () -> Unit,
+    onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     viewModel: ExtractTableViewModel = hiltViewModel(),
 ) {
@@ -186,6 +187,7 @@ fun ExtractTableScreen(
                 onBack = onBack,
                 actionText = if (state.hasCompleted && state.tables.isNotEmpty()) "New file" else null,
                 onActionClick = viewModel::removeFile,
+                onHelpClick = onHelpClick,
             )
         },
         bottomBar = {

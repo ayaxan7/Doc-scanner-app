@@ -44,6 +44,7 @@ fun AiToolsScreen(
     onBack: () -> Unit,
     onExtractFormClick: () -> Unit,
     onExtractTableClick: () -> Unit,
+    onSignatureComparisonClick: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = Color.White,
@@ -77,6 +78,13 @@ fun AiToolsScreen(
                 subtitle = "Detect and extract tables from any document, preview them, and export as CSV or Excel.",
                 iconRes = R.drawable.ic_convert_files,
                 onClick = onExtractTableClick,
+            )
+
+            AiToolCard(
+                title = "AI Signature Comparison",
+                subtitle = "Compare 2 to 4 signature images for visual similarities and differences in slant, spacing, and strokes.",
+                iconRes = R.drawable.ic_ai_chat,
+                onClick = onSignatureComparisonClick,
             )
         }
     }

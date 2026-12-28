@@ -351,6 +351,121 @@ object DocsContentCatalog {
                 "When Searchable PDF is generated, it is also saved into your local KAGZIO documents.",
             ),
         ),
+        DocsToolGuide(
+            id = "ai_chat",
+            homeLabel = "Ask AI",
+            ctaLabel = "Open Home",
+            iconRes = R.drawable.ic_ai_chat,
+            tagline = "Chat with any open document in Preview or Summary mode to get answers strictly from its contents.",
+            accepts = listOf(
+                "Scanned documents & PDFs",
+                "Word (.doc, .docx), Excel (.xls, .xlsx), and CSV files",
+            ),
+            limits = listOf(
+                "Answers are strictly scoped to the currently open document",
+                "Chat history stays in memory until you close the document",
+                "Requires an active internet connection",
+            ),
+            steps = listOf(
+                "Open any document in Preview mode or switch to its Summarise Doc tab.",
+                "Tap the Ask AI floating button in the bottom-right corner.",
+                "Pick one of the starter questions or type your own question about the document.",
+                "Tap Copy under any message to copy it to your clipboard.",
+            ),
+            options = listOf(
+                DocsOptionRow("Starter questions", "Three quick prompts on an empty chat to get an overview or key details fast."),
+                DocsOptionRow("Document-only scope", "Questions unrelated to the open file are politely declined."),
+            ),
+            tips = listOf(
+                "Your conversation stays intact if you leave Ask AI and return while the same document is still open.",
+            ),
+        ),
+        DocsToolGuide(
+            id = "extract_form",
+            homeLabel = "Extract Form",
+            ctaLabel = "Open Extract Form tool",
+            iconRes = R.drawable.ic_add_text,
+            tagline = "Detect and extract structured form fields (Name, Address, Dates, IDs) into text and a formatted PDF.",
+            accepts = listOf(
+                "PDF documents and Images",
+                "Word (.doc, .docx), Excel (.xls, .xlsx), and CSV files",
+            ),
+            limits = listOf(
+                "One file at a time (up to 50 MB)",
+                "Only extracts structured form fields — plain paragraphs are skipped",
+                "Requires an active internet connection",
+            ),
+            steps = listOf(
+                "Tap Tools → More → AI → Extract Form on the Home screen.",
+                "Upload your form document and tap Extract Form.",
+                "Review the extracted Label: Value fields in the scrollable box or tap Copy text.",
+                "Tap Download PDF or Share PDF to save or send the generated form PDF.",
+            ),
+            options = listOf(
+                DocsOptionRow("Copy text", "Copies all extracted form fields as Label: Value lines to your clipboard."),
+                DocsOptionRow("Download / Share PDF", "Generates a clean, formatted PDF containing only the extracted form fields."),
+            ),
+            tips = listOf(
+                "If a document contains only regular paragraphs with no form fields, KAGZIO notifies you instead of creating an empty PDF.",
+            ),
+        ),
+        DocsToolGuide(
+            id = "extract_table",
+            homeLabel = "Extract Table",
+            ctaLabel = "Open Extract Table tool",
+            iconRes = R.drawable.ic_convert_files,
+            tagline = "Extract tables from documents, preview them in-app, and export as Excel, CSV, or both in a ZIP.",
+            accepts = listOf(
+                "PDF documents and Images",
+                "Word (.doc, .docx), Excel (.xls, .xlsx), and CSV files",
+            ),
+            limits = listOf(
+                "One file at a time (up to 50 MB)",
+                "Requires an active internet connection",
+            ),
+            steps = listOf(
+                "Tap Tools → More → AI → Extract Table on the Home screen.",
+                "Upload your document and tap Extract Table.",
+                "Preview all detected tables in the scrollable table cards.",
+                "Tap Export as or Share as and choose Excel, CSV, or Both (ZIP).",
+            ),
+            options = listOf(
+                DocsOptionRow("Excel / CSV / Both (ZIP)", "Export a single format or package both CSV and Excel into a ZIP archive."),
+                DocsOptionRow("Multiple tables", "When more than one table is found, choose Together (one file/workbook) or Separately (ZIP)."),
+            ),
+            tips = listOf(
+                "Use New file in the top bar anytime to upload and process another document.",
+            ),
+        ),
+        DocsToolGuide(
+            id = "ai_signature",
+            homeLabel = "AI Signature Comparison",
+            ctaLabel = "Open AI Signature Comparison",
+            iconRes = R.drawable.ic_ai_chat,
+            tagline = "Compare 2 to 4 signature images to inspect visual similarities and differences in slant, proportions, strokes, spacing, and flourishes.",
+            accepts = listOf(
+                "2 to 4 signature images (JPG, JPEG, PNG, WEBP)",
+            ),
+            limits = listOf(
+                "Up to 50 MB per image",
+                "Visual comparison only — not forensic verification or proof of authenticity",
+                "Requires an active internet connection",
+            ),
+            steps = listOf(
+                "Tap Tools → More → AI → AI Signature Comparison on the Home screen.",
+                "Select 2 to 4 signature images and optionally choose an output language.",
+                "Tap Compare signatures and wait for the analysis to finish.",
+                "Review the summary, sections, and feature table, Download/Share TXT, or tap Ask AI to chat about the results.",
+            ),
+            options = listOf(
+                DocsOptionRow("Language", "Defaults to Same as the document, or select any of the 22 supported languages."),
+                DocsOptionRow("Download / Share TXT", "Saves or shares the full comparison report as a plain text (.txt) file."),
+                DocsOptionRow("Ask AI", "Opens the AI assistant pre-loaded with the comparison report for follow-up questions."),
+            ),
+            tips = listOf(
+                "Use clear, cropped signature images on a plain background for the clearest feature breakdown.",
+            ),
+        ),
     )
 
     fun guideFor(toolId: String): DocsToolGuide =
