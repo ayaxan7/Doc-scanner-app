@@ -16,10 +16,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 /** Refreshes the cookie session once and retries the request that received 401. */
 @Singleton
-class SessionAuthenticator @Inject constructor(
+class SessionAuthenticator internal constructor(
     private val cookieJar: PersistentCookieJar,
     private val userStore: AuthUserStore,
+    private val baseUrl: String,
 ) : Authenticator {
+    @Inject
+    constructor(cookieJar: PersistentCookieJar, userStore: AuthUserStore) :
+        this(cookieJar, userStore, BuildConfig.AUTH_BASE_URL)
+
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val sessionExpired = _sessionExpired.asSharedFlow()
     private val refreshLock = Any()
@@ -37,11 +42,15 @@ class SessionAuthenticator @Inject constructor(
         if (response.request.url.encodedPath.endsWith("/api/auth/refresh")) return null
         if (responseCount(response) >= 2) return null
 
-        val refreshUrl = BuildConfig.AUTH_BASE_URL.toHttpUrl()
+        val refreshUrl = baseUrl.toHttpUrl()
             .newBuilder()
             .addPathSegments("api/auth/refresh")
             .build()
-        val refreshRequest = Request.Builder().url(refreshUrl).post(ByteArray(0).toRequestBody(null)).build()
+        val refreshRequest = Request.Builder()
+            .url(refreshUrl)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
 
         val refreshed = runCatching { refreshClient.newCall(refreshRequest).execute() }
             .getOrNull()
@@ -49,7 +58,9 @@ class SessionAuthenticator @Inject constructor(
 
         refreshed.use {
             if (!it.isSuccessful) {
-                if (it.code == 401 || it.code == 403) {
+                // Only an invalid refresh session warrants signing out. A 403 can
+                // be a request-policy rejection, not an expired session.
+                if (it.code == 401) {
                     cookieJar.clear()
                     userStore.clear()
                     _sessionExpired.tryEmit(Unit)
