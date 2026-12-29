@@ -50,6 +50,30 @@ class GoogleDriveAuthManagerTest {
     }
 
     @Test
+    fun `background authorization targets linked account and only Drive scopes`() {
+        val request = authManager.backgroundAuthorizationRequest("linked@example.com")
+        assertEquals("linked@example.com", request.account?.name)
+        assertEquals("com.google", request.account?.type)
+        assertEquals(
+            setOf(GoogleDriveAuthManager.DRIVE_FILE_SCOPE, GoogleDriveAuthManager.DRIVE_APP_DATA_SCOPE),
+            request.requestedScopes.map { it.scopeUri }.toSet(),
+        )
+    }
+
+    @Test(expected = DriveLinkException::class)
+    fun `partial consent cannot start sync`() {
+        authManager.requireDriveScopes(listOf(GoogleDriveAuthManager.DRIVE_FILE_SCOPE))
+    }
+
+    @Test
+    fun `both Drive permissions allow sync`() {
+        authManager.requireDriveScopes(listOf(
+            GoogleDriveAuthManager.DRIVE_FILE_SCOPE,
+            GoogleDriveAuthManager.DRIVE_APP_DATA_SCOPE,
+        ))
+    }
+
+    @Test
     fun `first google account links successfully and same account reuses connection`() = runTest {
         userStore.save(AuthUser("kagzio-1", "User One", "+911234567890"))
 

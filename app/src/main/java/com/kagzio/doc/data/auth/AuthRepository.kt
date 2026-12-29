@@ -106,6 +106,7 @@ class AuthRepository @Inject constructor(
         "OTP_MAX_ATTEMPTS", "OTP_SEND_LIMIT", "RATE_LIMITED" -> "Too many attempts. Please wait a moment and try again."
         "OTP_COOLDOWN" -> "Please wait a moment before requesting another OTP."
         "ACCOUNT_NOT_FOUND" -> "We couldn't find an account for this number. Please sign up."
+        "ACCOUNT_EXISTS" -> "An account already exists with this mobile number. Please select Sign-In to continue."
         "VALIDATION_ERROR" -> "Please check the details you entered and try again."
         else -> when (statusCode) {
             429 -> "Too many attempts. Please wait a moment and try again."

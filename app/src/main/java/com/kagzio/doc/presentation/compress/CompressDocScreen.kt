@@ -100,6 +100,7 @@ fun CompressDocScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
     viewModel: CompressDocViewModel = hiltViewModel(),
@@ -219,7 +220,7 @@ fun CompressDocScreen(
                 step = uiState.step,
                 hasFile = uiState.file != null,
                 isLoading = uiState.isLoading,
-                onCompress = viewModel::startCompress,
+                onCompress = { onBeforeOperate(viewModel::startCompress) },
                 onDownload = viewModel::downloadCompressedFile,
             )
         }

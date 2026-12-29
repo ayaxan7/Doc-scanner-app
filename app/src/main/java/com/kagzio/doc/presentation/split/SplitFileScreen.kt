@@ -140,6 +140,7 @@ fun SplitFileScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
     viewModel: SplitFileViewModel = hiltViewModel(),
@@ -271,7 +272,7 @@ fun SplitFileScreen(
                     isLoading = uiState.isLoading,
                     outputCount = uiState.splitOutputs.size,
                     onContinue = viewModel::onContinueClick,
-                    onSplit = viewModel::startSplit,
+                    onSplit = { onBeforeOperate(viewModel::startSplit) },
                     onDownloadAll = viewModel::downloadAllFiles,
                 )
             }

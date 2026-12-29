@@ -48,15 +48,20 @@ class FoldersViewModel @Inject constructor(
 
     /** Creates a new folder with the given name and color. */
     fun createFolder(name: String, color: Long = 0xFF1E40AFL) = viewModelScope.launch {
-        val slug = com.kagzio.doc.core.util.FolderSlug.normalize(name)
         val folder = com.kagzio.doc.domain.model.Folder(
-            id = slug,
+            id = java.util.UUID.randomUUID().toString(),
             label = name.trim(),
             documentCount = 0,
             color = color,
             isSeed = false,
         )
-        folderRepository.saveFolder(folder)
+        try {
+            folderRepository.saveFolder(folder)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(error = UiText.Literal(e.message ?: "Could not create folder")) }
+        }
     }
 
     /**

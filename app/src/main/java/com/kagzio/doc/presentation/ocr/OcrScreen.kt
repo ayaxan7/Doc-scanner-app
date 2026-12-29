@@ -98,6 +98,8 @@ fun OcrScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onMoreTool: (String, String) -> Unit = { _, _ -> },
+    onBeforeSummary: (() -> Unit) -> Unit = { it() },
+    onSummaryCompleted: (Long) -> Unit = {},
     viewModel: OcrViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -146,7 +148,7 @@ fun OcrScreen(
                 }
                 Text("Document Summary", style = tightStyle(20, FontWeight.Bold))
                 Text(state.summary.orEmpty(), modifier = Modifier.padding(vertical = 16.dp))
-                androidx.compose.material3.TextButton(onClick = viewModel::summarize) { Text("Regenerate") }
+                androidx.compose.material3.TextButton(onClick = { onBeforeSummary(viewModel::summarize) }) { Text("Regenerate") }
             }
         }
         return
@@ -168,6 +170,7 @@ fun OcrScreen(
                 is OcrEvent.ShowMessage -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
+                is OcrEvent.SummaryCompleted -> onSummaryCompleted(event.bytesProcessed)
             }
         }
     }
@@ -274,7 +277,7 @@ fun OcrScreen(
                         currentTool = "ocr",
                         onToolSelected = { tool ->
                             val outputs = compatible[tool].orEmpty()
-                            if (tool == "summary") { showSummary = true; viewModel.summarize() }
+                            if (tool == "summary") { onBeforeSummary { showSummary = true; viewModel.summarize() } }
                             else if (outputs.size == 1) onMoreTool(tool, outputs.values.first())
                             else if (outputs.size > 1) { chosenFormat = "pdf"; pendingTool = tool }
                         },

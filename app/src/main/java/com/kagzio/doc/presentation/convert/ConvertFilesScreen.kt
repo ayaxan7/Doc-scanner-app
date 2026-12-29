@@ -110,6 +110,7 @@ fun ConvertFilesScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
     viewModel: ConvertFilesViewModel = hiltViewModel(),
@@ -209,7 +210,7 @@ fun ConvertFilesScreen(
                     hasFile = uiState.sourceFile != null,
                     isLoading = uiState.isLoading,
                     onContinue = viewModel::onContinueClick,
-                    onConvert = viewModel::startConvert,
+                    onConvert = { onBeforeOperate(viewModel::startConvert) },
                     onDownload = viewModel::downloadConvertedFile,
                 )
             }

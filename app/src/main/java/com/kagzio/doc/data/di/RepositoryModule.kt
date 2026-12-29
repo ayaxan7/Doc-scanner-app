@@ -61,6 +61,12 @@ abstract class RepositoryModule {
     abstract fun bindDocumentChatRepository(impl: AzureOpenAiDocumentChatRepository): DocumentChatRepository
 
     @Binds
+    abstract fun bindChatSessionQuotaStore(impl: com.kagzio.doc.presentation.chat.SharedPreferencesChatSessionQuotaStore): com.kagzio.doc.presentation.chat.ChatSessionQuotaStore
+
+    @Binds
+    abstract fun bindChatEntitlementChecker(impl: com.kagzio.doc.presentation.chat.BillingChatEntitlementChecker): com.kagzio.doc.presentation.chat.ChatEntitlementChecker
+
+    @Binds
     abstract fun bindAiExtractionRepository(impl: AzureOpenAiExtractionRepository): AiExtractionRepository
 
     @Binds

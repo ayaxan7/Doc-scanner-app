@@ -17,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 class DriveUnauthorizedException(message: String) : IOException(message)
+class DrivePermissionException(message: String) : IOException(message)
 class DriveRateLimitException(message: String) : IOException(message)
 class DriveStorageLimitException(message: String) : IOException(message)
 class DriveHashMismatchException(message: String) : IOException(message)
@@ -40,20 +41,25 @@ class GoogleDriveRestClient @Inject constructor(
         parentId: String? = null,
         appProperties: Map<String, String> = emptyMap(),
     ): DriveFileDto {
-        val safeName = sanitizeDriveQueryLiteral(name)
-        val parentClause = if (parentId != null) "'${sanitizeDriveQueryLiteral(parentId)}' in parents and " else ""
-        val q = "$parentClause name = '$safeName' and mimeType = '$FOLDER_MIME' and trashed = false"
-        val existing = listFiles(accessToken, q).firstOrNull()
-        if (existing != null) return existing
         return createFolder(accessToken, name, parentId, appProperties)
     }
 
+    @Synchronized
     fun createFolder(
         accessToken: String,
         name: String,
         parentId: String? = null,
         appProperties: Map<String, String> = emptyMap(),
     ): DriveFileDto {
+        // Search even when the saved Drive ID is missing (e.g. an interrupted sync).
+        // Serialize lookup + creation for all sync callers in this process.
+        val parent = sanitizeDriveQueryLiteral(parentId ?: "root")
+        val key = com.kagzio.doc.core.util.FolderName.key(sanitizeFileName(name))
+        val existing = listFiles(accessToken,
+            "'$parent' in parents and mimeType = '$FOLDER_MIME' and trashed = false")
+            .filter { com.kagzio.doc.core.util.FolderName.key(it.name) == key }
+            .minByOrNull { it.id }
+        if (existing != null) return existing
         val meta = buildMap<String, Any> {
             put("name", sanitizeFileName(name))
             put("mimeType", FOLDER_MIME)
@@ -306,7 +312,20 @@ class GoogleDriveRestClient @Inject constructor(
                 ) {
                     throw DriveRateLimitException("Google Drive rate limit exceeded.")
                 }
-                throw DriveUnauthorizedException("Google Drive permission denied (403): $errBody")
+                // A forbidden operation does not mean the OAuth token expired.
+                // Preserve the token and report the actual category instead.
+                android.util.Log.w("KagzioDrive", "Drive request rejected: HTTP 403")
+                if (errBody.contains("accessNotConfigured", ignoreCase = true) ||
+                    errBody.contains("SERVICE_DISABLED", ignoreCase = true)
+                ) {
+                    throw DrivePermissionException("Google Drive API is disabled for this app. Please contact support.")
+                }
+                if (errBody.contains("insufficientPermissions", ignoreCase = true) ||
+                    errBody.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT", ignoreCase = true)
+                ) {
+                    throw DrivePermissionException("Google Drive needs additional permissions. Reconnect and allow both Drive permissions.")
+                }
+                throw DrivePermissionException("Google Drive denied access to a file or folder. Check the linked account and its permissions.")
             }
             429 -> throw DriveRateLimitException("Google Drive rate limit exceeded (429).")
             else -> throw IOException("Google Drive API error (${resp.code}): $errBody")

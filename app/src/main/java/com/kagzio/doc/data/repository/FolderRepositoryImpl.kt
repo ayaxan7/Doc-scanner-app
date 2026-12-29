@@ -91,6 +91,10 @@ class FolderRepositoryImpl @Inject constructor(
     override suspend fun saveFolder(folder: Folder): String =
         withContext(dispatchers.io) {
             val existing = folderDao.getFolder(folder.id)
+            require(folderDao.getAllFolders().none {
+                it.ownerUserId == owner && com.kagzio.doc.core.util.FolderName.key(it.label) ==
+                    com.kagzio.doc.core.util.FolderName.key(folder.label)
+            }) { "A folder with this name already exists." }
             val id = if (existing != null && existing.ownerUserId != owner) java.util.UUID.randomUUID().toString() else folder.id
             folderDao.insert(folder.copy(id = id).toFolderEntity().copy(ownerUserId = owner))
             scheduleSync()
@@ -130,7 +134,10 @@ class FolderRepositoryImpl @Inject constructor(
         withContext(dispatchers.io) {
             val existing = folderDao.getAllFolders().filter { it.ownerUserId == owner }.map { it.id }.toSet()
             SeedFolders.categories.forEach { category ->
-                if (category.id !in existing) {
+                if (category.id !in existing && folderDao.getAllFolders().none {
+                    it.ownerUserId == owner && com.kagzio.doc.core.util.FolderName.key(it.label) ==
+                        com.kagzio.doc.core.util.FolderName.key(category.label)
+                }) {
                     folderDao.insert(
                         FolderEntity(
                             id = if (folderDao.getFolder(category.id) == null) category.id else java.util.UUID.randomUUID().toString(),

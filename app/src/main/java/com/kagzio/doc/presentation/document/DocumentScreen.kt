@@ -35,6 +35,8 @@ fun DocumentScreen(
     initialSummary: Boolean = false,
     onHelpClick: (String) -> Unit = {},
     onAskAiClick: () -> Unit = {},
+    onBeforeSummary: (() -> Unit) -> Unit = { it() },
+    onSummaryCompleted: (Long) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -42,8 +44,21 @@ fun DocumentScreen(
     val context = LocalContext.current
     var isPreviewMode by remember { mutableStateOf(previewMode) }
     var openSummary by remember { mutableStateOf(initialSummary) }
+    var wasAnalysing by remember { mutableStateOf(false) }
+    val guardedRequestSummary: () -> Unit = {
+        if (!uiState.isPreparing && !uiState.isAnalysing && !uiState.hasAnalysis) {
+            onBeforeSummary(viewModel::requestSummary)
+        }
+    }
+    LaunchedEffect(uiState.isAnalysing, uiState.hasAnalysis) {
+        if (wasAnalysing && !uiState.isAnalysing && uiState.hasAnalysis) {
+            val bytes = uiState.pagePaths.sumOf { java.io.File(it).length() }.coerceAtLeast(1L)
+            onSummaryCompleted(bytes)
+        }
+        wasAnalysing = uiState.isAnalysing
+    }
     LaunchedEffect(initialSummary, uiState.isPreparing) {
-        if (initialSummary && !uiState.isPreparing) viewModel.requestSummary()
+        if (initialSummary && !uiState.isPreparing) guardedRequestSummary()
     }
     val readOnlyOffice = uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls
     val returnToDocument: () -> Unit = {
@@ -116,11 +131,11 @@ fun DocumentScreen(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalRequestSummary provides viewModel::requestSummary) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRequestSummary provides guardedRequestSummary) {
     DocumentContent(
         uiState = uiState,
         onBack = { if (readOnlyOffice && openSummary) returnToDocument() else onBack() },
-        onRetry = { if (openSummary) viewModel.requestSummary() else viewModel.retry() },
+        onRetry = { if (openSummary) guardedRequestSummary() else viewModel.retry() },
         onToolClick = viewModel::onToolClick,
         onSaveCrop = { pageIndex, quad, ratioName, onDone ->
             viewModel.cropPage(
@@ -152,7 +167,7 @@ fun DocumentScreen(
         onSummarize = {
             openSummary = true
             isPreviewMode = false
-            viewModel.requestSummary()
+            guardedRequestSummary()
         },
         openSummary = openSummary,
         onHelpClick = { onHelpClick(if (openSummary) "summary" else "edit") },

@@ -120,6 +120,7 @@ fun MergePdfScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     onMoreTool: (String, String) -> Unit = { _, _ -> },
     initialFile: String? = null,
     viewModel: MergePdfViewModel = hiltViewModel(),
@@ -226,7 +227,7 @@ fun MergePdfScreen(
         BottomActionButton(
             uiState = uiState,
             onContinue = viewModel::onContinue,
-            onMerge = viewModel::startMerge,
+            onMerge = { onBeforeOperate(viewModel::startMerge) },
             onDownload = viewModel::downloadMergedFile,
             onMoreTool = { tool -> uiState.mergedOutputPath?.let { onMoreTool(tool, it) } },
         )

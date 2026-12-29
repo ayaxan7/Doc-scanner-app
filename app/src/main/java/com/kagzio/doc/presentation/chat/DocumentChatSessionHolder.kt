@@ -2,6 +2,7 @@ package com.kagzio.doc.presentation.chat
 
 import com.kagzio.doc.domain.model.AnalysisInput
 import com.kagzio.doc.domain.repository.DocumentChatMessage
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,11 +12,15 @@ import kotlinx.coroutines.flow.update
 
 data class DocumentChatSessionState(
     val sessionKey: String = "",
+    val sessionInstanceId: String = UUID.randomUUID().toString(),
     val documentTitle: String = "",
     val input: AnalysisInput? = null,
     val messages: List<DocumentChatMessage> = emptyList(),
     val isSending: Boolean = false,
     val error: String? = null,
+    val isUnlimited: Boolean = false,
+    val freeQuestionsRemaining: Int? = null,
+    val limitReached: Boolean = false,
 )
 
 /**
@@ -52,6 +57,20 @@ class DocumentChatSessionHolder @Inject constructor() {
 
     fun setError(error: String?) {
         _state.update { it.copy(error = error) }
+    }
+
+    fun updateQuota(
+        isUnlimited: Boolean,
+        freeQuestionsRemaining: Int?,
+        limitReached: Boolean,
+    ) {
+        _state.update {
+            it.copy(
+                isUnlimited = isUnlimited,
+                freeQuestionsRemaining = freeQuestionsRemaining,
+                limitReached = limitReached,
+            )
+        }
     }
 
     fun clear() {

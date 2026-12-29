@@ -124,6 +124,7 @@ class GoogleDriveAuthManager @Inject constructor(
         accessToken: String,
         authResult: AuthorizationResult,
     ): DriveAccountEntity {
+        requireDriveScopes(authResult.grantedScopes)
         val userInfo = fetchUserInfo(accessToken)
         val acct = authResult.toGoogleSignInAccount()
         val googleId = userInfo?.sub?.takeIf { it.isNotBlank() }
@@ -212,27 +213,40 @@ class GoogleDriveAuthManager @Inject constructor(
             awaitTask(
                 Identity.getAuthorizationClient(context)
                     .authorize(
-                        AuthorizationRequest.builder()
-                            .setRequestedScopes(requestedScopes)
-                            .build(),
+                        backgroundAuthorizationRequest(account.email),
                     ),
             )
         }.getOrNull()
 
         if (authResult != null) {
             if (authResult.hasResolution()) {
-                val msg = "Google Drive authorization was revoked or expired. Please reconnect your linked Google account."
+                val msg = "Google Drive needs permission to sync. Reconnect your linked Google account and allow both Drive permissions."
                 driveAccountDao.updateSyncError(kagzioUserId, msg)
                 throw DriveAuthRevokedException(msg)
             }
             val token = authResult.accessToken
             if (!token.isNullOrBlank()) {
+                requireDriveScopes(authResult.grantedScopes)
                 tokenStore.saveToken(kagzioUserId, account.googleAccountId, token)
                 return@withContext token
             }
         }
 
         fetchAndStoreTokenViaAuthUtil(kagzioUserId, account.googleAccountId, account.email)
+    }
+
+    internal fun backgroundAuthorizationRequest(email: String): AuthorizationRequest {
+        if (email.isBlank()) throw DriveLinkException("Reconnect Google Drive to verify your linked account.")
+        return AuthorizationRequest.builder()
+            .setAccount(Account(email, "com.google"))
+            .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE), Scope(DRIVE_APP_DATA_SCOPE)))
+            .build()
+    }
+
+    internal fun requireDriveScopes(grantedScopes: List<String>) {
+        if (!grantedScopes.containsAll(listOf(DRIVE_FILE_SCOPE, DRIVE_APP_DATA_SCOPE))) {
+            throw DriveLinkException("Allow both Google Drive permissions to enable sync, then try again.")
+        }
     }
 
     suspend fun invalidateToken(kagzioUserId: String) {

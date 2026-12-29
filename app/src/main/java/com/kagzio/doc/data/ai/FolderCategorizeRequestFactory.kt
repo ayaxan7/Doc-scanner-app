@@ -15,7 +15,10 @@ internal object FolderCategorizeRequestFactory {
         deployment: String,
         input: CategorizeInput,
         encodedImages: List<String> = emptyList(),
-        existingFolders: List<Folder> = emptyList(),
+        existingFolders: List<Folder> = when (input) {
+            is CategorizeInput.Text -> input.existingFolders
+            is CategorizeInput.Images -> input.existingFolders
+        },
         structuredOutputs: Boolean = true,
     ): String = JSONObject()
         .put("model", deployment)

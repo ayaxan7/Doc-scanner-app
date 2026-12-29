@@ -18,7 +18,26 @@ interface FolderDao {
     suspend fun getAllFolders(): List<FolderEntity>
 
     @androidx.room.Upsert
-    suspend fun upsert(folder: FolderEntity)
+    suspend fun upsertUnchecked(folder: FolderEntity)
+
+    @androidx.room.Transaction
+    suspend fun upsert(folder: FolderEntity) {
+        checkUniqueName(folder)
+        upsertUnchecked(folder)
+    }
+
+    suspend fun checkUniqueName(folder: FolderEntity) {
+        val key = com.kagzio.doc.core.util.FolderName.key(folder.label)
+        require(key.isNotEmpty()) { "Enter a folder name." }
+        // Existing duplicates remain untouched; only new names/identities are checked.
+        val old = getFolder(folder.id)
+        if (old?.ownerUserId == folder.ownerUserId &&
+            com.kagzio.doc.core.util.FolderName.key(old.label) == key) return
+        require(getAllFolders().none {
+            it.id != folder.id && it.ownerUserId == folder.ownerUserId &&
+                com.kagzio.doc.core.util.FolderName.key(it.label) == key
+        }) { "A folder with this name already exists." }
+    }
 
     @Query("UPDATE folders SET sync_revision=:revision, sync_fingerprint=:fingerprint WHERE sync_id=:syncId")
     suspend fun acknowledgeSync(syncId: String, revision: Long, fingerprint: String)
@@ -33,7 +52,13 @@ interface FolderDao {
     suspend fun getFolder(folderId: String): FolderEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(folder: FolderEntity): Long
+    suspend fun insertUnchecked(folder: FolderEntity): Long
+
+    @androidx.room.Transaction
+    suspend fun insert(folder: FolderEntity): Long {
+        checkUniqueName(folder)
+        return insertUnchecked(folder)
+    }
 
     @Query("DELETE FROM folders WHERE id = :folderId")
     suspend fun delete(folderId: String): Int

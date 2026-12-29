@@ -113,9 +113,9 @@ fun AppNavGraph(
     val scope = rememberCoroutineScope()
     var usageCheckInProgress by remember { mutableStateOf(false) }
 
-    fun completeProtectedTool(tool: String, bytesProcessed: Long) {
+    fun completeProtectedTool(tool: String, bytesProcessed: Long, consume: Boolean = true) {
         scope.launch {
-            usageGateViewModel.complete(tool, bytesProcessed).onSuccess { usage ->
+            usageGateViewModel.complete(tool, bytesProcessed, consume).onSuccess { usage ->
                 if (usage?.tier == "anonymous" && !usage.unlimited && usage.remaining == 0) {
                     deniedUsage = usage
                     showUsageLimitDialog = true
@@ -201,6 +201,28 @@ fun AppNavGraph(
                     }
             } finally {
                 usageCheckInProgress = false
+            }
+        }
+    }
+
+    fun ensureToolAccess(tool: String, action: () -> Unit) {
+        if (usageGateViewModel.hasPending(tool)) {
+            action()
+        } else {
+            runProtectedTool(tool, action)
+        }
+    }
+
+    fun openMoreTool(tool: String, file: String) {
+        if (tool == "summary") {
+            navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
+            importViewModel.onFilesPicked(
+                android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))),
+                previewMode = true,
+            )
+        } else {
+            runProtectedTool(tool) {
+                navigateFromMoreTools(navController, tool, file)
             }
         }
     }
@@ -404,9 +426,9 @@ fun AppNavGraph(
                         "compress" -> runProtectedTool("compress") { navController.navigate(Routes.CompressDoc.path) }
                         "convert" -> runProtectedTool("convert") { navController.navigate(Routes.ConvertFiles.path) }
                         "ocr" -> runProtectedTool("ocr") { navController.navigate(Routes.Ocr.path) }
-                        "extract_form" -> runProtectedTool("ocr") { navController.navigate(Routes.ExtractForm.path) }
-                        "extract_table" -> runProtectedTool("ocr") { navController.navigate(Routes.ExtractTable.path) }
-                        "ai_signature" -> runProtectedTool("ocr") { navController.navigate(Routes.SignatureComparison.path) }
+                        "extract_form" -> runProtectedTool("ai-extract") { navController.navigate(Routes.ExtractForm.path) }
+                        "extract_table" -> runProtectedTool("ai-extract") { navController.navigate(Routes.ExtractTable.path) }
+                        "ai_signature" -> runProtectedTool("ai-signature") { navController.navigate(Routes.SignatureComparison.path) }
                         "ai_chat" -> navController.popBackStack(Routes.Home.path, inclusive = false)
                     }
                 },
@@ -447,13 +469,9 @@ fun AppNavGraph(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("merge", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("merge", it) },
+                onBeforeOperate = { next -> ensureToolAccess("merge", next) },
                 initialFile = entry.savedStateHandle.get<String>("tool_input"),
-                onMoreTool = { tool, file ->
-                    if (tool == "summary") {
-                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
-                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
-                    } else navigateFromMoreTools(navController, tool, file)
-                },
+                onMoreTool = { tool, file -> openMoreTool(tool, file) },
             )
         }
 
@@ -462,13 +480,9 @@ fun AppNavGraph(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("compress", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("compress", it) },
+                onBeforeOperate = { next -> ensureToolAccess("compress", next) },
                 initialFile = entry.savedStateHandle.get<String>("tool_input"),
-                onMoreTool = { tool, file ->
-                    if (tool == "summary") {
-                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
-                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
-                    } else navigateFromMoreTools(navController, tool, file)
-                },
+                onMoreTool = { tool, file -> openMoreTool(tool, file) },
             )
         }
 
@@ -477,13 +491,9 @@ fun AppNavGraph(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("convert", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("convert", it) },
+                onBeforeOperate = { next -> ensureToolAccess("convert", next) },
                 initialFile = entry.savedStateHandle.get<String>("tool_input"),
-                onMoreTool = { tool, file ->
-                    if (tool == "summary") {
-                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
-                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
-                    } else navigateFromMoreTools(navController, tool, file)
-                },
+                onMoreTool = { tool, file -> openMoreTool(tool, file) },
             )
         }
 
@@ -492,13 +502,9 @@ fun AppNavGraph(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("split", fromTool = true).path) },
                 onCompleted = { completeProtectedTool("split", it) },
+                onBeforeOperate = { next -> ensureToolAccess("split", next) },
                 initialFile = entry.savedStateHandle.get<String>("tool_input"),
-                onMoreTool = { tool, file ->
-                    if (tool == "summary") {
-                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
-                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
-                    } else navigateFromMoreTools(navController, tool, file)
-                },
+                onMoreTool = { tool, file -> openMoreTool(tool, file) },
             )
         }
 
@@ -506,12 +512,9 @@ fun AppNavGraph(
             OcrScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("ocr", fromTool = true).path) },
-                onMoreTool = { tool, file ->
-                    if (tool == "summary") {
-                        navController.currentBackStackEntry?.savedStateHandle?.set("open_output_summary", true)
-                        importViewModel.onFilesPicked(android.content.Intent().setData(android.net.Uri.fromFile(java.io.File(file))), previewMode = true)
-                    } else navigateFromMoreTools(navController, tool, file)
-                },
+                onMoreTool = { tool, file -> openMoreTool(tool, file) },
+                onBeforeSummary = { next -> runProtectedTool("ai-summary", next) },
+                onSummaryCompleted = { bytes -> completeProtectedTool("ai-summary", bytes) },
             )
         }
 
@@ -546,10 +549,10 @@ fun AppNavGraph(
                 previewMode = previewMode,
                 onHelpClick = { toolId -> navController.navigate(Routes.ToolDocs(toolId, fromTool = true).path) },
                 onAskAiClick = {
-                    runProtectedTool("ocr") {
-                        navController.navigate(Routes.AiChat.path)
-                    }
+                    navController.navigate(Routes.AiChat.path)
                 },
+                onBeforeSummary = { next -> runProtectedTool("ai-summary", next) },
+                onSummaryCompleted = { bytes -> completeProtectedTool("ai-summary", bytes) },
             )
         }
 
@@ -557,7 +560,14 @@ fun AppNavGraph(
             com.kagzio.doc.presentation.chat.DocumentChatScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("ai_chat", fromTool = true).path) },
-                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+                onUpgrade = {
+                    navController.navigate(if (currentUser == null) Routes.Auth.path else Routes.Subscription.path)
+                },
+                onCompleted = { bytes ->
+                    scope.launch {
+                        usageGateViewModel.recordToolCompletionStats("ai-chat", bytes)
+                    }
+                },
             )
         }
 
@@ -565,13 +575,13 @@ fun AppNavGraph(
             com.kagzio.doc.presentation.aitools.AiToolsScreen(
                 onBack = { navController.popBackStack() },
                 onExtractFormClick = {
-                    runProtectedTool("ocr") { navController.navigate(Routes.ExtractForm.path) }
+                    runProtectedTool("ai-extract") { navController.navigate(Routes.ExtractForm.path) }
                 },
                 onExtractTableClick = {
-                    runProtectedTool("ocr") { navController.navigate(Routes.ExtractTable.path) }
+                    runProtectedTool("ai-extract") { navController.navigate(Routes.ExtractTable.path) }
                 },
                 onSignatureComparisonClick = {
-                    runProtectedTool("ocr") { navController.navigate(Routes.SignatureComparison.path) }
+                    runProtectedTool("ai-signature") { navController.navigate(Routes.SignatureComparison.path) }
                 },
             )
         }
@@ -580,7 +590,8 @@ fun AppNavGraph(
             com.kagzio.doc.presentation.aitools.ExtractFormScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("extract_form", fromTool = true).path) },
-                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+                onCompleted = { bytes -> completeProtectedTool("ai-extract", bytes) },
+                onBeforeOperate = { next -> ensureToolAccess("ai-extract", next) },
             )
         }
 
@@ -588,7 +599,8 @@ fun AppNavGraph(
             com.kagzio.doc.presentation.aitools.ExtractTableScreen(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("extract_table", fromTool = true).path) },
-                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+                onCompleted = { bytes -> completeProtectedTool("ai-extract", bytes) },
+                onBeforeOperate = { next -> ensureToolAccess("ai-extract", next) },
             )
         }
 
@@ -597,9 +609,10 @@ fun AppNavGraph(
                 onBack = { navController.popBackStack() },
                 onHelpClick = { navController.navigate(Routes.ToolDocs("ai_signature", fromTool = true).path) },
                 onAskAiClick = {
-                    runProtectedTool("ocr") { navController.navigate(Routes.AiChat.path) }
+                    navController.navigate(Routes.AiChat.path)
                 },
-                onCompleted = { bytes -> completeProtectedTool("ocr", bytes) },
+                onCompleted = { bytes -> completeProtectedTool("ai-signature", bytes, consume = false) },
+                onBeforeOperate = { next -> ensureToolAccess("ai-signature", next) },
             )
         }
 

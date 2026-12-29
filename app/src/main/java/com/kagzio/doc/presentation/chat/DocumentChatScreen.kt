@@ -77,6 +77,7 @@ import com.kagzio.doc.presentation.theme.TextDark
 fun DocumentChatScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
+    onUpgrade: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
     viewModel: DocumentChatViewModel = hiltViewModel(),
 ) {
@@ -98,7 +99,7 @@ fun DocumentChatScreen(
 
     val send = {
         val text = inputText.trim()
-        if (text.isNotEmpty() && !state.isSending) {
+        if (text.isNotEmpty() && !state.isSending && !state.limitReached) {
             inputText = ""
             viewModel.sendQuestion(text)
         }
@@ -172,6 +173,41 @@ fun DocumentChatScreen(
                         .imePadding(),
                 ) {
                     HorizontalDivider(color = Color(0xFFE5E7EB))
+                    if (!state.isUnlimited && state.freeQuestionsRemaining != null) {
+                        if (state.limitReached) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFEFF6FF))
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Free session limit reached (3/3 questions used).",
+                                    color = TextDark,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "Upgrade",
+                                    color = PrimaryBlue,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onUpgrade() }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "${state.freeQuestionsRemaining} of $FREE_CHAT_QUESTIONS_PER_SESSION free questions left in this session",
+                                color = Color(0xFF6B7280),
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                     state.error?.let { err ->
                         Row(
                             modifier = Modifier
@@ -205,6 +241,7 @@ fun DocumentChatScreen(
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
+                            enabled = !state.limitReached,
                             modifier = Modifier.weight(1f),
                             placeholder = {
                                 Text(
@@ -230,13 +267,13 @@ fun DocumentChatScreen(
                                 .size(46.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (inputText.isNotBlank() && !state.isSending) {
+                                    if (inputText.isNotBlank() && !state.isSending && !state.limitReached) {
                                         PrimaryBlue
                                     } else {
                                         PrimaryBlue.copy(alpha = 0.4f)
                                     }
                                 )
-                                .clickable(enabled = inputText.isNotBlank() && !state.isSending) {
+                                .clickable(enabled = inputText.isNotBlank() && !state.isSending && !state.limitReached) {
                                     send()
                                 },
                             contentAlignment = Alignment.Center,

@@ -80,6 +80,7 @@ fun ExtractTableScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     viewModel: ExtractTableViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -231,7 +232,7 @@ fun ExtractTableScreen(
                     AiToolPrimaryBottomButton(
                         text = "Extract Table",
                         enabled = state.selectedUri != null,
-                        onClick = viewModel::startExtraction,
+                        onClick = { onBeforeOperate(viewModel::startExtraction) },
                     )
                 }
             }

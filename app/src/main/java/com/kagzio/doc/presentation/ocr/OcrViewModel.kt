@@ -64,6 +64,7 @@ data class OcrUiState(
 
 sealed interface OcrEvent {
     data class ShowMessage(val message: String) : OcrEvent
+    data class SummaryCompleted(val bytesProcessed: Long) : OcrEvent
 }
 
 @HiltViewModel
@@ -311,8 +312,10 @@ class OcrViewModel @Inject constructor(
     fun summarize() = viewModelScope.launch {
         _state.update { it.copy(summary = "Generating summary…") }
         try {
-            val result = analyzer.analyse(com.kagzio.doc.domain.model.AnalysisInput.Text(_state.value.text))
+            val text = _state.value.text
+            val result = analyzer.analyse(com.kagzio.doc.domain.model.AnalysisInput.Text(text))
             _state.update { it.copy(summary = result.summary) }
+            _events.emit(OcrEvent.SummaryCompleted(text.length.toLong()))
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             _state.update { it.copy(summary = "Could not generate summary. Please try again.") }

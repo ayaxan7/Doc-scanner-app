@@ -75,6 +75,7 @@ fun ExtractFormScreen(
     onBack: () -> Unit,
     onHelpClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     viewModel: ExtractFormViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -177,7 +178,7 @@ fun ExtractFormScreen(
                     AiToolPrimaryBottomButton(
                         text = "Extract Form",
                         enabled = state.selectedUri != null,
-                        onClick = viewModel::startExtraction,
+                        onClick = { onBeforeOperate(viewModel::startExtraction) },
                     )
                 }
             }

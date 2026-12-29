@@ -45,7 +45,7 @@ class CategorizeDocumentUseCase @Inject constructor(
             val suggestedId = FolderSlug.normalize(suggestedLabel)
 
             // Find an existing folder that matches
-            val match = FolderSlug.findBestMatch(suggestedLabel, existingFolders)
+            val match = FolderSlug.findBestMatch(suggestedLabel, folderRepository.getAllFolders())
 
             val folder = if (match != null) {
                 match

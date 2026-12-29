@@ -22,6 +22,8 @@ class UsageGateViewModel @Inject constructor(
     private var operationOwner: String? = null
     private val completionMutex = Mutex()
 
+    fun hasPending(tool: String): Boolean = pendingTool == tool
+
     suspend fun precheck(tool: String): Result<UsageStatusResponse> =
         billingRepository.getUsage(tool).onSuccess { usage ->
             if (usage.allowed) {
@@ -31,7 +33,11 @@ class UsageGateViewModel @Inject constructor(
             }
         }
 
-    suspend fun complete(tool: String, bytesProcessed: Long): Result<UsageStatusResponse?> = completionMutex.withLock {
+    suspend fun complete(
+        tool: String,
+        bytesProcessed: Long,
+        consume: Boolean = true,
+    ): Result<UsageStatusResponse?> = completionMutex.withLock {
         if (pendingTool != tool) return@withLock Result.success(null)
         operationOwner?.let { owner ->
             // Persist before returning to the UI; retries retain the same operation ID.
@@ -45,9 +51,29 @@ class UsageGateViewModel @Inject constructor(
                 return@withLock Result.failure(error)
             }
         }
+        if (!consume) {
+            pendingTool = null
+            return@withLock Result.success(null)
+        }
         billingRepository.consumeUsage(tool).map {
             pendingTool = null
             it
+        }
+    }
+
+    suspend fun recordToolCompletionStats(tool: String, bytesProcessed: Long) {
+        val owner = userStore.user.value?.id ?: return
+        val opId = java.util.UUID.randomUUID().toString()
+        runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.kagzio.doc.data.worker.JobStatsScheduler.enqueue(
+                    context,
+                    owner,
+                    opId,
+                    tool,
+                    bytesProcessed.coerceAtLeast(0),
+                ).result.get()
+            }
         }
     }
 }

@@ -19,12 +19,41 @@ import kotlinx.coroutines.launch
 class DocumentChatViewModel @Inject constructor(
     private val sessionHolder: DocumentChatSessionHolder,
     private val chatRepository: DocumentChatRepository,
+    private val quotaStore: ChatSessionQuotaStore,
+    private val entitlementChecker: ChatEntitlementChecker,
 ) : ViewModel() {
 
     val state: StateFlow<DocumentChatSessionState> = sessionHolder.state
 
     private val _completedBytes = Channel<Long>(Channel.BUFFERED)
     val completedBytes: Flow<Long> = _completedBytes.receiveAsFlow()
+
+    init {
+        refreshQuota()
+    }
+
+    fun refreshQuota() {
+        viewModelScope.launch {
+            val current = sessionHolder.state.value
+            val unlimited = entitlementChecker.isUnlimited()
+            if (unlimited) {
+                sessionHolder.updateQuota(
+                    isUnlimited = true,
+                    freeQuestionsRemaining = null,
+                    limitReached = false,
+                )
+            } else {
+                val accountKey = entitlementChecker.currentAccountKey()
+                val used = quotaStore.getUsedCount(accountKey, current.sessionInstanceId)
+                val remaining = (FREE_CHAT_QUESTIONS_PER_SESSION - used).coerceAtLeast(0)
+                sessionHolder.updateQuota(
+                    isUnlimited = false,
+                    freeQuestionsRemaining = remaining,
+                    limitReached = remaining <= 0,
+                )
+            }
+        }
+    }
 
     fun sendQuestion(rawQuestion: String) {
         val question = rawQuestion.trim()
@@ -36,13 +65,28 @@ class DocumentChatViewModel @Inject constructor(
         }
         if (current.isSending) return
 
-        val history = current.messages
-        sessionHolder.appendMessage(DocumentChatMessage(ChatRole.USER, question))
         sessionHolder.setSending(true)
         sessionHolder.setError(null)
 
         viewModelScope.launch {
             try {
+                val unlimited = entitlementChecker.isUnlimited()
+                val accountKey = entitlementChecker.currentAccountKey()
+                if (!unlimited) {
+                    val used = quotaStore.getUsedCount(accountKey, current.sessionInstanceId)
+                    if (used >= FREE_CHAT_QUESTIONS_PER_SESSION) {
+                        sessionHolder.updateQuota(
+                            isUnlimited = false,
+                            freeQuestionsRemaining = 0,
+                            limitReached = true,
+                        )
+                        return@launch
+                    }
+                }
+
+                val history = sessionHolder.state.value.messages
+                sessionHolder.appendMessage(DocumentChatMessage(ChatRole.USER, question))
+
                 val reply = chatRepository.ask(
                     documentTitle = current.documentTitle.ifBlank { "Document" },
                     input = input,
@@ -50,6 +94,21 @@ class DocumentChatViewModel @Inject constructor(
                     question = question,
                 )
                 sessionHolder.appendMessage(DocumentChatMessage(ChatRole.ASSISTANT, reply))
+                if (unlimited) {
+                    sessionHolder.updateQuota(
+                        isUnlimited = true,
+                        freeQuestionsRemaining = null,
+                        limitReached = false,
+                    )
+                } else {
+                    val newUsed = quotaStore.incrementUsedCount(accountKey, current.sessionInstanceId)
+                    val remaining = (FREE_CHAT_QUESTIONS_PER_SESSION - newUsed).coerceAtLeast(0)
+                    sessionHolder.updateQuota(
+                        isUnlimited = false,
+                        freeQuestionsRemaining = remaining,
+                        limitReached = remaining <= 0,
+                    )
+                }
                 _completedBytes.send(estimateBytes(input, question, reply))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,6 +79,7 @@ fun SignatureComparisonScreen(
     onHelpClick: () -> Unit = {},
     onAskAiClick: () -> Unit = {},
     onCompleted: (Long) -> Unit = {},
+    onBeforeOperate: (() -> Unit) -> Unit = { it() },
     viewModel: SignatureComparisonViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,8 +127,6 @@ fun SignatureComparisonScreen(
             AiToolTopBar(
                 title = "AI Signature Comparison",
                 onBack = onBack,
-                actionText = if (state.result != null) "New file" else null,
-                onActionClick = viewModel::reset,
                 onHelpClick = onHelpClick,
             )
         },
@@ -145,6 +145,7 @@ fun SignatureComparisonScreen(
                                 onClick = { viewModel.exportReport(ExportTarget.Downloads) },
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                                 shape = ToolActionShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(ToolActionHeight),
@@ -153,14 +154,21 @@ fun SignatureComparisonScreen(
                                     painter = painterResource(id = R.drawable.ic_download),
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Download TXT", style = tightStyle(14, FontWeight.SemiBold, Color.White))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Download TXT",
+                                    style = tightStyle(13, FontWeight.SemiBold, Color.White),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             OutlinedButton(
                                 onClick = { viewModel.exportReport(ExportTarget.Share) },
                                 shape = ToolActionShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(ToolActionHeight),
@@ -169,10 +177,16 @@ fun SignatureComparisonScreen(
                                     painter = painterResource(id = R.drawable.ic_share),
                                     contentDescription = null,
                                     tint = PrimaryBlue,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share TXT", style = tightStyle(14, FontWeight.SemiBold, PrimaryBlue))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Share TXT",
+                                    style = tightStyle(13, FontWeight.SemiBold, PrimaryBlue),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -182,7 +196,7 @@ fun SignatureComparisonScreen(
                     AiToolPrimaryBottomButton(
                         text = "Compare signatures",
                         enabled = state.files.size in SignatureComparisonViewModel.MIN_FILES..SignatureComparisonViewModel.MAX_FILES,
-                        onClick = viewModel::compareSignatures,
+                        onClick = { onBeforeOperate(viewModel::compareSignatures) },
                     )
                 }
             }
@@ -206,13 +220,13 @@ fun SignatureComparisonScreen(
                             text = state.stageLabel.ifBlank { "Comparing signatures…" },
                             style = tightStyle(15, FontWeight.Medium),
                         )
-                        if (state.progressPct > 0) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${state.progressPct}%",
-                                style = tightStyle(13, color = TextGray),
-                            )
-                        }
+//                        if (state.progressPct > 0) {
+//                            Spacer(modifier = Modifier.height(6.dp))
+//                            Text(
+//                                text = "${state.progressPct}%",
+//                                style = tightStyle(13, color = TextGray),
+//                            )
+//                        }
                     }
                 }
 
@@ -468,6 +482,7 @@ private fun SignatureTableCell(text: String, isHeader: Boolean) {
             fontSize = 12.5.sp,
             fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 4,
+            lineHeight = 13.sp,
             overflow = TextOverflow.Ellipsis,
         )
     }
