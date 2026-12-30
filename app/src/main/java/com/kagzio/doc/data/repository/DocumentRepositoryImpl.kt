@@ -158,7 +158,10 @@ class DocumentRepositoryImpl @Inject constructor(
         } else {
             title
         }
-        documentDao.updateDocument(documentId, finalTitle, pageCount, pagePaths, documentType, sourcePath).also { if (it > 0) scheduleSync() }
+        val currentSource = if (documentType == com.kagzio.doc.domain.model.DocumentType.SCANNED.storedValue &&
+            sourcePath?.endsWith(".pdf", ignoreCase = true) == true &&
+            (existing.pagePaths != pagePaths || existing.sourcePath == null)) null else sourcePath
+        documentDao.updateDocument(documentId, finalTitle, pageCount, pagePaths, documentType, currentSource).also { if (it > 0) scheduleSync() }
     }
 
     override suspend fun updateDocumentPdf(documentId: Long, pdfPath: String): Int =

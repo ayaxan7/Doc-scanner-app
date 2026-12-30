@@ -128,10 +128,17 @@ class ImportViewModel @Inject constructor(
             val displayName = queryDisplayName(uri)
             when {
                 mime.startsWith("image/") || hasExtension(displayName, "jpg", "jpeg", "png", "webp", "bmp", "gif") -> {
-                    copyContentUriToFile(uri, context.cacheDir, "jpg")?.let { pagePaths.add(it) }
+                    val ext = displayName?.substringAfterLast('.', "")?.lowercase()
+                        ?.takeIf { it in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif", "heic", "heif", "tif", "tiff") }
+                        ?: when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"; "image/bmp" -> "bmp"; "image/heic" -> "heic"; "image/heif" -> "heif"; "image/tiff" -> "tiff"; else -> "jpg" }
+                    copyContentUriToFile(uri, context.filesDir, ext)?.let {
+                        pagePaths.add(it)
+                        if (uris.size == 1) sourcePath = it
+                    }
                 }
                 mime == "application/pdf" || mime == "application/x-pdf" || hasExtension(displayName, "pdf") -> {
                     pagePaths.addAll(renderPdfPages(uri))
+                    if (uris.size == 1) sourcePath = copyContentUriToFile(uri, context.filesDir, "pdf")
                 }
                 mime == "text/csv" || mime == "text/comma-separated-values" || hasExtension(displayName, "csv") -> {
                     csvCount++
@@ -218,7 +225,7 @@ class ImportViewModel @Inject constructor(
                 }
             }
         }
-        val isTabularImport = sourcePath != null
+        val isTabularImport = documentType != DocumentType.SCANNED
         val failure = if (csvCount > 1 || xlsxCount > 1 || docxCount > 1 || docCount > 1 || xlsCount > 1) {
             "Only one tabular document can be imported at a time."
         } else if (csvCount > 0 && xlsxCount > 0) {

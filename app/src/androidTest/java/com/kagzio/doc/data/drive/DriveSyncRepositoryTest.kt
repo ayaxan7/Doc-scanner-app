@@ -25,12 +25,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-@RunWith(RobolectricTestRunner::class)
+// PDF generation and rendering require Android native PDF APIs.
+@RunWith(AndroidJUnit4::class)
 class DriveSyncRepositoryTest {
     private lateinit var context: Context
     private lateinit var db: ScanDatabase
@@ -110,13 +111,13 @@ class DriveSyncRepositoryTest {
                         )
                     }
                     request.method == "POST" && path == "/upload/drive/v3/files" -> {
-                        val raw = request.body.readUtf8()
+                        val raw = request.body.readByteArray().toString(Charsets.ISO_8859_1)
                         val (meta, content) = parseMultipart(raw)
                         val id = "df_${idSeq.getAndIncrement()}"
                         val name = meta["name"] as String
                         @Suppress("UNCHECKED_CAST")
                         val parents = (meta["parents"] as? List<String>).orEmpty()
-                        driveFiles[id] = FakeDriveFile(id, name, "application/octet-stream", parents, content.toByteArray())
+                        driveFiles[id] = FakeDriveFile(id, name, "application/octet-stream", parents, content.toByteArray(Charsets.ISO_8859_1))
                         MockResponse().setResponseCode(200).setBody(
                             gson.toJson(DriveFileDto(id = id, name = name, mimeType = "application/octet-stream", parents = parents)),
                         )
@@ -124,10 +125,10 @@ class DriveSyncRepositoryTest {
                     request.method == "PATCH" && path.startsWith("/upload/drive/v3/files/") -> {
                         val id = path.substringAfterLast('/')
                         val existing = driveFiles[id] ?: return MockResponse().setResponseCode(404)
-                        val raw = request.body.readUtf8()
+                        val raw = request.body.readByteArray().toString(Charsets.ISO_8859_1)
                         val (meta, content) = parseMultipart(raw)
                         (meta["name"] as? String)?.let { existing.name = it }
-                        existing.bytes = content.toByteArray()
+                        existing.bytes = content.toByteArray(Charsets.ISO_8859_1)
                         MockResponse().setResponseCode(200).setBody(
                             gson.toJson(DriveFileDto(id = id, name = existing.name, mimeType = existing.mimeType, parents = existing.parents)),
                         )
@@ -182,12 +183,18 @@ class DriveSyncRepositoryTest {
         db.close()
     }
 
+    private fun createPage(name: String): File = File(context.cacheDir, name).also { file ->
+        val bitmap = android.graphics.Bitmap.createBitmap(100, 150, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        bitmap.recycle()
+    }
+
     private fun parseMultipart(raw: String): Pair<Map<*, *>, String> {
-        val parts = raw.split(Regex("--[a-zA-Z0-9\\-]+"))
-            .map { it.trim('\r', '\n') }
-            .filter { it.isNotBlank() && it != "--" }
-        val jsonBody = parts[0].substringAfter("\r\n\r\n")
-        val content = parts[1].substringAfter("\r\n\r\n")
+        val boundary = raw.substringBefore("\r\n")
+        val parts = raw.split(boundary)
+        val jsonBody = parts[1].substringAfter("\r\n\r\n").removeSuffix("\r\n")
+        val content = parts[2].substringAfter("\r\n\r\n").removeSuffix("\r\n")
         val meta = Gson().fromJson(jsonBody, Map::class.java)
         return meta to content
     }
@@ -200,15 +207,17 @@ class DriveSyncRepositoryTest {
         )
         tokenStore.saveToken("u1", "g1", "valid-token", System.currentTimeMillis() + 3600_000L)
 
-        val pageFile = File(context.cacheDir, "test_page_1.jpg").apply { writeText("page-bytes-1") }
+        val pageFile = createPage("test_page_1.jpg")
+        val secondPage = createPage("test_page_2.jpg")
         db.folderDao().insert(FolderEntity("f1", "Receipts", "Bills", 123L, false, 100L, 100L, "folder-sync-1", ownerUserId = "u1"))
         db.documentDao().insert(
             DocumentEntity(
                 title = "Receipt 1",
                 createdAt = 200L,
                 updatedAt = 200L,
-                pageCount = 1,
-                pagePaths = listOf(pageFile.absolutePath),
+                pageCount = 2,
+                pagePaths = listOf(pageFile.absolutePath, secondPage.absolutePath),
+                thumbnailPath = pageFile.absolutePath,
                 documentType = DocumentType.SCANNED.storedValue,
                 folderId = "f1",
                 syncId = "doc-sync-1",
@@ -226,6 +235,11 @@ class DriveSyncRepositoryTest {
         assertTrue(driveFiles.values.none { it.name == DriveSyncRepository.INDEX_FILE_NAME && accountAfter?.rootFolderId in it.parents })
         assertTrue(driveFiles.values.none { it.name == "assets" && accountAfter?.rootFolderId in it.parents })
 
+        val index = Gson().fromJson(driveFiles.values.first { it.name == DriveSyncRepository.INDEX_FILE_NAME }.bytes.toString(Charsets.UTF_8), KagzioDriveIndexV1::class.java)
+        assertEquals(1, index.documents.single().assets.size)
+        assertEquals("application/pdf", index.documents.single().assets.single().mimeType)
+        assertTrue(driveFiles.values.none { it.name.endsWith(".jpg") })
+
         // Simulate reinstall: clear local Room DB & local file, then re-link same account and sync
         db.clearAllTables()
         pageFile.delete()
@@ -237,7 +251,9 @@ class DriveSyncRepositoryTest {
         val restoredDocs = db.documentDao().getAllDocuments()
         assertEquals(1, restoredDocs.size)
         assertEquals("Receipt 1", restoredDocs.first().title)
-        assertEquals("page-bytes-1", File(restoredDocs.first().pagePaths.first()).readText())
+        assertEquals(2, restoredDocs.first().pagePaths.size)
+        assertTrue(File(restoredDocs.first().pagePaths.first()).isFile)
+        assertTrue(File(restoredDocs.first().pdfPath!!).isFile)
     }
 
     @Test
@@ -248,7 +264,7 @@ class DriveSyncRepositoryTest {
         )
         tokenStore.saveToken("u1", "g1", "valid-token", System.currentTimeMillis() + 3600_000L)
 
-        val pageFile = File(context.cacheDir, "conflict_p1.jpg").apply { writeText("v1-bytes") }
+        val pageFile = createPage("conflict_p1.jpg")
         db.documentDao().insert(
             DocumentEntity(
                 title = "Initial Title",
@@ -286,7 +302,7 @@ class DriveSyncRepositoryTest {
         )
         tokenStore.saveToken("u1", "g1", "valid-token", System.currentTimeMillis() + 3600_000L)
 
-        val pageFile = File(context.cacheDir, "trash_p1.jpg").apply { writeText("trash-bytes") }
+        val pageFile = createPage("trash_p1.jpg")
         val docId = db.documentDao().insert(
             DocumentEntity(
                 title = "To Delete",
@@ -329,4 +345,43 @@ class DriveSyncRepositoryTest {
 
         assertEquals(0, db.drivePendingOpDao().getPending("u1", "g1").size)
     }
+    @Test
+    fun `source formats are preserved and previews are never selected`() {
+        val preview = createPage("source_preview.jpg")
+        val formats = mapOf("doc" to DocumentType.DOC, "docx" to DocumentType.DOCX,
+            "xls" to DocumentType.XLS, "xlsx" to DocumentType.XLSX,
+            "csv" to DocumentType.CSV, "txt" to DocumentType.CSV,
+            "png" to DocumentType.SCANNED, "jpg" to DocumentType.SCANNED,
+            "pdf" to DocumentType.SCANNED)
+        formats.forEach { (extension, type) ->
+            val source = File(context.filesDir, "original.$extension").apply { writeBytes(byteArrayOf(0, 1, -1, 4)) }
+            val pages = if (extension in listOf("png", "jpg")) listOf(source.absolutePath) else listOf(preview.absolutePath)
+            val document = DocumentEntity(title = "Original", createdAt = 1L, pageCount = 1,
+                pagePaths = pages, documentType = type.storedValue, sourcePath = source.absolutePath,
+                thumbnailPath = preview.absolutePath)
+            val (role, result) = DriveDocumentFile.prepare(document, File(context.cacheDir, "format_$extension"))
+            assertEquals("source", role)
+            assertEquals(source, result)
+            org.junit.Assert.assertArrayEquals(byteArrayOf(0, 1, -1, 4), result.readBytes())
+        }
+    }
+
+    @Test
+    fun `scan preparation ignores stale exported PDF and fails for missing pages`() {
+        val page = createPage("fresh_page.jpg")
+        val stale = File(context.cacheDir, "stale.pdf").apply { writeText("stale") }
+        val document = DocumentEntity(title = "Scan", createdAt = 1L, pageCount = 2,
+            pagePaths = listOf(page.absolutePath, page.absolutePath), pdfPath = stale.absolutePath)
+        val directory = File(context.cacheDir, "fresh_pdf")
+        val (role, result) = DriveDocumentFile.prepare(document, directory)
+        assertEquals("pdf", role)
+        assertTrue(result.readBytes().take(4).toByteArray().toString(Charsets.US_ASCII) == "%PDF")
+        assertEquals(2, DriveDocumentFile.restorePages(result, File(directory, "pages")).size)
+        val previousBytes = result.readBytes()
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            DriveDocumentFile.prepare(document.copy(pagePaths = listOf("/missing/page.jpg")), directory)
+        }
+        org.junit.Assert.assertArrayEquals(previousBytes, result.readBytes())
+    }
+
 }

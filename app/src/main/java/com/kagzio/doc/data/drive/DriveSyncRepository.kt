@@ -113,7 +113,7 @@ class DriveSyncRepository @Inject constructor(
         // assets are placed directly in their app folder (or in Kagzio when
         // the document has no folder).
         val rootFolderId = ensureRootFolder(token, userId, initialAccount.rootFolderId)
-        removeLegacyVisibleSyncArtifacts(token, rootFolderId)
+        // Existing legacy uploads are left for the user to manage manually.
 
         // 2. Load the private remote index from Drive app data. It must never
         // appear as a visible JSON file in the user's Kagzio folder.
@@ -404,6 +404,10 @@ class DriveSyncRepository @Inject constructor(
             val remoteAsset = existingAssetsByKey["$role:$orderIndex"]
 
             val existingDriveId = existingMapping?.driveFileId ?: remoteAsset?.driveFileId
+                ?: existingRemote?.assets?.firstOrNull {
+                    (it.role == "source" || it.role == "pdf") &&
+                        it.fileName.substringAfterLast('.', "").equals(file.extension, true)
+                }?.driveFileId
             val mime = guessMimeType(file.name)
             val remoteName = buildAssetDriveName(document, role, orderIndex, file)
 
@@ -549,6 +553,20 @@ class DriveSyncRepository @Inject constructor(
             }
         }
 
+        if (pagePaths.isEmpty() && remote.documentType == com.kagzio.doc.domain.model.DocumentType.SCANNED.storedValue) {
+            val restoredPdf = pdfPath ?: sourcePath?.takeIf { it.endsWith(".pdf", ignoreCase = true) }
+            if (restoredPdf != null) {
+                pagePaths.addAll(DriveDocumentFile.restorePages(File(restoredPdf), File(docDir, "previews")))
+                pdfPath = restoredPdf
+                sourcePath = restoredPdf // Preserve the original PDF until the user edits pages.
+            } else {
+                sourcePath?.let { path ->
+                    if (android.graphics.BitmapFactory.decodeFile(path)?.let { it.recycle(); true } == true) pagePaths.add(path)
+                }
+            }
+            thumbPath = pagePaths.firstOrNull()
+        }
+
         val resolvedFolderId = remote.folderSyncId?.let { foldersBySyncId[it]?.id } ?: local?.folderId
         val primaryDriveId = sortedAssets.firstOrNull { it.role == "source" || it.role == "pdf" }?.driveFileId
             ?: sortedAssets.firstOrNull()?.driveFileId
@@ -582,20 +600,9 @@ class DriveSyncRepository @Inject constructor(
     }
 
     private fun collectRequiredAssets(document: DocumentEntity): List<Triple<String, Int, File>> {
-        val list = mutableListOf<Triple<String, Int, File>>()
-        document.pagePaths.forEachIndexed { idx, path ->
-            list.add(Triple("page", idx, File(path)))
-        }
-        document.pdfPath?.takeIf { it.isNotBlank() }?.let { path ->
-            list.add(Triple("pdf", 0, File(path)))
-        }
-        document.sourcePath?.takeIf { it.isNotBlank() }?.let { path ->
-            list.add(Triple("source", 0, File(path)))
-        }
-        document.thumbnailPath?.takeIf { it.isNotBlank() }?.let { path ->
-            list.add(Triple("thumbnail", 0, File(path)))
-        }
-        return list
+        val (role, file) = DriveDocumentFile.prepare(document,
+            File(context.cacheDir, "drive_upload/${document.ownerUserId}/${document.syncId}"))
+        return listOf(Triple(role, 0, file))
     }
 
     private fun buildAssetDriveName(document: DocumentEntity, role: String, orderIndex: Int, file: File): String {
@@ -627,6 +634,11 @@ class DriveSyncRepository @Inject constructor(
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
         "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
+        "tif", "tiff" -> "image/tiff"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "doc" -> "application/msword"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
