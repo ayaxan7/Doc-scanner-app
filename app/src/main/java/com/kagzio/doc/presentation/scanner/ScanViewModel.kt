@@ -50,11 +50,123 @@ class ScanViewModel @Inject constructor(
 
     fun onPageCaptured(path: String) {
         scanSession.addPage(path)
-        _uiState.update { it.copy(pages = it.pages + path) }
+        _uiState.update {
+            if (it.retakeTarget != null) it.copy(retakePages = it.retakePages + path)
+            else it.copy(pages = it.pages + path)
+        }
     }
 
     fun removeCapturedPage(path: String) {
-        _uiState.update { it.copy(pages = it.pages.filterNot { page -> page == path }) }
+        _uiState.update {
+            if (it.processing) it
+            else if (it.retakeTarget != null) it.copy(retakePages = it.retakePages - path)
+            else {
+                val pages = it.pages - path
+                it.copy(pages = pages, crops = it.crops - path, unreadablePages = it.unreadablePages - path,
+                    reviewing = pages.isNotEmpty() && it.reviewing,
+                    reviewIndex = it.reviewIndex.coerceAtMost((pages.size - 1).coerceAtLeast(0)))
+            }
+        }
+    }
+
+    val isAppending: Boolean get() = pendingScanPages?.appendToDocumentId?.value != null
+
+    fun openReview() {
+        _uiState.update { state ->
+            if (state.cameraPages.isEmpty() || state.processing) state
+            else if (state.retakeTarget != null) {
+                val index = state.pages.indexOf(state.retakeTarget)
+                if (index < 0) state else state.copy(
+                    pages = state.pages.take(index) + state.retakePages + state.pages.drop(index + 1),
+                    crops = state.crops - state.retakeTarget,
+                    unreadablePages = state.unreadablePages - state.retakeTarget,
+                    retakeTarget = null, retakePages = emptyList(), reviewing = true, reviewIndex = index,
+                    error = null)
+            } else state.copy(reviewing = true, error = null)
+        }
+    }
+
+    fun selectReviewPage(index: Int) {
+        _uiState.update { it.copy(reviewIndex = index) }
+    }
+
+    fun startRetake(path: String) {
+        _uiState.update {
+            if (it.processing || path !in it.pages) it
+            else it.copy(retakeTarget = path, retakePages = emptyList(), reviewing = false, error = null)
+        }
+    }
+
+    fun cancelRetake() {
+        val abandoned = _uiState.value.retakePages
+        _uiState.update { it.copy(retakeTarget = null, retakePages = emptyList(), reviewing = true) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { abandoned.forEach { java.io.File(it).delete() } }
+    }
+
+    suspend fun prepareCrop(path: String) {
+        if (path in _uiState.value.crops) return
+        when (val result = analyseCapture(path)) {
+            is AppResult.Success -> _uiState.update {
+                if (path !in it.pages || path in it.crops) it
+                else it.copy(crops = it.crops + (path to result.value.copy(
+                    quad = result.value.quad ?: Quad.fullFrame(1f, 1f))), unreadablePages = it.unreadablePages - path)
+            }
+            is AppResult.Failure -> _uiState.update {
+                if (path !in it.pages) it else it.copy(unreadablePages = it.unreadablePages + path)
+            }
+        }
+    }
+
+    fun updateCrop(path: String, quad: Quad) {
+        _uiState.update {
+            val crop = it.crops[path]
+            if (crop == null || it.processing) it else it.copy(crops = it.crops + (path to crop.copy(quad = quad)))
+        }
+    }
+
+    /** Apply atomically: a failed page keeps all raw captures and crop selections for retry. */
+    fun applyAllCrops() {
+        val state = _uiState.value
+        if (state.processing || state.pages.isEmpty() || !state.reviewing) return
+        _uiState.update { it.copy(processing = true, error = null) }
+        viewModelScope.launch {
+            val outputs = mutableListOf<String>()
+            try {
+                for (path in state.pages) {
+                    prepareCrop(path)
+                    val quad = _uiState.value.crops[path]?.quad
+                        ?: error("Could not open page ${state.pages.indexOf(path) + 1}. Please retake or delete it.")
+                    val output = newPageFile()
+                    outputs += output
+                    when (val result = processCapture(path, quad, output)) {
+                        is AppResult.Success -> {
+                            outputs[outputs.lastIndex] = result.value
+                            scanSession.addPage(result.value)
+                        }
+                        is AppResult.Failure -> error("Could not crop page ${state.pages.indexOf(path) + 1}. Please try again.")
+                    }
+                }
+                publishPages(outputs.toList())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    outputs.forEach { java.io.File(it).delete() }
+                }
+                _uiState.update { it.copy(processing = false, error = error.message ?: "Could not crop these pages.") }
+            }
+        }
+    }
+
+    fun discardBatch(onDiscarded: () -> Unit) {
+        if (_uiState.value.processing) return
+        _uiState.update { it.copy(processing = true) }
+        viewModelScope.launch {
+            scanSession.discard()
+            pendingScanPages?.clear()
+            _uiState.value = ScannerUiState()
+            onDiscarded()
+        }
     }
 
     /** Clears the current scan state and session files so new scans start clean. */
@@ -75,14 +187,16 @@ class ScanViewModel @Inject constructor(
     fun saveSession() {
         val pages = _uiState.value.pages
         if (pages.isEmpty()) return
+        viewModelScope.launch { publishPages(pages.toList()) }
+    }
+
+    private suspend fun publishPages(pages: List<String>) {
         val targetDocumentId = pendingScanPages?.appendToDocumentId?.value
-        // Keep appendToDocumentId until DocumentScreen consumes the pending pages.
-        viewModelScope.launch {
-            pendingScanPages?.paths?.value = pages.toList()
-            _uiState.value = ScannerUiState()
-            scanSession.commitSession()
-            _events.send(ScannerEvent.Saved(targetDocumentId, pages.toList()))
-        }
+        scanSession.commitSession()
+        // Keep the append destination until the existing edit screen consumes these pages.
+        pendingScanPages?.paths?.value = pages
+        _uiState.value = ScannerUiState()
+        _events.send(ScannerEvent.Saved(targetDocumentId, pages))
     }
 
     suspend fun analyseCapture(sourcePath: String): AppResult<AnalysedCapture> =

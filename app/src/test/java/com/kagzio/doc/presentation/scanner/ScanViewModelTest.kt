@@ -7,6 +7,7 @@ import com.kagzio.doc.domain.usecase.ScanSessionUseCase
 import com.kagzio.doc.testing.FakeDocumentRepository
 import com.kagzio.doc.testing.FakePageImageProcessor
 import com.kagzio.doc.testing.FakeScanSessionRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -172,4 +173,117 @@ class ScanViewModelTest {
         assertEquals(emptyList<String>(), state.pages)
         assertNotNull(state)
     }
+    @Test
+    fun `retaking seventh page inserts replacements and preserves later pages and crops`() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val original = (1..10).map { "/tmp/original-$it.jpg" }
+        original.forEach(vm::onPageCaptured)
+        vm.openReview()
+        vm.prepareCrop(original[7])
+        val adjusted = com.kagzio.doc.domain.model.Quad.fullFrame(.8f, .9f)
+        vm.updateCrop(original[7], adjusted)
+        vm.selectReviewPage(6)
+        vm.startRetake(original[6])
+        val replacements = listOf("/tmp/new-a.jpg", "/tmp/new-b.jpg", "/tmp/new-c.jpg")
+        replacements.forEach(vm::onPageCaptured)
+        assertEquals(original, vm.uiState.value.pages)
+        assertEquals(replacements, vm.uiState.value.cameraPages)
+        vm.openReview()
+        assertEquals(original.take(6) + replacements + original.drop(7), vm.uiState.value.pages)
+        assertEquals(adjusted, vm.uiState.value.crops[original[7]]?.quad)
+        assertEquals(6, vm.uiState.value.reviewIndex)
+        assertTrue(vm.uiState.value.reviewing)
+        assertEquals(null, vm.uiState.value.retakeTarget)
+    }
+
+    @Test
+    fun `cancel retake keeps original page and crop selections`() = runTest(dispatcher) {
+        val vm = createViewModel()
+        vm.onPageCaptured("/tmp/original.jpg")
+        vm.openReview()
+        vm.prepareCrop("/tmp/original.jpg")
+        val before = vm.uiState.value.crops
+        vm.startRetake("/tmp/original.jpg")
+        vm.onPageCaptured("/tmp/replacement.jpg")
+        vm.cancelRetake()
+        advanceUntilIdle()
+        assertEquals(listOf("/tmp/original.jpg"), vm.uiState.value.pages)
+        assertEquals(before, vm.uiState.value.crops)
+        assertTrue(vm.uiState.value.reviewing)
+        assertTrue(vm.uiState.value.retakePages.isEmpty())
+    }
+
+    @Test
+    fun `deleting final review page returns to camera`() {
+        val vm = createViewModel()
+        vm.onPageCaptured("/tmp/a.jpg")
+        vm.openReview()
+        vm.removeCapturedPage("/tmp/a.jpg")
+        assertFalse(vm.uiState.value.reviewing)
+        assertTrue(vm.uiState.value.pages.isEmpty())
+    }
+
+    @Test
+    fun `continue crops every page once and only publishes finished pages for append`() = runTest(dispatcher) {
+        val pending = PendingScanPagesHolder().apply { appendToDocumentId.value = 42L }
+        val vm = createViewModel(pending)
+        vm.onPageCaptured("/tmp/a.jpg")
+        vm.onPageCaptured("/tmp/b.jpg")
+        vm.openReview()
+        vm.prepareCrop("/tmp/a.jpg")
+        val adjusted = com.kagzio.doc.domain.model.Quad.fullFrame(.7f, .8f)
+        vm.updateCrop("/tmp/a.jpg", adjusted)
+        vm.prepareCrop("/tmp/a.jpg")
+        assertEquals(adjusted, vm.uiState.value.crops["/tmp/a.jpg"]?.quad)
+        vm.events.test {
+            vm.applyAllCrops()
+            vm.applyAllCrops() // Repeated taps cannot submit twice.
+            advanceUntilIdle()
+            val event = awaitItem() as ScannerEvent.Saved
+            assertEquals(42L, event.existingDocumentId)
+            assertEquals(2, event.pagePaths.size)
+            assertEquals(processor.warpedPaths, event.pagePaths)
+            assertEquals(event.pagePaths, pending.paths.value)
+            assertEquals(listOf("/tmp/a.jpg", "/tmp/b.jpg"), processor.analysedPaths)
+            assertEquals(1, session.committedCount)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `crop failure preserves batch and publishes no append pages`() = runTest(dispatcher) {
+        val pending = PendingScanPagesHolder().apply { appendToDocumentId.value = 42L }
+        val vm = createViewModel(pending)
+        vm.onPageCaptured("/tmp/a.jpg")
+        vm.openReview()
+        processor.failWarp = IllegalStateException("bad page")
+        vm.events.test {
+            vm.applyAllCrops()
+            advanceUntilIdle()
+            vm.uiState.first { !it.processing }
+            assertEquals(listOf("/tmp/a.jpg"), vm.uiState.value.pages)
+            assertFalse(vm.uiState.value.processing)
+            assertNotNull(vm.uiState.value.error)
+            assertTrue(pending.paths.value.isEmpty())
+            assertEquals(0, session.committedCount)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `confirmed discard clears only pending batch and append destination`() = runTest(dispatcher) {
+        val pending = PendingScanPagesHolder().apply { appendToDocumentId.value = 42L }
+        val vm = createViewModel(pending)
+        vm.onPageCaptured("/tmp/new-page.jpg")
+        var exited = false
+        vm.discardBatch { exited = true }
+        advanceUntilIdle()
+        assertTrue(exited)
+        assertTrue(vm.uiState.value.pages.isEmpty())
+        assertTrue(pending.paths.value.isEmpty())
+        assertEquals(null, pending.appendToDocumentId.value)
+        assertEquals(1, session.discardedCount)
+        assertEquals(0, session.committedCount)
+    }
+
 }

@@ -625,14 +625,9 @@ fun AppNavGraph(
                 ScanEventEffects(scanViewModel, navController, context) {
                     completeProtectedTool("ocr", it)
                 }
-                CameraScreen(
+                com.kagzio.doc.presentation.scanner.ScanBatchFlow(
                     viewModel = scanViewModel,
-                    onCaptured = scanViewModel::onPageCaptured,
-                    onDone = { scanViewModel.saveSession() },
-                    onClose = {
-                        scanViewModel.clearSession()
-                        navController.popBackStack(Routes.Home.path, inclusive = false)
-                    },
+                    onExit = { navController.popBackStack(Routes.ScanGraph.path, inclusive = true) },
                 )
             }
 

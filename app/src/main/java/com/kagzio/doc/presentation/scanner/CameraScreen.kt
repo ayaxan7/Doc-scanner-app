@@ -164,8 +164,9 @@ private fun CameraContent(
     var showPages by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val flashOn = uiState.isFlashOn
-    if (showPages && uiState.pages.isNotEmpty()) {
-        val pages = uiState.pages
+    androidx.activity.compose.BackHandler(enabled = isCapturing) { }
+    if (showPages && uiState.cameraPages.isNotEmpty()) {
+        val pages = uiState.cameraPages
         val pager = rememberPagerState(initialPage = pages.lastIndex, pageCount = { pages.size })
         val scope = rememberCoroutineScope()
         Dialog(onDismissRequest = { showPages = false }) {
@@ -218,7 +219,7 @@ private fun CameraContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = { if (!isCapturing) onClose() }) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close scanner",
@@ -244,9 +245,9 @@ private fun CameraContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (uiState.pages.isNotEmpty()) {
+            if (uiState.cameraPages.isNotEmpty()) {
                 PageThumbnail(
-                    pages = uiState.pages,
+                    pages = uiState.cameraPages,
                     onClick = { showPages = true }
                 )
             } else {
@@ -259,7 +260,7 @@ private fun CameraContent(
                     if (isCapturing) return@CaptureButton
                     isCapturing = true
                     playCaptureSound(context)
-                    val path = viewModel.newPageFile()
+                    val path = viewModel.newCaptureFile()
                     cameraController.capture(File(path)) { success ->
                         isCapturing = false
                         if (success) {
@@ -269,8 +270,8 @@ private fun CameraContent(
                 }
             )
 
-            if (uiState.pages.isNotEmpty()) {
-                DoneButton(onClick = onDone)
+            if (uiState.cameraPages.isNotEmpty()) {
+                DoneButton(onClick = { if (!isCapturing) onDone() })
             } else {
                 Spacer(modifier = Modifier.size(72.dp))
             }

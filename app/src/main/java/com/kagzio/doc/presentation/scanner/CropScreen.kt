@@ -251,7 +251,7 @@ private fun CropContent(
 }
 
 @Composable
-private fun CropActionChip(
+internal fun CropActionChip(
     label: String,
     filled: Boolean,
     enabled: Boolean,
@@ -280,7 +280,7 @@ private fun CropActionChip(
     }
 }
 
-private fun fitCenterRect(
+internal fun fitCenterRect(
     srcWidth: Float,
     srcHeight: Float,
     dstWidth: Float,

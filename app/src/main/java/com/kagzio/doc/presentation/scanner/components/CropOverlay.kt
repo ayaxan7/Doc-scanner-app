@@ -2,6 +2,10 @@ package com.kagzio.doc.presentation.scanner.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +41,8 @@ fun CropOverlay(
     modifier: Modifier = Modifier,
     imageRect: Rect,
     initialNormalizedNodes: List<Offset>,
-    onNodesChanged: (List<Offset>) -> Unit
+    onNodesChanged: (List<Offset>) -> Unit,
+    allowPagerSwipes: Boolean = false,
 ) {
     val nodes = remember { mutableStateListOf<Offset>().apply { addAll(initialNormalizedNodes) } }
     // 0..3 = corner nodes, 4..7 = edge midpoint handles for edges (0,1), (1,2), (2,3), (3,0)
@@ -57,12 +62,65 @@ fun CropOverlay(
     val nodeRadius = 12.dp
     val midNodeRadius = 7.dp
 
+    fun moveHandle(handle: Int, dragAmount: Offset) {
+        val i = handle
+        if (nodes.size < 4) return
+        when (i) {
+            in 0 until 4 -> {
+                val current = toCanvas(nodes[i], imageRect)
+                val next = Offset(
+                    (current.x + dragAmount.x).coerceIn(imageRect.left, imageRect.right),
+                    (current.y + dragAmount.y).coerceIn(imageRect.top, imageRect.bottom)
+                )
+                nodes[i] = fromCanvas(next, imageRect)
+                onNodesChanged(nodes.toList())
+            }
+            in 4 until 8 -> {
+                val aIdx = i - 4
+                val bIdx = (aIdx + 1) % 4
+                val pA = toCanvas(nodes[aIdx], imageRect)
+                val pB = toCanvas(nodes[bIdx], imageRect)
+                // Clamp the shared delta so the edge translates without skewing at borders.
+                val minDx = imageRect.left - min(pA.x, pB.x)
+                val maxDx = imageRect.right - max(pA.x, pB.x)
+                val minDy = imageRect.top - min(pA.y, pB.y)
+                val maxDy = imageRect.bottom - max(pA.y, pB.y)
+                val dx = dragAmount.x.coerceIn(minDx, maxDx)
+                val dy = dragAmount.y.coerceIn(minDy, maxDy)
+                val delta = Offset(dx, dy)
+                nodes[aIdx] = fromCanvas(pA + delta, imageRect)
+                nodes[bIdx] = fromCanvas(pB + delta, imageRect)
+                onNodesChanged(nodes.toList())
+            }
+        }
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(imageRect) {
+            .pointerInput(imageRect, allowPagerSwipes) {
                 if (imageRect.width <= 0f || imageRect.height <= 0f) return@pointerInput
                 val touch = touchRadius.toPx()
+                if (allowPagerSwipes) {
+                    // Claim only drags that start on a crop handle. Other swipes belong to the pager.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val handles = nodes.map { toCanvas(it, imageRect) }.let { corners ->
+                            corners + corners.indices.map { index ->
+                                (corners[index] + corners[(index + 1) % corners.size]) / 2f
+                            }
+                        }
+                        val handle = handles.indices.minByOrNull { (handles[it] - down.position).getDistance() }
+                        if (handle != null && (handles[handle] - down.position).getDistance() <= touch) {
+                            down.consume()
+                            drag(down.id) { change ->
+                                moveHandle(handle, change.positionChange())
+                                change.consume()
+                            }
+                        }
+                    }
+                    return@pointerInput
+                }
                 detectDragGestures(
                     onDragStart = { offset ->
                         if (nodes.size < 4) {
@@ -93,36 +151,7 @@ fun CropOverlay(
                     onDragCancel = { draggingIndex = -1 },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        val i = draggingIndex
-                        if (nodes.size < 4) return@detectDragGestures
-                        when (i) {
-                            in 0 until 4 -> {
-                                val current = toCanvas(nodes[i], imageRect)
-                                val next = Offset(
-                                    (current.x + dragAmount.x).coerceIn(imageRect.left, imageRect.right),
-                                    (current.y + dragAmount.y).coerceIn(imageRect.top, imageRect.bottom)
-                                )
-                                nodes[i] = fromCanvas(next, imageRect)
-                                onNodesChanged(nodes.toList())
-                            }
-                            in 4 until 8 -> {
-                                val aIdx = i - 4
-                                val bIdx = (aIdx + 1) % 4
-                                val pA = toCanvas(nodes[aIdx], imageRect)
-                                val pB = toCanvas(nodes[bIdx], imageRect)
-                                // Clamp the shared delta so the edge translates without skewing at borders.
-                                val minDx = imageRect.left - min(pA.x, pB.x)
-                                val maxDx = imageRect.right - max(pA.x, pB.x)
-                                val minDy = imageRect.top - min(pA.y, pB.y)
-                                val maxDy = imageRect.bottom - max(pA.y, pB.y)
-                                val dx = dragAmount.x.coerceIn(minDx, maxDx)
-                                val dy = dragAmount.y.coerceIn(minDy, maxDy)
-                                val delta = Offset(dx, dy)
-                                nodes[aIdx] = fromCanvas(pA + delta, imageRect)
-                                nodes[bIdx] = fromCanvas(pB + delta, imageRect)
-                                onNodesChanged(nodes.toList())
-                            }
-                        }
+                        moveHandle(draggingIndex, dragAmount)
                     }
                 )
             }

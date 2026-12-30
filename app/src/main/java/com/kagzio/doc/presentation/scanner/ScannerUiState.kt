@@ -3,10 +3,20 @@ package com.kagzio.doc.presentation.scanner
 import com.kagzio.doc.core.ui.UiText
 
 data class ScannerUiState(
-    /** Paths of finished (cropped + warped) page images, in capture order. */
+    /** Raw captures in review order; replaced with cropped outputs only on Continue. */
     val pages: List<String> = emptyList(),
     val isFlashOn: Boolean = false,
-)
+    val reviewing: Boolean = false,
+    val retakeTarget: String? = null,
+    val retakePages: List<String> = emptyList(),
+    val reviewIndex: Int = 0,
+    val crops: Map<String, com.kagzio.doc.domain.model.AnalysedCapture> = emptyMap(),
+    val unreadablePages: Set<String> = emptySet(),
+    val processing: Boolean = false,
+    val error: String? = null,
+) {
+    val cameraPages: List<String> get() = if (retakeTarget != null) retakePages else pages
+}
 
 sealed interface ScannerEvent {
 

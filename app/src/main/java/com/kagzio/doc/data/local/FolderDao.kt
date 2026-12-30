@@ -11,10 +11,10 @@ interface FolderDao {
     @Query("UPDATE folders SET owner_user_id = :userId WHERE owner_user_id = ''")
     suspend fun adoptLegacyFolders(userId: String)
 
-    @Query("SELECT * FROM folders ORDER BY label ASC")
+    @Query("SELECT * FROM folders ORDER BY last_updated_at DESC, created_at DESC, label ASC")
     fun observeFolders(): Flow<List<FolderEntity>>
 
-    @Query("SELECT * FROM folders ORDER BY label ASC")
+    @Query("SELECT * FROM folders ORDER BY last_updated_at DESC, created_at DESC, label ASC")
     suspend fun getAllFolders(): List<FolderEntity>
 
     @androidx.room.Upsert

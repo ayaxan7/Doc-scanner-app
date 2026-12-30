@@ -37,6 +37,19 @@ class FolderUniquenessTest {
     }
 
     @Test
+    fun `returns folders from most recently updated to oldest`() = runTest {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ScanDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val dao = db.folderDao()
+            dao.insert(FolderEntity("old", "Zebra", ownerUserId = "user", createdAt = 100L, lastUpdatedAt = 100L))
+            dao.insert(FolderEntity("new", "Alpha", ownerUserId = "user", createdAt = 200L, lastUpdatedAt = 300L))
+
+            assertEquals(listOf("new", "old"), dao.getAllFolders().map { it.id })
+        } finally { db.close() }
+    }
+
+    @Test
     fun `Drive reuses existing same name folder without a create request`() {
         val server = MockWebServer()
         server.start()
