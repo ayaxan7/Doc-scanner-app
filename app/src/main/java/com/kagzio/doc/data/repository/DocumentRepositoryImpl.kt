@@ -47,6 +47,20 @@ class DocumentRepositoryImpl @Inject constructor(
 ) : DocumentRepository {
 
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
+    private val versions by lazy { com.kagzio.doc.data.file.DocumentVersionStore(java.io.File(context.filesDir, "document_versions")) }
+
+    override suspend fun checkpointVersions(documentId: Long) = withContext(dispatchers.io) {
+        val entity = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }
+        if (entity == null) emptyList() else versions.checkpoint(entity)
+    }
+
+    override suspend fun restoreVersion(documentId: Long, versionId: String) = withContext(dispatchers.io) {
+        val entity = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner } ?: return@withContext
+        val restored = versions.restore(entity, versionId, java.io.File(context.filesDir, "restored_documents"))
+        documentDao.upsert(restored)
+        versions.checkpoint(restored)
+        scheduleSync()
+    }
 
     private fun isEmptyDocument(entity: DocumentEntity): Boolean {
         val type = com.kagzio.doc.domain.model.DocumentType.fromStoredValue(entity.documentType)
@@ -125,7 +139,9 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? =
         withContext(dispatchers.io) {
-            documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }?.toDetail()
+            documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }?.also {
+                versions.checkpoint(it)
+            }?.toDetail()
         }
 
     override suspend fun updateAnalysis(

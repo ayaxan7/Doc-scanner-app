@@ -116,6 +116,7 @@ class DocumentViewModel @Inject constructor(
 
     /** The Room ID used for persistence. Starts as the route arg; updated after auto-save. */
     private var currentDocumentId: Long = documentId
+    private var restoredHistoricalVersion = false
 
     /** Original XLSX source bytes, kept as the base for ZIP-preserving write-back. */
     private var xlsxOriginalBytes: ByteArray? = null
@@ -131,6 +132,78 @@ class DocumentViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(DocumentUiState(documentId = documentId))
     val uiState: StateFlow<DocumentUiState> = _uiState.asStateFlow()
+    val versions = MutableStateFlow<List<com.kagzio.doc.data.file.DocumentVersion>>(emptyList())
+
+    fun exportVersion(version: com.kagzio.doc.data.file.DocumentVersion, target: ExportTarget) {
+        viewModelScope.launch {
+            try {
+                val snapshot = version.document
+                val type = DocumentType.fromStoredValue(snapshot.documentType)
+                val exported = if (type == DocumentType.CSV) {
+                    val source = requireNotNull(snapshot.sourcePath)
+                    val text = withContext(Dispatchers.IO) { File(source).readText() }
+                    val exporter = requireNotNull(documentCsvExporter)
+                    if (source.endsWith(".txt", true)) exporter.exportTxt(snapshot.title, text, target)
+                    else exporter.exportCsv(snapshot.title, text, target)
+                } else {
+                    val detail = DocumentDetail(snapshot.id, snapshot.title, snapshot.createdAt, snapshot.pagePaths)
+                    when (val result = exportDocumentPdf(detail, null, target)) {
+                        is AppResult.Success -> result.value
+                        is AppResult.Failure -> throw result.error
+                    }
+                }
+                val mime = if (type != DocumentType.CSV) "application/pdf"
+                    else if (snapshot.sourcePath?.endsWith(".txt", true) == true) "text/plain" else "text/csv"
+                _events.send(if (target == ExportTarget.Downloads)
+                    DocumentEvent.Downloaded(exported.fileName, exported.uri, mime)
+                    else DocumentEvent.ShareReady(exported.uri, exported.fileName))
+            } catch (error: Exception) {
+                _events.send(DocumentEvent.Failed(UiText.Literal(error.message ?: "Could not export this version.")))
+            }
+        }
+    }
+
+    fun saveVersion(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val loaded = document
+                if (loaded != null && !uiState.value.isPreparing) {
+                    if (loaded.documentType == DocumentType.CSV && uiState.value.csvDirty) {
+                        val text = uiState.value.csvText.orEmpty()
+                        loaded.sourcePath?.let { path -> withContext(Dispatchers.IO) { writeWorkingText(path, text) } }
+                        _uiState.update { it.copy(csvDirty = false) }
+                    }
+                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title),
+                        loaded.pagePaths.size, loaded.pagePaths, loaded.documentType.storedValue, loaded.sourcePath)
+                }
+                versions.value = documentRepository?.checkpointVersions(currentDocumentId).orEmpty()
+                onComplete()
+            } catch (error: Exception) {
+                _events.send(DocumentEvent.Failed(UiText.Literal(error.message ?: "Could not save version history.")))
+            }
+        }
+    }
+
+    fun restoreVersion(id: String, onComplete: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                documentRepository?.restoreVersion(currentDocumentId, id)
+                restoredHistoricalVersion = true
+                document = null
+                originalPagePaths.clear()
+                lastCropQuads.clear()
+                lastCropAspectRatios.clear()
+                preFilterPagePaths.clear()
+                appliedPageFilters.clear()
+                _uiState.update { it.copy(isPreparing = true, originalPagePaths = emptyMap()) }
+                loadAndAnalyse()
+                onComplete()
+            } catch (error: Exception) {
+                _events.send(DocumentEvent.Failed(UiText.Literal(error.message ?: "Could not restore this version.")))
+                onComplete()
+            }
+        }
+    }
 
     private val _events = Channel<DocumentEvent>(Channel.BUFFERED)
     val events: Flow<DocumentEvent> = _events.receiveAsFlow()
@@ -670,8 +743,8 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isAnalysing = true, analysisError = null) }
             val loaded = when {
-                documentId > 0 -> {
-                    when (val result = getDocumentDetail(documentId)) {
+                currentDocumentId > 0 -> {
+                    when (val result = getDocumentDetail(currentDocumentId)) {
                         is AppResult.Failure -> {
                             val message = errorText(result.error)
                             _uiState.update {
@@ -961,7 +1034,7 @@ class DocumentViewModel @Inject constructor(
 
     private suspend fun prepareTitle() {
         val loaded = document ?: return
-        if (documentId == 0L) {
+        if (documentId == 0L && !restoredHistoricalVersion) {
             try {
                 val state = uiState.value
                 val text = state.docxDocument ?: state.csvText ?: state.docDocument
@@ -1330,6 +1403,26 @@ class DocumentViewModel @Inject constructor(
         val loaded = document ?: return
         if (loaded.documentType != DocumentType.CSV) return
         _uiState.update { it.copy(csvText = text, csvDirty = true) }
+        // Persist the working text without creating a history entry per keystroke.
+        // The prior committed version is already held in independent snapshot files.
+        viewModelScope.launch {
+            loaded.sourcePath?.let { path ->
+                withContext(Dispatchers.IO) {
+                    synchronized(csvWriteLock) {
+                        if (document?.sourcePath == path) writeWorkingText(path, uiState.value.csvText.orEmpty())
+                    }
+                }
+            }
+        }
+    }
+
+    private val csvWriteLock = Any()
+
+    private fun writeWorkingText(path: String, text: String) = synchronized(csvWriteLock) {
+        val file = android.util.AtomicFile(File(path))
+        val stream = file.startWrite()
+        try { stream.write(text.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+        catch (error: Exception) { file.failWrite(stream); throw error }
     }
 
     /** Replaces a single XLSX cell value in the in-session document, marks it dirty, and auto-saves to sourcePath. */

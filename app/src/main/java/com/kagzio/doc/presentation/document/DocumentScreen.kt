@@ -61,6 +61,27 @@ fun DocumentScreen(
         if (initialSummary && !uiState.isPreparing) guardedRequestSummary()
     }
     val readOnlyOffice = uiState.isDocx || uiState.isDoc || uiState.isXlsx || uiState.isXls
+    var showHistory by remember { mutableStateOf(false) }
+    val versions by viewModel.versions.collectAsStateWithLifecycle()
+    val saveAndBack: () -> Unit = {
+        if (readOnlyOffice || isPreviewMode) onBack() else viewModel.saveVersion(onBack)
+    }
+    androidx.activity.compose.BackHandler(enabled = !readOnlyOffice && !showHistory) { saveAndBack() }
+    LaunchedEffect(uiState.isPreparing, uiState.documentId) {
+        if (!uiState.isPreparing && !readOnlyOffice) viewModel.saveVersion()
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, readOnlyOffice) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !readOnlyOffice) viewModel.saveVersion()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (showHistory) VersionHistoryScreen(versions, onClose = { showHistory = false },
+        onExport = viewModel::exportVersion, onHelp = { onHelpClick("edit") }, onEdit = { id ->
+        viewModel.restoreVersion(id) { showHistory = false; isPreviewMode = false }
+    })
     val returnToDocument: () -> Unit = {
         openSummary = false
         isPreviewMode = true
@@ -131,10 +152,11 @@ fun DocumentScreen(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalRequestSummary provides guardedRequestSummary) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRequestSummary provides guardedRequestSummary,
+        LocalVersionHistory provides { viewModel.saveVersion { showHistory = true } }) {
     DocumentContent(
         uiState = uiState,
-        onBack = { if (readOnlyOffice && openSummary) returnToDocument() else onBack() },
+        onBack = { if (readOnlyOffice && openSummary) returnToDocument() else saveAndBack() },
         onRetry = { if (openSummary) guardedRequestSummary() else viewModel.retry() },
         onToolClick = viewModel::onToolClick,
         onSaveCrop = { pageIndex, quad, ratioName, onDone ->
@@ -147,7 +169,7 @@ fun DocumentScreen(
         onTransformPage = viewModel::transformPage,
         onAddPage = onAddPage,
         onDeletePage = viewModel::deletePage,
-        onSave = viewModel::savePdf,
+        onSave = { viewModel.saveVersion { android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show() } },
         onDownload = viewModel::download,
         onShare = viewModel::share,
         snackbarHostState = snackbarHostState,

@@ -8,6 +8,8 @@ import com.kagzio.doc.domain.model.DocumentType
 import kotlinx.coroutines.flow.Flow
 
 interface DocumentRepository {
+    suspend fun checkpointVersions(documentId: Long): List<com.kagzio.doc.data.file.DocumentVersion> = emptyList()
+    suspend fun restoreVersion(documentId: Long, versionId: String) {}
 
     fun observeDocuments(): Flow<List<Document>>
 

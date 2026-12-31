@@ -129,10 +129,23 @@ fun DocumentTopBar(
 //            isLoading = isExporting,
 //        )
         if (showSaveIcon) {
+//            LocalVersionHistory.current?.let { openHistory ->
+//                androidx.compose.material3.Button(onClick = openHistory) {
+//                    Icon("History", color = Color.White)
+//                }
+//            }
+            LocalVersionHistory.current?.let { openHistory ->
+                TopBarAction(
+                    painterResource(R.drawable.ic_version_history),
+                    contentDescription = "Version History",
+                    onClick = openHistory,
+                    isLoading = false
+                )
+            }
             TopBarAction(
                 painterResource(R.drawable.ic_save),
                 "Save",
-                onClick = { android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show() },
+                onClick = onSave,
                 isLoading = false,
             )
         }

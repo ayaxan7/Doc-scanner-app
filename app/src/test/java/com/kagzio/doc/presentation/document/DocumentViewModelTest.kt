@@ -43,6 +43,7 @@ import org.junit.Test
 class DocumentViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
+    private lateinit var pageFile: java.io.File
     private val dispatchers = TestDispatchers(dispatcher)
 
     private val repository = FakeDocumentRepository()
@@ -62,18 +63,20 @@ class DocumentViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
+        pageFile = java.io.File.createTempFile("editor-test-", ".jpg").apply { writeText("test image") }
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        pageFile.delete()
     }
 
     private fun detail(id: Long = 1L, analysed: DocumentAnalysis? = null) = DocumentDetail(
         id = id,
         title = analysed?.title ?: "Document · 14 Oct 2026",
         createdAt = 1_760_000_000_000L,
-        pagePaths = listOf("/tmp/page-1.jpg"),
+        pagePaths = listOf(pageFile.absolutePath),
         analysis = analysed,
         folderId = "folder-1", // Already categorized; these tests isolate analysis/export behavior.
     )
@@ -115,7 +118,7 @@ class DocumentViewModelTest {
         assertEquals("An invoice from Acme.", state.summary)
         assertEquals(listOf("Total 120", "Due 31 Oct"), state.keyPoints)
         assertEquals(listOf("invoice", "billing"), state.hashtags)
-        assertEquals(listOf("/tmp/page-1.jpg"), state.pagePaths)
+        assertEquals(listOf(pageFile.absolutePath), state.pagePaths)
     }
 
     @Test
@@ -181,7 +184,7 @@ class DocumentViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(false, state.isAnalysing)
         assertNotNull(state.analysisError)
-        assertEquals(listOf("/tmp/page-1.jpg"), state.pagePaths)
+        assertEquals(listOf(pageFile.absolutePath), state.pagePaths)
         assertEquals(0, repository.analysisUpdates.size)
     }
 
