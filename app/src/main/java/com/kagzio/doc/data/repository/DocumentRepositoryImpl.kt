@@ -49,6 +49,11 @@ class DocumentRepositoryImpl @Inject constructor(
     private val owner: String get() = authUserStore.user.value?.id.orEmpty()
     private val versions by lazy { com.kagzio.doc.data.file.DocumentVersionStore(java.io.File(context.filesDir, "document_versions")) }
 
+    override suspend fun getVersions(documentId: Long) = withContext(dispatchers.io) {
+        val entity = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }
+        if (entity == null) emptyList() else versions.list(entity)
+    }
+
     override suspend fun checkpointVersions(documentId: Long) = withContext(dispatchers.io) {
         val entity = documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }
         if (entity == null) emptyList() else versions.checkpoint(entity)
@@ -140,7 +145,7 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun getDocumentDetail(documentId: Long): DocumentDetail? =
         withContext(dispatchers.io) {
             documentDao.getById(documentId)?.takeIf { it.ownerUserId == owner }?.also {
-                versions.checkpoint(it)
+                if (versions.list(it).isEmpty()) versions.checkpoint(it)
             }?.toDetail()
         }
 

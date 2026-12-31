@@ -117,6 +117,8 @@ class DocumentViewModel @Inject constructor(
     /** The Room ID used for persistence. Starts as the route arg; updated after auto-save. */
     private var currentDocumentId: Long = documentId
     private var restoredHistoricalVersion = false
+    private var hasPendingEdits = false
+    private var hasGeneratedTitle = false
 
     /** Original XLSX source bytes, kept as the base for ZIP-preserving write-back. */
     private var xlsxOriginalBytes: ByteArray? = null
@@ -167,16 +169,30 @@ class DocumentViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val loaded = document
-                if (loaded != null && !uiState.value.isPreparing) {
+                if (hasPendingEdits && loaded != null && !uiState.value.isPreparing) {
                     if (loaded.documentType == DocumentType.CSV && uiState.value.csvDirty) {
                         val text = uiState.value.csvText.orEmpty()
                         loaded.sourcePath?.let { path -> withContext(Dispatchers.IO) { writeWorkingText(path, text) } }
                         _uiState.update { it.copy(csvDirty = false) }
                     }
-                    documentRepository?.updateDocument(currentDocumentId, currentTitle(loaded.title),
-                        loaded.pagePaths.size, loaded.pagePaths, loaded.documentType.storedValue, loaded.sourcePath)
+                    documentRepository?.updateDocument(
+                        currentDocumentId,
+                        currentTitle(loaded.title),
+                        loaded.pagePaths.size,
+                        loaded.pagePaths,
+                        loaded.documentType.storedValue,
+                        loaded.sourcePath,
+                    )
+                    versions.value = documentRepository?.checkpointVersions(currentDocumentId).orEmpty()
+                    hasPendingEdits = false
+                } else {
+                    val existing = documentRepository?.getVersions(currentDocumentId).orEmpty()
+                    versions.value = if (existing.isEmpty() && loaded != null && !uiState.value.isPreparing) {
+                        documentRepository?.checkpointVersions(currentDocumentId).orEmpty()
+                    } else {
+                        existing
+                    }
                 }
-                versions.value = documentRepository?.checkpointVersions(currentDocumentId).orEmpty()
                 onComplete()
             } catch (error: Exception) {
                 _events.send(DocumentEvent.Failed(UiText.Literal(error.message ?: "Could not save version history.")))
@@ -189,6 +205,7 @@ class DocumentViewModel @Inject constructor(
             try {
                 documentRepository?.restoreVersion(currentDocumentId, id)
                 restoredHistoricalVersion = true
+                hasPendingEdits = false
                 document = null
                 originalPagePaths.clear()
                 lastCropQuads.clear()
@@ -553,15 +570,18 @@ class DocumentViewModel @Inject constructor(
         documentChatSessionHolder?.clear()
         // CSV/XLSX/DOCX/DOC/XLS edits are not persisted on exit: leaving without Download discards them.
         if (document?.documentType == DocumentType.CSV || document?.documentType == DocumentType.XLSX || document?.documentType == DocumentType.DOCX || document?.documentType == DocumentType.DOC || document?.documentType == DocumentType.XLS) return
-        // Persist the latest state when the user leaves the page
+        // Persist the latest state only when edits were actually made in this session
         val loaded = document ?: return
+        if (!hasPendingEdits) return
         viewModelScope.launch {
             val titleToSave = currentTitle(loaded.title)
             documentRepository?.updateDocument(
                 currentDocumentId,
                 titleToSave,
                 loaded.pagePaths.size,
-                loaded.pagePaths
+                loaded.pagePaths,
+                loaded.documentType.storedValue,
+                loaded.sourcePath,
             )
             val analysisToSave = document?.analysis ?: loaded.analysis
             analysisToSave?.let { analysis ->
@@ -592,7 +612,7 @@ class DocumentViewModel @Inject constructor(
                     else -> {
                         scanSessionRepository?.commitSession()
                         documentRepository?.saveDocument(
-                            loaded.title,
+                            currentTitle(loaded.title),
                             loaded.createdAt,
                             loaded.pagePaths
                         ) ?: return@launch
@@ -605,6 +625,10 @@ class DocumentViewModel @Inject constructor(
                             targetId,
                             result.value.uri.removePrefix("file://")
                         )
+                        if (hasPendingEdits || versions.value.isEmpty()) {
+                            versions.value = documentRepository?.checkpointVersions(targetId).orEmpty()
+                            hasPendingEdits = false
+                        }
                         _events.send(DocumentEvent.Saved(result.value.fileName))
                         _uiState.update { it.copy(pagePaths = loaded.pagePaths) }
                     }
@@ -649,6 +673,7 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                    hasPendingEdits = true
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(
@@ -727,6 +752,7 @@ class DocumentViewModel @Inject constructor(
                 }
                 currentPaths[pageIndex] = currentPath
             }
+            hasPendingEdits = true
             document = (document ?: loaded).copy(pagePaths = currentPaths)
             _uiState.update { it.copy(pagePaths = currentPaths) }
             documentRepository?.updateDocument(
@@ -1027,14 +1053,15 @@ class DocumentViewModel @Inject constructor(
                 }
 
             }
-            _uiState.update { it.copy(isPreparing = false) }
             prepareTitle()
+            _uiState.update { it.copy(isPreparing = false) }
         }
     }
 
     private suspend fun prepareTitle() {
         val loaded = document ?: return
-        if (documentId == 0L && !restoredHistoricalVersion) {
+        if (documentId == 0L && !restoredHistoricalVersion && !hasGeneratedTitle) {
+            hasGeneratedTitle = true
             try {
                 val state = uiState.value
                 val text = state.docxDocument ?: state.csvText ?: state.docDocument
@@ -1044,15 +1071,16 @@ class DocumentViewModel @Inject constructor(
                 if (title.isNotBlank()) {
                     val name = "KAGZIO " + title.removePrefix("KAGZIO ")
                         .replace(Regex("[/\\\\:*?\"<>|]"), "").take(120)
+                    val latest = document ?: loaded
                     documentRepository?.updateDocument(
                         currentDocumentId,
                         name,
-                        loaded.pagePaths.size,
-                        loaded.pagePaths,
+                        latest.pagePaths.size,
+                        latest.pagePaths,
                         uiState.value.documentType.storedValue,
-                        loaded.sourcePath
+                        latest.sourcePath
                     )
-                    document = loaded.copy(title = name)
+                    document = latest.copy(title = name)
                     _uiState.update { it.copy(title = name) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1403,6 +1431,7 @@ class DocumentViewModel @Inject constructor(
         val loaded = document ?: return
         if (loaded.documentType != DocumentType.CSV) return
         _uiState.update { it.copy(csvText = text, csvDirty = true) }
+        hasPendingEdits = true
         // Persist the working text without creating a history entry per keystroke.
         // The prior committed version is already held in independent snapshot files.
         viewModelScope.launch {
@@ -1444,6 +1473,7 @@ class DocumentViewModel @Inject constructor(
                 xlsxDirty = true,
             )
         }
+        hasPendingEdits = true
         // Auto-save: persist edits to sourcePath immediately so reopening preserves them.
         viewModelScope.launch {
             persistXlsxEdits(updatedDoc)
@@ -1550,6 +1580,7 @@ class DocumentViewModel @Inject constructor(
                     aspectRatioName?.let { lastCropAspectRatios[pageIndex] = it }
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                    hasPendingEdits = true
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update {
                         it.copy(
@@ -1604,6 +1635,7 @@ class DocumentViewModel @Inject constructor(
                                 lastCropQuads[pageIndex] = rotatedQuad
                                 preFilterPagePaths.remove(pageIndex)
                                 appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                                hasPendingEdits = true
                                 document = (document ?: loaded).copy(pagePaths = updatedPaths)
                                 _uiState.update {
                                     it.copy(
@@ -1640,6 +1672,7 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                    hasPendingEdits = true
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(
@@ -1673,6 +1706,7 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                    hasPendingEdits = true
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(
@@ -1709,6 +1743,7 @@ class DocumentViewModel @Inject constructor(
                     updated[pageIndex] = result.value
                     preFilterPagePaths.remove(pageIndex)
                     appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
+                    hasPendingEdits = true
                     document = (document ?: loaded).copy(pagePaths = updated)
                     _uiState.update { it.copy(pagePaths = updated) }
                     documentRepository?.updateDocument(
@@ -1755,6 +1790,7 @@ class DocumentViewModel @Inject constructor(
             // Revert to the original.
             val updated = paths.toMutableList()
             updated[pageIndex] = sourcePath
+            hasPendingEdits = true
             document = (document ?: loaded).copy(pagePaths = updated)
             appliedPageFilters[pageIndex] = PageFilter.ORIGINAL
             _uiState.update { it.copy(pagePaths = updated) }
@@ -1838,6 +1874,7 @@ class DocumentViewModel @Inject constructor(
                 }
             }
             document = (document ?: loaded).copy(pagePaths = updatedPaths)
+            hasPendingEdits = true
             _uiState.update { it.copy(pagePaths = updatedPaths) }
             documentRepository?.updateDocument(
                 currentDocumentId,
@@ -1856,6 +1893,7 @@ class DocumentViewModel @Inject constructor(
         val loaded = document ?: return
         val updated = loaded.pagePaths + pagePaths
         document = (document ?: loaded).copy(pagePaths = updated)
+        hasPendingEdits = true
         _uiState.update { it.copy(pagePaths = updated) }
         viewModelScope.launch {
             documentRepository?.updateDocument(
@@ -1876,6 +1914,7 @@ class DocumentViewModel @Inject constructor(
         val updated = paths.toMutableList()
         updated.removeAt(index)
         document = (document ?: loaded).copy(pagePaths = updated)
+        hasPendingEdits = true
         _uiState.update { it.copy(pagePaths = updated) }
 
         // Remap crop session state: remove deleted index, shift keys > index down by 1.
