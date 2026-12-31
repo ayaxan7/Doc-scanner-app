@@ -53,7 +53,6 @@ fun DocumentTopBar(
     onHelpClick: (() -> Unit)? = null,
     showSaveIcon: Boolean = false,
 ) {
-    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -14,6 +14,7 @@ import com.kagzio.doc.data.local.DrivePendingOpDao
 import com.kagzio.doc.data.local.DrivePendingOpEntity
 import com.kagzio.doc.data.local.FolderDao
 import com.kagzio.doc.data.local.FolderEntity
+import com.kagzio.doc.data.local.SyncTombstoneDao
 import com.kagzio.doc.data.local.TrashDao
 import com.kagzio.doc.data.local.TrashDocumentEntity
 import com.kagzio.doc.domain.time.CloudTimeProvider
@@ -42,6 +43,7 @@ class DriveSyncRepository @Inject constructor(
     private val trashDao: TrashDao,
     private val cloudTimeProvider: CloudTimeProvider,
     private val gson: Gson,
+    private val syncTombstones: SyncTombstoneDao? = null,
 ) {
     private val locks = ConcurrentHashMap<String, Mutex>()
 
@@ -161,6 +163,9 @@ class DriveSyncRepository @Inject constructor(
         }
 
         // 4. Sync Folders (local <-> remote newest-wins)
+        val pendingFolderTombstones = syncTombstones?.pending().orEmpty()
+            .filter { it.ownerUserId == userId && it.kind == "folder" }
+        val deletedFolderSyncIds = pendingFolderTombstones.map { it.syncId }.toSet()
         val localFolders = folders.getAllFolders().filter { it.ownerUserId == userId }
         val localFoldersBySyncId = localFolders.associateBy { it.syncId }
         val trashedSyncIds = trashDao.getAll()
@@ -176,6 +181,15 @@ class DriveSyncRepository @Inject constructor(
             val local = localFoldersBySyncId[syncId]
             val remote = remoteFoldersBySyncId[syncId]
             when {
+                local == null && syncId in deletedFolderSyncIds -> {
+                    if (remote != null) {
+                        val deletedAt = cloudTimeProvider.nowMillis()
+                        remote.driveFolderId?.takeIf { it.isNotBlank() }?.let { driveFolderId ->
+                            runCatching { driveClient.deleteFile(token, driveFolderId) }
+                        }
+                        mergedFolders[syncId] = remote.copy(deletedAt = deletedAt, updatedAt = deletedAt)
+                    }
+                }
                 local != null && (remote == null || local.lastUpdatedAt > remote.updatedAt) -> {
                     val driveFolder = ensureDriveFolderForLocal(token, rootFolderId, local, remote?.driveFolderId)
                     folders.updateDriveFileId(local.id, driveFolder.id)
@@ -314,6 +328,9 @@ class DriveSyncRepository @Inject constructor(
             appProperties = mapOf("kagzioRole" to "index", "kagzioSchemaVersion" to "$KAGZIO_DRIVE_SCHEMA_VERSION"),
             space = GoogleDriveRestClient.APP_DATA_SPACE,
         )
+        pendingFolderTombstones.forEach { tombstone ->
+            syncTombstones?.remove(tombstone.id)
+        }
         onProgress(100)
     }
 
