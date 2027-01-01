@@ -7,6 +7,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,10 +125,22 @@ fun SettingsScreen(
     }
 
     val isDriveConnected = linkedDriveAccount != null
+    val rawSyncError = linkedDriveAccount?.syncError
+    val displaySyncError = rawSyncError?.let { msg ->
+        when {
+            msg.contains("Google Drive API error", ignoreCase = true) || msg.trimStart().startsWith("{") ->
+                if (msg.contains("404") || msg.contains("File not found", ignoreCase = true)) {
+                    "A synced file or folder could not be found in Google Drive. Try reconnecting your Google account."
+                } else {
+                    "Google Drive sync failed. Try reconnecting your Google account."
+                }
+            else -> msg
+        }
+    }
     val effectiveSubtitle = when {
         isLinkingDrive -> "Connecting Google Drive & creating Kagzio backup…"
         driveError != null -> driveError!!
-        linkedDriveAccount?.syncError != null -> linkedDriveAccount!!.syncError!!
+        displaySyncError != null -> displaySyncError
         linkedDriveAccount != null && linkedDriveAccount!!.rootFolderId == null ->
             "Connected to ${linkedDriveAccount!!.email} • Initializing Kagzio Drive folder…"
         linkedDriveAccount != null ->
@@ -144,6 +157,7 @@ fun SettingsScreen(
         driveSubtitle = effectiveSubtitle,
         isDriveBusy = isLinkingDrive || (linkedDriveAccount != null && linkedDriveAccount!!.rootFolderId == null),
         hasDriveError = driveError != null || linkedDriveAccount?.syncError != null,
+        onReconnectDrive = { settingsViewModel.startDriveConnection() },
         onBack = onBack,
         onAppLockToggle = { enabled ->
             if (enabled) {
@@ -201,6 +215,7 @@ fun SettingsContent(
     driveSubtitle: String = "Back up and sync your files with your Google account",
     isDriveBusy: Boolean = false,
     hasDriveError: Boolean = false,
+    onReconnectDrive: () -> Unit = {},
     onBack: () -> Unit = {},
     onAppLockToggle: (Boolean) -> Unit = {},
     onNotificationsToggle: (Boolean) -> Unit = {},
@@ -252,6 +267,8 @@ fun SettingsContent(
                     subtitleColor = if (hasDriveError) Color(0xFFB91C1C) else TextMutedColor,
                     checked = cloudSyncEnabled,
                     onCheckedChange = onCloudSyncToggle,
+                    actionLabel = if (hasDriveError && !isDriveBusy) "Reconnect Google account" else null,
+                    onActionClick = onReconnectDrive,
                 )
                 if (isDriveBusy) {
                     LinearProgressIndicator(
@@ -359,6 +376,8 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     subtitleColor: Color = TextMutedColor,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -406,5 +425,13 @@ private fun SettingsToggleRow(
             text = subtitle,
             style = tightStyle(13, FontWeight.Normal, subtitleColor),
         )
+        if (!actionLabel.isNullOrBlank() && onActionClick != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = actionLabel,
+                style = tightStyle(13, FontWeight.SemiBold, PrimaryBlue),
+                modifier = Modifier.clickable(onClick = onActionClick),
+            )
+        }
     }
 }

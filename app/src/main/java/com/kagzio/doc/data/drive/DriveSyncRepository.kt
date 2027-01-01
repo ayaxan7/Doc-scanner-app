@@ -88,17 +88,43 @@ class DriveSyncRepository @Inject constructor(
                 runSyncInternal(userId, account, onProgress)
                 driveAccountDao.markSynced(userId, cloudTimeProvider.nowMillis())
             } catch (e: DriveAuthRevokedException) {
-                driveAccountDao.updateSyncError(userId, e.message)
+                android.util.Log.w("KagzioDrive", "Drive sync auth revoked", e)
+                driveAccountDao.updateSyncError(userId, friendlySyncError(e))
                 throw e
             } catch (e: DriveUnauthorizedException) {
+                android.util.Log.w("KagzioDrive", "Drive sync unauthorized", e)
                 driveAuthManager.invalidateToken(userId)
-                val msg = "Google Drive authorization expired or was revoked. Please reconnect."
+                val msg = "Google Drive authorization expired or was revoked. Please reconnect your Google account."
                 driveAccountDao.updateSyncError(userId, msg)
                 throw DriveAuthRevokedException(msg)
             } catch (e: Exception) {
-                driveAccountDao.updateSyncError(userId, e.message ?: "Sync failed")
+                android.util.Log.w("KagzioDrive", "Drive sync failed", e)
+                driveAccountDao.updateSyncError(userId, friendlySyncError(e))
                 throw e
             }
+        }
+    }
+
+    private fun friendlySyncError(error: Throwable): String {
+        val raw = error.message.orEmpty()
+        return when {
+            error is DriveAuthRevokedException || error is DriveUnauthorizedException ->
+                "Google Drive authorization expired or was revoked. Please reconnect your Google account."
+            error is DriveNotFoundException || raw.contains("404") || raw.contains("File not found", ignoreCase = true) ->
+                "A synced file or folder could not be found in Google Drive. Try reconnecting your Google account."
+            error is DrivePermissionException ->
+                raw.ifBlank { "Google Drive needs permission to sync. Try reconnecting your Google account." }
+            error is DriveStorageLimitException ->
+                "Your Google Drive storage is full. Free up space in Drive and try again."
+            error is DriveRateLimitException ->
+                "Google Drive is temporarily busy. Sync will retry automatically."
+            raw.startsWith("Google Drive API error", ignoreCase = true) || raw.trimStart().startsWith("{") ->
+                "Google Drive sync failed. Try reconnecting your Google account."
+            error is java.io.IOException ->
+                "Couldn't reach Google Drive. Check your internet connection or try reconnecting your Google account."
+            else ->
+                raw.takeIf { it.isNotBlank() && it.length <= 160 && !it.contains("{") }
+                    ?: "Google Drive sync failed. Try reconnecting your Google account."
         }
     }
 

@@ -21,6 +21,7 @@ class DrivePermissionException(message: String) : IOException(message)
 class DriveRateLimitException(message: String) : IOException(message)
 class DriveStorageLimitException(message: String) : IOException(message)
 class DriveHashMismatchException(message: String) : IOException(message)
+class DriveNotFoundException(message: String) : IOException(message)
 
 @Singleton
 class GoogleDriveRestClient @Inject constructor(
@@ -327,8 +328,14 @@ class GoogleDriveRestClient @Inject constructor(
                 }
                 throw DrivePermissionException("Google Drive denied access to a file or folder. Check the linked account and its permissions.")
             }
+            404, 410 -> throw DriveNotFoundException(
+                "A synced file or folder could not be found in Google Drive. Try reconnecting your Google account."
+            )
             429 -> throw DriveRateLimitException("Google Drive rate limit exceeded (429).")
-            else -> throw IOException("Google Drive API error (${resp.code}): $errBody")
+            else -> {
+                android.util.Log.w("KagzioDrive", "Drive API error HTTP ${resp.code}: $errBody")
+                throw IOException("Google Drive couldn't complete the sync right now. Try reconnecting your Google account.")
+            }
         }
     }
 
